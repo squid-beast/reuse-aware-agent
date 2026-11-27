@@ -30,7 +30,7 @@ tests/         unit/ (run by CI), integration/ (marked, never run by CI)
 ## Flow
 select → index → retrieve → datasets → [later, on the x86_64 host] run → grade → eval → report
 
-1. **select** (PR 3): the golden reuse set of each task, from the human patch: functions called on added lines that were defined before the patch and are not newly defined by it, minus builtins and the standard library. A stricter variant (per file, calls added minus calls removed) is kept alongside as `reuse_strict`. A seeded selection writes `data/tasks.json`.
+1. **select** (PR 3): the golden reuse set of each task, from the human patch: functions called on added lines that were defined before the patch and are not newly defined by it. Left out: builtins called by bare name, calls through a name imported from the standard library or a third-party package, dunder names, and builtin-type method names (`str`, `list`, `dict`, ...) unless called on `self`, `cls`, `super()` or a name imported from the repo (such as a repo module). A stricter variant (per file, calls added minus calls removed) is kept alongside as `reuse_strict`, and the set without the builtin-type method rule as `reuse_unfiltered`, for audit. A seeded selection writes `data/tasks.json`.
 2. **index** (PR 4): every function of the task repository at `base_commit`, with file, line and signature.
 3. **retrieve** (PR 4): the top 5 functions for the issue text, by TF-IDF and by CodeRankEmbed.
 4. **datasets** (PR 5): one task file per variant. Only `problem_statement` changes, by an appended block.

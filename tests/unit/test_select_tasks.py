@@ -88,11 +88,12 @@ def test_select_cache_guard_stops_and_keeps_results(tmp_path: Path) -> None:
 
 def test_select_clone_failure_stops(tmp_path: Path) -> None:
     rows = _rows(tmp_path)
-    rows[0]["repo"] = str(tmp_path / "missing")
+    # A file:// URL goes to git as is, and git fails to clone a repo that does not exist.
+    rows[0]["repo"] = f"file://{tmp_path / 'missing'}"
     order = sorted(r["instance_id"] for r in rows)
     random.Random(0).shuffle(order)
     out = _run(tmp_path, rows, 30)
-    assert out["stopped_reason"] == f"clone failed: {tmp_path / 'missing'}"
+    assert out["stopped_reason"] == f"clone failed: file://{tmp_path / 'missing'}"
     assert out["examined"] == order.index("t1")
 
 

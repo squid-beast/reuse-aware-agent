@@ -16,6 +16,11 @@ def asarray(values: list[str]) -> list[str]:
     return list(values)
 
 
+def get(key: str = "") -> str:
+    # Same name as dict.get.
+    return key
+
+
 class Bag:
     def __init__(self, items: list[str]) -> None:
         self.items = items

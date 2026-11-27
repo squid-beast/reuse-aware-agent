@@ -1,0 +1,11 @@
+diff --git "a/caf\303\251.py" "b/caf\303\251.py"
+new file mode 100644
+index 0000000..1142533
+--- /dev/null
++++ "b/caf\303\251.py"
+@@ -0,0 +1,5 @@
++from utils import normalize
++
++
++def cafe(text: str) -> str:
++    return normalize(text)

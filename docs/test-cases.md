@@ -9,7 +9,7 @@ The T rows are pytest tests for this repo's own code. The E rows are the experim
 | ID | Group | Setup / input | Expected behaviour | Pass when | Status |
 | --- | --- | --- | --- | --- | --- |
 | T01 | Reuse extractor | Fixture repo with `utils.normalize()`; patch adds a call `normalize(x)` | Golden reuse set = {normalize} | Exact set match | pass |
-| T02 | Reuse extractor | Patch calls only `len()` and `os.path.join()` | Built-ins and standard library are excluded | Reuse set is empty | pass |
+| T02 | Reuse extractor | Patch calls only `len()` and `os.path.join()`; a second patch calls `", ".join(x)`, `items.append(y)`, `kwargs.get("k")`, `s.lower()`, `self.get()` and `utils.get()`, names the repo also defines | Built-ins, standard library and builtin-type methods are excluded, unless called on `self`, `cls`, `super()` or a repo import | Reuse set empty for the first patch; {get} for the second | pass |
 | T03 | Reuse extractor | Patch defines `helper()` and calls it | `helper` counts as a new function, not reuse | Reuse set empty; new functions = 1 | pass |
 | T04 | Indexer | Fixture with 2 functions and 1 class method | 3 entries, each with file, line and signature | Count = 3, no empty fields | not run |
 | T05 | Retriever | Issue text "strip and lowercase whitespace"; fixture has `normalize_whitespace` | The obvious helper ranks first | Rank 1 | not run |

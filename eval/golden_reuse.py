@@ -12,7 +12,21 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
+# Bump on any change to the golden rule: task selection recomputes cached results of another
+# version.
+EXTRACTOR_VERSION = 2
+
 _BUILTINS = frozenset(dir(builtins))
+# Public names of the builtin types. By name alone, ", ".join(x) or kwargs.get(k) looks like a
+# call of any repo function named join or get, so such a call counts only on a receiver that is
+# the repo's own (_OWN_RECEIVERS or a name imported from the repo).
+_GENERIC = frozenset(
+    name
+    for t in (str, bytes, bytearray, list, dict, set, frozenset, tuple, int, float, complex)
+    for name in dir(t)
+    if not name.startswith("_")
+)
+_OWN_RECEIVERS = frozenset({"self", "cls", "super()"})
 _HUNK = re.compile(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 _GITHUB = re.compile(r"[\w-]+/[\w.-]+")
 # Import roots besides the repo root: flask and pytest keep their packages in src/, matplotlib
@@ -46,6 +60,7 @@ class Func:
 class GoldenResult:
     reuse: set[str]
     reuse_strict: set[str]
+    reuse_unfiltered: set[str]
     new_functions: set[str]
     skipped: list[str]
 
@@ -63,7 +78,8 @@ def added_lines(patch: str) -> dict[str, set[int]]:
     """Return, per `.py` file the unified diff `patch` adds lines to, their new line numbers.
 
     Paths lose their first component (`b/`), as with `git apply`. Files that are not `.py`
-    files or gain no line are left out. Raises ValueError for a path without that component.
+    files or gain no line are left out. Raises ValueError for a path without that component
+    and for a path git C-quoted (non-ASCII or special characters).
     """
     return _changed_lines(patch)[0]
 
@@ -72,7 +88,8 @@ def removed_lines(patch: str) -> dict[str, set[int]]:
     """Return, per `.py` file the unified diff `patch` removes lines from, their old numbers.
 
     Paths lose their first component (`a/`), as with `git apply`. Files that are not `.py`
-    files or lose no line are left out. Raises ValueError for a path without that component.
+    files or lose no line are left out. Raises ValueError for a path without that component
+    and for a path git C-quoted (non-ASCII or special characters).
     """
     return _changed_lines(patch)[1]
 
@@ -84,7 +101,7 @@ def called_names(source: str, lines: set[int]) -> list[str]:
     Repeats are kept. A call of anything else (`f()()`, `x[0]()`) has no name and is left out.
     Raises SyntaxError if `source` does not parse.
     """
-    return [name for name, _root, _bare in _calls(ast.parse(source), lines)]
+    return [name for name, _root, _recv in _calls(ast.parse(source), lines)]
 
 
 def golden_reuse(repo_dir: Path, base_commit: str, patch: str) -> GoldenResult:
@@ -94,16 +111,27 @@ def golden_reuse(repo_dir: Path, base_commit: str, patch: str) -> GoldenResult:
     a `.py` file defined as a function or method at base_commit and that the patch does not
     define anew. Builtins called by bare name, dunders, and calls through a name bound by an
     import of the standard library or of a third-party package (anything but the repo's own
-    top-level packages and modules) never count. reuse_strict is the same, but per file only
-    the calls added beyond those removed count. new_functions holds the names of definitions,
-    by (path, qualname), that exist only after the patch. A file that does not parse is left
-    out and listed in skipped with the reason.
+    top-level packages and modules) never count. Nor does `x.f()` when f is a public name of
+    a builtin type (str, bytes, bytearray, list, dict, set, frozenset, tuple, int, float,
+    complex), unless x is `self`, `cls`, a `super()` call or a name imported from the repo.
+    reuse_strict is the same, but per file only the calls added beyond those removed count.
+    reuse_unfiltered is reuse without the builtin-type rule, kept for audit. new_functions
+    holds the names of definitions, by (path, qualname), that exist only after the patch. A
+    file that does not parse is left out and listed in skipped with the reason.
 
     The patch is applied with `git apply` in a temporary detached worktree, removed afterwards.
-    A base_commit missing from the clone is fetched from origin first. Raises PatchError if
-    the patch does not apply, GitError if another git command fails.
+    A base_commit missing from the clone is fetched from origin first.
+
+    Raises PatchError when the patch itself is at fault: it cannot be parsed (a C-quoted path,
+    a path without an a/ or b/ prefix) or `git apply` rejects it at base_commit. That is a
+    property of the task, so every run gives the same error. Raises GitError when another git
+    command (cat-file and fetch, worktree, ls-files) fails or times out, which can be
+    transient.
     """
-    added, removed = added_lines(patch), removed_lines(patch)
+    try:
+        added, removed = _changed_lines(patch)
+    except ValueError as err:
+        raise PatchError(f"patch for {repo_dir} at {base_commit} does not parse: {err}") from err
     touched = added.keys() | removed.keys()
     try:
         # No lazy fetch: in a partial clone it would fetch a missing commit's trees one by one.
@@ -116,6 +144,7 @@ def golden_reuse(repo_dir: Path, base_commit: str, patch: str) -> GoldenResult:
     before: dict[str, tuple[ast.Module, set[str]]] = {}
     reuse: set[str] = set()
     strict: set[str] = set()
+    unfiltered: set[str] = set()
     new: set[str] = set()
     with _worktree(repo_dir, base_commit) as tree_dir:
         paths = [p for p in _git("ls-files", "-z", "--", "*.py", cwd=tree_dir).split("\0") if p]
@@ -149,23 +178,33 @@ def golden_reuse(repo_dir: Path, base_commit: str, patch: str) -> GoldenResult:
                 post_tree, post_funcs = parsed
             # By (path, qualname), so a changed signature or body is not a new function.
             new.update(f.name for f in post_funcs if f.qualname not in pre_qualnames)
-            calls = _kept_calls(post_tree, added.get(path, set()), local)
+            lines = added.get(path, set())
+            calls = _kept_calls(post_tree, lines, local)
             gone = _kept_calls(pre_tree, removed.get(path, set()), local)
             reuse.update(calls)
             strict.update(Counter(calls) - Counter(gone))
+            unfiltered.update(_kept_calls(post_tree, lines, local, keep_type_methods=True))
     keep = defined - new
-    return GoldenResult(reuse & keep, strict & keep, new, skipped)
+    return GoldenResult(reuse & keep, strict & keep, unfiltered & keep, new, skipped)
 
 
 def ensure_clone(repo: str, cache: Path = Path(".cache/repos")) -> Path:
     """Return a clone of `repo` under `cache`; only the first call for a repo clones it.
 
-    `owner/name` means https://github.com/owner/name.git; anything else, such as a local path
-    or a file:// URL, goes to git as is. The clone is partial (`--filter=blob:none`) and has no
+    An existing local path or a file:// URL goes to git as is; otherwise `repo` must be
+    `owner/name`, which means https://github.com/owner/name.git. Raises ValueError for a blank
+    `repo` and for anything else. The clone is partial (`--filter=blob:none`) and has no
     checkout: file contents arrive when a worktree needs them. Raises GitError if the clone
     fails.
     """
-    url = f"https://github.com/{repo}.git" if _GITHUB.fullmatch(repo) else repo
+    if not repo.strip():
+        raise ValueError("repo is blank")
+    if Path(repo).exists() or repo.startswith("file://"):
+        url = repo
+    elif _GITHUB.fullmatch(repo):
+        url = f"https://github.com/{repo}.git"
+    else:
+        raise ValueError(f"repo is not owner/name, an existing path or a file:// URL: {repo!r}")
     dest = cache / re.sub(r"[^\w.-]+", "__", repo).strip("_")
     if dest.exists():
         return dest
@@ -173,7 +212,8 @@ def ensure_clone(repo: str, cache: Path = Path(".cache/repos")) -> Path:
     # Clone beside dest, then rename: an interrupted clone is never taken for a finished one.
     tmp = Path(tempfile.mkdtemp(prefix=f".{dest.name}.", dir=cache))
     try:
-        _git("clone", "--filter=blob:none", "--no-checkout", url, str(tmp))
+        # --: a local path that starts with "-" is still the repository, not an option.
+        _git("clone", "--filter=blob:none", "--no-checkout", "--", url, str(tmp))
         tmp.rename(dest)
     except BaseException:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -236,9 +276,12 @@ def _changed_lines(patch: str) -> tuple[dict[str, set[int]], dict[str, set[int]]
 
 def _py_path(text: str) -> str | None:
     # git ends a path that has a space with a tab; /dev/null is the missing side of a new or
-    # deleted file. ponytail: C-quoted paths (non-ASCII names) and CRLF patches are not
-    # handled, so such a .py file is missed; unquote and strip \r if a dataset has them.
-    path = text.split("\t")[0]
+    # deleted file; in a CRLF patch every line ends in \r.
+    path = text.removesuffix("\r").split("\t")[0]
+    if path.startswith('"'):
+        # git C-quotes a path with non-ASCII or special characters. Unquoting is not done, so
+        # fail rather than miss a .py file (SWE-bench Verified has no such path).
+        raise ValueError(f"C-quoted diff path: {path}")
     if path == "/dev/null" or not path.endswith(".py"):
         return None
     _, slash, rest = path.partition("/")
@@ -247,33 +290,47 @@ def _py_path(text: str) -> str | None:
     return rest
 
 
-def _calls(tree: ast.AST, lines: set[int]) -> list[tuple[str, str | None, bool]]:
-    # One (name, root, bare) per call on `lines`, in source order. root is the leftmost name of
-    # x.y.f, None for "".join or f().g; bare means f() rather than x.f().
-    found: list[tuple[tuple[int, int], str, str | None, bool]] = []
+def _calls(tree: ast.AST, lines: set[int]) -> list[tuple[str, str | None, str | None]]:
+    # One (name, root, receiver) per call on `lines`, in source order. root is the leftmost
+    # name of x.y.f, None for "".join or f().g. receiver is None for a bare f(); for x.f() it
+    # is "x", "super()" for super().f(), and "" when x is anything else (x.y, "", f()).
+    found: list[tuple[tuple[int, int], str, str | None, str | None]] = []
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call) or node.func.end_lineno not in lines:
             continue
         func = node.func
         where = (func.end_lineno, func.end_col_offset)
         if isinstance(func, ast.Name):
-            found.append((where, func.id, func.id, True))
+            found.append((where, func.id, func.id, None))
         elif isinstance(func, ast.Attribute):
             root = func.value
             while isinstance(root, ast.Attribute):
                 root = root.value
-            found.append((where, func.attr, root.id if isinstance(root, ast.Name) else None, False))
-    return [(name, root, bare) for _, name, root, bare in sorted(found, key=lambda c: c[0])]
+            root_id = root.id if isinstance(root, ast.Name) else None
+            found.append((where, func.attr, root_id, _receiver(func.value)))
+    return [(name, root, recv) for _, name, root, recv in sorted(found, key=lambda c: c[0])]
 
 
-def _kept_calls(tree: ast.AST, lines: set[int], local: set[str]) -> list[str]:
+def _receiver(node: ast.expr) -> str:
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "super":
+        return "super()"
+    return ""
+
+
+def _kept_calls(
+    tree: ast.AST, lines: set[int], local: set[str], keep_type_methods: bool = False
+) -> list[str]:
     external = _external_names(tree, local)
+    own = _OWN_RECEIVERS | (_imported_names(tree) - external)
     return [
         name
-        for name, root, bare in _calls(tree, lines)
-        if not (bare and name in _BUILTINS)
+        for name, root, recv in _calls(tree, lines)
+        if not (recv is None and name in _BUILTINS)
         and root not in external
         and not (name.startswith("__") and name.endswith("__"))
+        and (keep_type_methods or recv is None or name not in _GENERIC or recv in own)
     ]
 
 
@@ -290,6 +347,18 @@ def _external_names(tree: ast.AST, local: set[str]) -> set[str]:
         if isinstance(node, ast.Import):
             names.update(a.asname or a.name.split(".")[0] for a in node.names if external(a.name))
         elif isinstance(node, ast.ImportFrom) and node.level == 0 and external(node.module or ""):
+            names.update(a.asname or a.name for a in node.names)
+    return names
+
+
+def _imported_names(tree: ast.AST) -> set[str]:
+    # Every name an import binds in the file; minus _external_names, the repo's own (relative
+    # imports included).
+    names: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names.update(a.asname or a.name.split(".")[0] for a in node.names)
+        elif isinstance(node, ast.ImportFrom):
             names.update(a.asname or a.name for a in node.names)
     return names
 
@@ -338,20 +407,31 @@ def _worktree(repo_dir: Path, commit: str) -> Iterator[Path]:
 def _git(
     *args: str, cwd: Path | None = None, stdin: str | None = None, no_lazy_fetch: bool = False
 ) -> str:
-    # GIT_TERMINAL_PROMPT=0: a repo that asks for credentials fails instead of waiting for input.
-    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+    # A stalled network must not hang task selection. GIT_TERMINAL_PROMPT=0: a repo that asks
+    # for credentials fails instead of waiting for input. The low-speed pair aborts an HTTP
+    # transfer that stays under 1000 bytes/s for 60 s; the timeout caps any git call at 30 min.
+    env = {
+        **os.environ,
+        "GIT_TERMINAL_PROMPT": "0",
+        "GIT_HTTP_LOW_SPEED_LIMIT": "1000",
+        "GIT_HTTP_LOW_SPEED_TIME": "60",
+    }
     if no_lazy_fetch:
         env["GIT_NO_LAZY_FETCH"] = "1"
-    done = subprocess.run(
-        ["git", *args],
-        cwd=cwd,
-        input=stdin,
-        capture_output=True,
-        encoding="utf-8",
-        errors="replace",
-        env=env,
-    )
+    where = cwd or Path.cwd()
+    try:
+        done = subprocess.run(
+            ["git", *args],
+            cwd=cwd,
+            input=stdin,
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            env=env,
+            timeout=1800,
+        )
+    except subprocess.TimeoutExpired as err:
+        raise GitError(f"git {' '.join(args)} timed out after {err.timeout} s in {where}") from err
     if done.returncode:
-        where = cwd or Path.cwd()
         raise GitError(f"git {' '.join(args)} failed in {where}: {done.stderr.strip()}")
     return done.stdout
