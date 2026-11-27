@@ -58,13 +58,14 @@ def select_tasks(
 ) -> dict[str, Any]:
     """Walk `rows` in a seeded shuffle of their sorted ids; keep the first `n` with a reuse set.
 
-    A task's result is cached in `golden_dir/<instance_id>.json` with the extractor version and
-    the dataset revision; a rerun reuses an entry only when both match. A patch that does not
-    parse or that `git apply` rejects is a cached skip (`patch error`). The walk stops when `n`
-    tasks are kept, when a clone or another git command fails or any git command times out or
-    is killed (`stopped_reason` names the repo or the task; nothing is cached for the task, so
-    a rerun retries it) or when `repos_dir` passes `limit_bytes`. Returns the content of
-    data/tasks.json.
+    A task's result, with the files golden_reuse skipped, is cached in
+    `golden_dir/<instance_id>.json` with the extractor version and the dataset revision; a
+    rerun reuses an entry only when both match. A patch that golden_reuse rejects (PatchError)
+    is a cached skip (`patch error`). The walk stops when `n` tasks are kept, when a clone or
+    another git command fails or any git command times out or is killed (`stopped_reason`
+    names the repo or the task; nothing is cached for the task, so a rerun retries it) or when
+    a task that is not cached is next and `repos_dir` has passed `limit_bytes`. Returns the
+    content of data/tasks.json.
     """
     by_id = {r["instance_id"]: r for r in rows}
     ids = sorted(by_id)
@@ -109,13 +110,11 @@ def select_tasks(
             instance_id=iid,
             repo=row["repo"],
             outcome=result["outcome"],
+            skipped=len(result["skipped"]),
             seconds=round(time.monotonic() - start, 2),
             cached=hit,
             **({"error": result["error"]} if "error" in result else {}),
         )
-        if len(kept) < n and dir_bytes(repos_dir) > limit_bytes:
-            stopped = over
-            break
     if len(kept) >= n:
         stopped = f"found {n}"
     elif not stopped:
@@ -140,9 +139,11 @@ def _compute(row: Row, clone: Path) -> dict[str, Any]:
         gold = golden_reuse(clone, row["base_commit"], row["patch"])
     except PatchError as err:
         # The patch itself is at fault, so every run fails the same way: a skip worth caching.
-        empty = {k: [] for k in ("reuse", "reuse_strict", "reuse_unfiltered", "new_functions")}
+        fields = ("reuse", "reuse_strict", "reuse_unfiltered", "new_functions", "skipped")
+        empty = {k: [] for k in fields}
         return {**base, **empty, **stamp, "outcome": "patch error", "error": str(err)}
-    sets = {k: sorted(v) for k, v in asdict(gold).items() if k != "skipped"}
+    # skipped (the files left out, with the reason) stays in the cache, out of data/tasks.json.
+    sets = {k: sorted(v) for k, v in asdict(gold).items()}
     return {**base, **sets, **stamp, "outcome": "kept" if gold.reuse else "empty reuse set"}
 
 
@@ -166,7 +167,9 @@ def _write_atomic(path: Path, text: str) -> None:
 
 
 def main(argv: list[str] | None = None, loader: Callable[[], list[Row]] = load_rows) -> None:
-    ap = argparse.ArgumentParser(description=__doc__)
+    ap = argparse.ArgumentParser(
+        description="Select SWE-bench Verified tasks with a golden reuse set."
+    )
     ap.add_argument("--n", type=int, default=30)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", type=Path, default=Path("data/tasks.json"))
@@ -174,9 +177,14 @@ def main(argv: list[str] | None = None, loader: Callable[[], list[Row]] = load_r
     ap.add_argument("--golden", type=Path, default=Path(".cache/golden"))
     args = ap.parse_args(argv)
     out = select_tasks(loader(), args.n, args.seed, args.repos, args.golden)
+    kept, stopped = len(out["tasks"]), out["stopped_reason"]
+    if stopped != f"found {args.n}":
+        # A partial list must never replace a complete one; a rerun resumes from the cache.
+        _log(event="not saved", out=str(args.out), kept=kept, stopped=stopped)
+        sys.exit(f"stopped with {kept} of {args.n} tasks ({stopped}); {args.out} not written")
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(out, indent=1) + "\n", encoding="utf-8")
-    _log(event="saved", out=str(args.out), kept=len(out["tasks"]), stopped=out["stopped_reason"])
+    _write_atomic(args.out, json.dumps(out, indent=1) + "\n")
+    _log(event="saved", out=str(args.out), kept=kept, stopped=stopped)
 
 
 if __name__ == "__main__":

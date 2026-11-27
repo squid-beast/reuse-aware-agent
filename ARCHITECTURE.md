@@ -25,6 +25,7 @@ paper/         PAPER.md, claims.md
 tests/         unit/ (run by CI), integration/ (marked, never run by CI)
 .claude/       settings.json, commands/
 .github/       CI workflow, PR template
+.cache/        repos/ (blobless partial clones of the task repos), golden/ (per-task golden sets, stamped); not committed
 ```
 
 ## Flow
@@ -41,7 +42,7 @@ select → index → retrieve → datasets → [later, on the x86_64 host] run �
 
 ## External services
 - Hugging Face Hub: the dataset and the embedding model, each at its pinned revision.
-- GitHub: the task repositories at `base_commit`, for the function index.
+- GitHub: the task repositories at `base_commit`, for the golden sets (PR 3) and the function index (PR 4).
 - Anthropic, through LiteLLM: every model call, metered by the adapter. Needs `ANTHROPIC_API_KEY` in `.env`.
 - Docker Hub: the SWE-bench task images, pulled only on the x86_64 host.
 
@@ -55,8 +56,9 @@ select → index → retrieve → datasets → [later, on the x86_64 host] run �
 | `make test-integration` | the `@pytest.mark.integration` tests | 1 |
 | `make smoke` | placeholder that exits 1 until the x86_64 host is set up (PR 7) | 1 |
 | `make report` | rebuilds the generated blocks offline | 1, extended in 6 |
+| `make tasks` | seeded task selection into `data/tasks.json`, written only when all 30 are found (an early stop exits non-zero and leaves the file as it was); needs GitHub and Hugging Face; resumes from `.cache/golden` | 3 |
 
-PR 3 (task selection) and PR 5 (datasets) each add the target for their step. The run and grade targets arrive with the x86_64 host, from PR 7.
+PR 5 (datasets) adds the target for its step. The run and grade targets arrive with the x86_64 host, from PR 7.
 
 ## Gotchas
 - Never pull SWE-bench images on the Mac. They are x86_64 images and large; agent runs and grading happen on the x86_64 Linux host, which needs at least 120 GB free.
@@ -64,3 +66,4 @@ PR 3 (task selection) and PR 5 (datasets) each add the target for their step. Th
 - mini-swe-agent's `--filter` uses `re.match`, which anchors only at the start. Anchor both ends: `^(id1|id2)$`.
 - Unknown mini-swe-agent config keys are ignored without an error; check config keys in code.
 - Claude 5.5 models reject sampling parameters: a non-default `temperature`, `top_p` or `top_k` returns HTTP 400. Never set them.
+- Bump `EXTRACTOR_VERSION` in `eval/golden_reuse.py` on any change to the golden rule: `make tasks` then recomputes every task cached in `.cache/golden`. Never delete `.cache/golden` to force that.

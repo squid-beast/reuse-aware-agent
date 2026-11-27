@@ -1,5 +1,4 @@
 import json
-import os
 import random
 import signal
 import subprocess
@@ -11,16 +10,6 @@ from typing import Any, NoReturn
 import pytest
 
 from eval import select_tasks as sel
-
-
-@pytest.fixture(autouse=True)
-def _hermetic_git(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
-    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-    for who in ("AUTHOR", "COMMITTER"):
-        monkeypatch.setenv(f"GIT_{who}_NAME", "Fixture")
-        monkeypatch.setenv(f"GIT_{who}_EMAIL", "fixture@example.com")
-        monkeypatch.setenv(f"GIT_{who}_DATE", "@1767225600 +0000")
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -105,6 +94,38 @@ def test_select_cache_guard_stops_and_keeps_results(tmp_path: Path) -> None:
     assert out["examined"] == 1
 
 
+def test_select_records_skipped_files(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    rows = _rows(tmp_path)
+    # z.py, committed to the repo, and a.py, which every patch adds, do not parse.
+    repo = Path(rows[0]["repo"])
+    (repo / "z.py").write_text("def z(:\n")
+    _git(repo, "add", "z.py")
+    _git(repo, "commit", "-q", "-m", "z")
+    head = _git(repo, "rev-parse", "HEAD")
+    for r in rows:
+        r["base_commit"] = head
+        r["patch"] += "--- /dev/null\n+++ b/a.py\n@@ -0,0 +1 @@\n+def a(:\n"
+    first = _run(tmp_path, rows, 2)
+    entry = json.loads((tmp_path / "golden" / "t2.json").read_text())
+    # Sorted, though golden_reuse lists z.py, skipped at base_commit, first.
+    assert [s.split(": ")[:2] for s in entry["skipped"]] == [
+        ["a.py after the patch", "SyntaxError"],
+        ["z.py at base_commit", "SyntaxError"],
+    ]
+    # Each task's log line counts them, whether it was computed or read from the cache.
+    n = first["examined"]
+    assert [(line["cached"], line["skipped"]) for line in _logged(capsys)] == [(False, 2)] * n
+    assert _run(tmp_path, rows, 2) == first
+    assert [(line["cached"], line["skipped"]) for line in _logged(capsys)] == [(True, 2)] * n
+
+
+def test_select_cached_rerun_ignores_the_cache_guard(tmp_path: Path) -> None:
+    rows = _rows(tmp_path)
+    first = _run(tmp_path, rows, 2)
+    # The guard runs only before a task that is not cached, and a rerun computes none.
+    assert _run(tmp_path, rows, 2, limit_bytes=1) == first
+
+
 def test_select_clone_failure_stops(tmp_path: Path) -> None:
     rows = _rows(tmp_path)
     # A file:// URL goes to git as is, and git fails to clone a repo that does not exist.
@@ -134,6 +155,7 @@ def test_select_patch_error_is_a_cached_skip(
     assert log["outcome"] == "patch error" and "does not apply" in log["error"]
     entry = json.loads((tmp_path / "golden" / "t1.json").read_text())
     assert (entry["outcome"], entry["error"]) == ("patch error", log["error"])
+    assert entry["skipped"] == [] and log["skipped"] == 0
     # The patch fails the same way every time, so a rerun takes the skip from the cache: the
     # repo is gone, and a fresh computation would raise.
     for r in rows:
@@ -190,6 +212,29 @@ def test_select_git_apply_timeout_or_kill_stops_and_caches_nothing(
     assert list((tmp_path / "golden").iterdir()) == []
     [log] = [line for line in _logged(capsys) if line["instance_id"] == first]
     assert log["outcome"] == "git failed" and "git apply" in log["error"]
+
+
+def test_select_apply_failing_after_its_check_stops_and_caches_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    rows = _rows(tmp_path)
+    real_run = subprocess.run
+
+    def disk_full(args: list[str], **kw: Any) -> subprocess.CompletedProcess[str]:
+        # `git apply --check` passes, so the patch is fine; the real apply then fails to write.
+        if args == ["git", "apply", "--whitespace=nowarn"]:
+            error = "error: unable to write file 'app.py': No space left on device"
+            return subprocess.CompletedProcess(args, 1, "", error)
+        return real_run(args, **kw)
+
+    monkeypatch.setattr(subprocess, "run", disk_full)
+    out = _run(tmp_path, rows, 30)
+    first = _order()[0]
+    assert out["stopped_reason"] == f"git failed: {first}"
+    assert out["examined"] == 0 and out["tasks"] == []
+    assert list((tmp_path / "golden").iterdir()) == []
+    [log] = [line for line in _logged(capsys) if line["instance_id"] == first]
+    assert log["outcome"] == "git failed" and "No space left" in log["error"]
 
 
 def test_select_stale_cache_entry_is_recomputed(
@@ -291,3 +336,29 @@ def test_select_main_writes_sorted_json(tmp_path: Path) -> None:
     first = out.read_bytes()
     sel.main([*argv, str(tmp_path / "g")], loader=lambda: rows)
     assert out.read_bytes() == first
+
+
+def test_select_main_early_stop_keeps_out_and_exits(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    rows = _rows(tmp_path)
+    # GIT_ALLOW_PROTOCOL=file: git refuses https before it connects, so cloning owner/name
+    # fails offline and the walk stops before it has the 2 tasks asked for.
+    monkeypatch.setenv("GIT_ALLOW_PROTOCOL", "file")
+    for r in rows:
+        r["repo"] = "owner/name"
+    out = tmp_path / "tasks.json"
+    out.write_text('{"tasks": "an earlier, complete selection"}\n')
+    before = out.read_bytes()
+    argv = ["--n", "2", "--out", str(out), "--repos", str(tmp_path / "r")]
+    with pytest.raises(SystemExit) as stop:
+        sel.main([*argv, "--golden", str(tmp_path / "g")], loader=lambda: rows)
+    assert "clone failed: owner/name" in str(stop.value)
+    assert out.read_bytes() == before
+    assert list(tmp_path.glob("tasks.json*")) == [out]
+    assert _logged(capsys)[-1] == {
+        "event": "not saved",
+        "kept": 0,
+        "out": str(out),
+        "stopped": "clone failed: owner/name",
+    }

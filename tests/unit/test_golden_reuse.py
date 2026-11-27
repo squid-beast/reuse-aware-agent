@@ -1,5 +1,4 @@
 import ast
-import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -12,18 +11,6 @@ from eval import golden_reuse as golden
 FIXTURES = Path(__file__).parent / "fixtures" / "golden"
 
 
-@pytest.fixture(autouse=True)
-def _hermetic_git(monkeypatch: pytest.MonkeyPatch) -> None:
-    # The user's git config (signing, hooks, line endings) must not reach the test repos; fixed
-    # names and dates give the same commit ids on every run.
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
-    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-    for who in ("AUTHOR", "COMMITTER"):
-        monkeypatch.setenv(f"GIT_{who}_NAME", "Fixture")
-        monkeypatch.setenv(f"GIT_{who}_EMAIL", "fixture@example.com")
-        monkeypatch.setenv(f"GIT_{who}_DATE", "@1767225600 +0000")
-
-
 def _git(cwd: Path, *args: str) -> str:
     done = subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True)
     return done.stdout.strip()
@@ -34,6 +21,7 @@ def _repo(tmp_path: Path, extra: dict[str, str] | None = None) -> tuple[Path, st
     repo = tmp_path / "repo"
     shutil.copytree(FIXTURES / "repo", repo)
     for name, text in (extra or {}).items():
+        (repo / name).parent.mkdir(parents=True, exist_ok=True)
         (repo / name).write_text(text, encoding="utf-8")
     _git(repo, "init", "-q", "-b", "main")
     _git(repo, "add", ".")
@@ -61,10 +49,13 @@ def test_T01_golden_set_exact(tmp_path: Path) -> None:
 def test_T02_builtins_and_stdlib_excluded(tmp_path: Path) -> None:
     repo, base = _repo(tmp_path)
     # The patch calls len() and os.path.join(). The repo has a `len` method and a `join`
-    # function, so only the builtin and standard-library rules keep them out.
+    # function. join is also a str method, so in reuse the builtin-type rule drops it too;
+    # reuse_unfiltered has no such rule, so there only the standard-library rule keeps
+    # os.path.join out (and the builtin rule len()).
     result = golden.golden_reuse(repo, base, _patch("t02_builtins_stdlib.patch"))
     assert result.reuse == set()
     assert result.reuse_strict == set()
+    assert result.reuse_unfiltered == set()
 
 
 def test_T02_builtin_type_methods_excluded(tmp_path: Path) -> None:
@@ -125,6 +116,76 @@ def test_quoted_path_raises_patch_error(tmp_path: Path) -> None:
         golden.golden_reuse(repo, base, _patch("quoted_path.patch"))
     assert '"b/caf\\303\\251.py"' in str(err.value)
     assert isinstance(err.value.__cause__, ValueError)
+
+
+def test_diff_path_outside_the_worktree_raises_patch_error(tmp_path: Path) -> None:
+    repo, base = _repo(tmp_path)
+    # The parser refuses these paths itself, before git or any read of the file runs.
+    for path in ("b/../x.py", "b//abs/x.py"):
+        patch = _patch("t01_normalize.patch").replace("+++ b/app.py", f"+++ {path}")
+        with pytest.raises(golden.PatchError, match="outside the worktree") as err:
+            golden.golden_reuse(repo, base, patch)
+        assert isinstance(err.value.__cause__, ValueError)
+
+
+def test_parser_and_git_must_agree_on_the_files(tmp_path: Path) -> None:
+    repo, base = _repo(tmp_path)
+    # git skips a ---/+++ pair that no hunk follows and takes the hunk's file from the
+    # diff --git line, app.py; the parser gives the hunk to utils.py.
+    t01 = _patch("t01_normalize.patch").replace("--- a/app.py\n+++ b/app.py\n", "")
+    with pytest.raises(golden.PatchError, match="diff parser and git disagree"):
+        golden.golden_reuse(repo, base, "--- a/utils.py\n+++ b/utils.py\n" + t01)
+
+
+def test_symlinks_are_skipped(tmp_path: Path) -> None:
+    # based.py and leaked.py, outside the repo, each define a function. base_commit links to
+    # based.py from old_link.py; the patch calls based() in app.py and adds link.py, a link to
+    # leaked.py. Read through the links, based would count as reuse and leaked as new.
+    for name in ("based", "leaked"):
+        (tmp_path / f"{name}.py").write_text(f"def {name}(x):\n    return x\n", encoding="utf-8")
+    repo, _ = _repo(tmp_path)
+    (repo / "old_link.py").symlink_to(tmp_path / "based.py")
+    _git(repo, "add", "old_link.py")
+    _git(repo, "commit", "-q", "-m", "link")
+    base = _git(repo, "rev-parse", "HEAD")
+    link = (
+        "diff --git a/link.py b/link.py\n"
+        "new file mode 120000\n"
+        "--- /dev/null\n"
+        "+++ b/link.py\n"
+        "@@ -0,0 +1 @@\n"
+        f"+{tmp_path / 'leaked.py'}\n"
+        "\\ No newline at end of file\n"
+    )
+    patch = _patch("t01_normalize.patch").replace("normalize(x)", "based(x)") + link
+    result = golden.golden_reuse(repo, base, patch)
+    assert result.reuse | result.reuse_strict | result.reuse_unfiltered == set()
+    assert result.new_functions == set()
+    assert [s.split(": ")[0] for s in result.skipped] == [
+        "old_link.py at base_commit",
+        "link.py after the patch",
+    ]
+
+
+def test_base_commit_must_be_a_full_commit_id(tmp_path: Path) -> None:
+    repo, base = _repo(tmp_path)
+    # "-x" would reach git as an option; a short id or a ref is no fixed commit.
+    for bad in ("-x", "HEAD", base[:12], base.upper()):
+        with pytest.raises(ValueError, match="base_commit"):
+            golden.golden_reuse(repo, bad, _patch("t01_normalize.patch"))
+
+
+def test_folder_without_dot_git_raises_git_error(tmp_path: Path) -> None:
+    repo, base = _repo(tmp_path)
+    # git run in a folder without .git walks up to the repo around it: here the fixture repo,
+    # in a real run this research repo.
+    (repo / "sub").mkdir()
+    with pytest.raises(golden.GitError, match="no .git"):
+        golden.golden_reuse(repo / "sub", base, _patch("t01_normalize.patch"))
+    cache = tmp_path / "cache"
+    (cache / "owner__name").mkdir(parents=True)
+    with pytest.raises(golden.GitError, match="no .git"):
+        golden.ensure_clone("owner/name", cache)
 
 
 def test_list_functions() -> None:
@@ -217,6 +278,60 @@ def test_unparsable_files_are_skipped(tmp_path: Path) -> None:
         ["broken.py at base_commit", "SyntaxError"],
         ["bad.py after the patch", "SyntaxError"],
     ]
+
+
+def test_patched_file_that_does_not_parse_at_base_is_skipped(tmp_path: Path) -> None:
+    # The patch repairs broken.py, defining broken() and calling normalize() in it. Without
+    # the file at base_commit to compare with, none of it counts.
+    repo, base = _repo(tmp_path, {"broken.py": "def broken(:\n    pass\n"})
+    patch = (
+        "--- a/broken.py\n+++ b/broken.py\n@@ -1,2 +1,2 @@\n"
+        "-def broken(:\n-    pass\n"
+        "+def broken(x):\n+    return normalize(x)\n"
+    )
+    result = golden.golden_reuse(repo, base, patch)
+    assert result.reuse == result.new_functions == set()
+    assert [s.split(": ")[:2] for s in result.skipped] == [
+        ["broken.py at base_commit", "SyntaxError"]
+    ]
+
+
+def test_deeply_nested_file_is_skipped(tmp_path: Path) -> None:
+    # Python 3.11 raises MemoryError, not SyntaxError, for 7000 nested unary minus signs.
+    repo, base = _repo(tmp_path, {"deep.py": "x = " + "-" * 7000 + "1\n"})
+    result = golden.golden_reuse(repo, base, _patch("t01_normalize.patch"))
+    assert result.reuse == {"normalize"}
+    assert [s.split(": ")[:2] for s in result.skipped] == [
+        ["deep.py at base_commit", "MemoryError"]
+    ]
+
+
+def test_py_files_listed_whatever_the_pathspec_settings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, base = _repo(tmp_path, {"pkg/deep.py": "def deep(x):\n    return x\n"})
+    # Under GIT_GLOB_PATHSPECS=1 a pathspec *.py stops at a slash and misses pkg/deep.py.
+    monkeypatch.setenv("GIT_GLOB_PATHSPECS", "1")
+    patch = _patch("t01_normalize.patch").replace("normalize(x)", "deep(x)")
+    assert golden.golden_reuse(repo, base, patch).reuse == {"deep"}
+
+
+def test_bare_carriage_return_in_a_touched_file_is_skipped(tmp_path: Path) -> None:
+    # git line 2 of cr.py holds a bare carriage return, which ends a line for Python only: the
+    # line the patch adds, git line 3, is Python's line 4, and Python's line 3 calls join().
+    text = 'from utils import join, normalize\nx = 1\ry = join("a")\nz = 2\n'
+    repo, base = _repo(tmp_path, {"cr.py": text})
+    patch = (
+        "--- a/cr.py\n+++ b/cr.py\n@@ -1,3 +1,3 @@\n"
+        " from utils import join, normalize\n"
+        ' x = 1\ry = join("a")\n'
+        "-z = 2\n"
+        '+z = normalize("b")\n'
+    )
+    result = golden.golden_reuse(repo, base, patch)
+    assert result == golden.GoldenResult(
+        set(), set(), set(), set(), ["cr.py at base_commit: bare carriage return"]
+    )
 
 
 def test_patch_that_does_not_apply_raises(tmp_path: Path) -> None:
