@@ -14,6 +14,10 @@ from typing import Any
 # a network call in unit tests and prices that drift between runs. Offline, it uses the map
 # bundled with the pinned version (also for token counting).
 os.environ.setdefault("LITELLM_OFFLINE_MODE", "true")
+# Also before it loads: in its default "DEV" mode the import loads the first .env found walking
+# up from site-packages, this repo's real one, into every process, tests included. Outside the
+# proxy nothing else reads LITELLM_MODE. Runs still get the .env: require_env loads it.
+os.environ.setdefault("LITELLM_MODE", "PRODUCTION")
 
 import litellm
 
@@ -121,8 +125,9 @@ def complete(
     `litellm.model_cost` has no price for `model`. Then the cache, only when `cache_dir` or
     LLM_CACHE_DIR is set: a hit makes no call and records cost 0. Otherwise `completion` gets at
     most `max_retries` attempts, with exponential backoff on timeouts, rate limits and server
-    errors. A response without token counts raises MissingUsage, one LiteLLM could not price
-    raises CostUnknown; neither writes a row.
+    errors; each failed attempt logs a JSON warning line, not a row. A response without token
+    counts raises MissingUsage, one LiteLLM could not price raises CostUnknown; neither writes a
+    row.
     """
     if max_retries < 1:
         raise ValueError(f"max_retries must be at least 1, got {max_retries}")
@@ -186,11 +191,13 @@ def complete(
                 num_retries=0,
             )
             break
-        except _RETRYABLE as err:
-            if attempt == max_retries:
-                raise
+        except Exception as err:
+            # calls.jsonl has rows only for completed calls, so this line is the one record of a
+            # failed attempt: the last one and a non-retryable one too.
             failed = {"task_id": task_id, "step": step, "model": model, "attempt": attempt}
             log.warning("llm attempt failed", extra={**failed, "error": type(err).__name__})
+            if attempt == max_retries or not isinstance(err, _RETRYABLE):
+                raise
             sleep(_BACKOFF_S * 2 ** (attempt - 1))
     latency_ms = (time.perf_counter() - t0) * 1000
 

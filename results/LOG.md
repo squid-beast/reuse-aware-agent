@@ -2,6 +2,7 @@
 
 Newest first. One line per task: date · what changed.
 
+- 2026-11-27 · Task 2.1 review fixes: importing LiteLLM no longer loads `.env` (`LITELLM_MODE=PRODUCTION`), every failed model-call attempt logs a JSON line, README `llm_calls` counts completed calls; T11–T16 pass
 - 2026-11-27 · LiteLLM adapter (litellm 1.109.1): one call path with timeout, at most 3 attempts with backoff, a spend cap over every `runs/**/calls.jsonl`, an opt-in JSON cache and a `calls.jsonl` row and JSON log line per call; T11–T16 pass
 - 2026-11-27 · PR 1 review fixes: PR template heading, full Retrieval First citation, `uv lock --check` in CI, uv pinned to 0.12.3, unknown test ids fail `make report`, failure-path tests, wording; T10 and T17 pass
 - 2026-11-27 · README in the results-first order, test cases, results files, paper skeleton and `make report`; T17 passes

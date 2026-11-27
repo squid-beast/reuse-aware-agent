@@ -56,7 +56,7 @@ make report
 | Correct and secure (CS3) | Share of tasks that pass the functional and the security tests | Sun et al. harness (planned) |
 | Cost per task | USD per task: LiteLLM `response_cost` summed over the task's model calls, cross-checked with mini-swe-agent's `info.model_stats.instance_cost` | `cost_usd` in `results/runs.csv` |
 | Steps per task | Agent steps per run | `steps` in `results/runs.csv` |
-| Model calls per task | Model calls per run, retries included, counted from `calls.jsonl` | `llm_calls` in `results/runs.csv` |
+| Model calls per task | Completed model calls per run (cache hits included), counted from `calls.jsonl`; failed attempts are in the JSON log | `llm_calls` in `results/runs.csv` |
 | Resolve time | Agent start to patch submitted, in seconds | `resolve_time_s` in `results/runs.csv` |
 | Response time | Each model call, p50 and p95 in ms | `latency_p50_ms`, `latency_p95_ms` in `results/runs.csv` |
 | Tokens in / out | Per task, summed over all calls | `tokens_in`, `tokens_out` in `results/runs.csv` |

@@ -99,6 +99,9 @@ def test_litellm_loads_offline() -> None:
     # Forced local means LiteLLM never tried GitHub for its price map; a failed fetch that
     # fell back to the bundled map would also say "local", but not forced.
     assert get_model_cost_map_source_info()["is_env_forced"] is True
+    # The same import read LITELLM_MODE into litellm_mode. In "DEV", its default, the import
+    # would also have loaded the first .env above site-packages: the repo's real one.
+    assert litellm.litellm_mode == "PRODUCTION"
 
 
 def test_T11_records_timing_tokens_cost(run_dir: Path, caplog: pytest.LogCaptureFixture) -> None:
@@ -139,9 +142,17 @@ def test_T11_records_timing_tokens_cost(run_dir: Path, caplog: pytest.LogCapture
     assert [type(h.formatter) for h in llm.log.handlers] == [llm.JsonFormatter]
 
 
-def test_T12_retry_cap_three(run_dir: Path) -> None:
+def test_T12_retry_cap_three(run_dir: Path, caplog: pytest.LogCaptureFixture) -> None:
     def err(cls: type[Exception]) -> Exception:
         return cls(message="boom", model=MODEL, llm_provider="anthropic")
+
+    def failed_attempts() -> list[tuple[str, str, int, str]]:
+        lines = [
+            json.loads(llm.JsonFormatter().format(r))
+            for r in caplog.records
+            if r.getMessage() == "llm attempt failed"
+        ]
+        return [(line["level"], line["task_id"], line["attempt"], line["error"]) for line in lines]
 
     always_fails = FakeCompletion(
         err(litellm.Timeout), err(litellm.RateLimitError), err(litellm.InternalServerError)
@@ -153,6 +164,13 @@ def test_T12_retry_cap_three(run_dir: Path) -> None:
     # Exponential, and no wait after the last attempt.
     assert sleeps == [2.0, 4.0]
     assert not (run_dir / "calls.jsonl").exists()
+    # calls.jsonl has rows only for completed calls, so the JSON log is the one record of a
+    # failed attempt: every one of them, the last included.
+    assert failed_attempts() == [
+        ("WARNING", "t-1", 1, "Timeout"),
+        ("WARNING", "t-1", 2, "RateLimitError"),
+        ("WARNING", "t-1", 3, "InternalServerError"),
+    ]
 
     # Every retryable error gets another attempt; a bad request does not.
     for cls in (
@@ -166,10 +184,12 @@ def test_T12_retry_cap_three(run_dir: Path) -> None:
         recovers = FakeCompletion(err(cls), _response())
         _call(run_dir, recovers, sleep=sleeps.append)
         assert len(recovers.calls) == 2, cls
+    caplog.clear()
     bad_request = FakeCompletion(err(litellm.BadRequestError))
     with pytest.raises(litellm.BadRequestError):
         _call(run_dir, bad_request, sleep=sleeps.append)
     assert len(bad_request.calls) == 1
+    assert failed_attempts() == [("WARNING", "t-1", 1, "BadRequestError")]
 
 
 def test_T13_spend_cap_refuses_next_call(run_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
