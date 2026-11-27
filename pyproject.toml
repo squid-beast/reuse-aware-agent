@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "POC A: do coding agents reuse existing repo functions on SWE-bench Verified?"
 requires-python = ">=3.11,<3.12"
 dependencies = [
+    "datasets==5.2.0",
     "litellm==1.109.1",
     "python-dotenv==1.2.4",
 ]
