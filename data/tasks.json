@@ -1,11 +1,12 @@
 {
  "dataset": "princeton-nlp/SWE-bench_Verified",
  "revision": "c104f840cc67f8b6eec6f759ebc8b2693d585d4a",
+ "extractor_version": 2,
  "seed": 0,
- "examined": 67,
+ "examined": 82,
  "stopped_reason": "found 30",
  "skipped": {
-  "empty reuse set": 37
+  "empty reuse set": 52
  },
  "tasks": [
   {
@@ -16,6 +17,9 @@
     "_parse_annotation"
    ],
    "reuse_strict": [
+    "_parse_annotation"
+   ],
+   "reuse_unfiltered": [
     "_parse_annotation"
    ],
    "new_functions": []
@@ -29,6 +33,10 @@
     "middleware"
    ],
    "reuse_strict": [],
+   "reuse_unfiltered": [
+    "adapt_method_mode",
+    "middleware"
+   ],
    "new_functions": []
   },
   {
@@ -39,6 +47,9 @@
     "sympify"
    ],
    "reuse_strict": [],
+   "reuse_unfiltered": [
+    "sympify"
+   ],
    "new_functions": []
   },
   {
@@ -50,47 +61,19 @@
     "_alter_column_type_sql",
     "db_check",
     "db_parameters",
-    "db_type",
-    "get"
+    "db_type"
    ],
    "reuse_strict": [
     "_alter_column_collation_sql",
+    "db_parameters"
+   ],
+   "reuse_unfiltered": [
+    "_alter_column_collation_sql",
+    "_alter_column_type_sql",
+    "db_check",
     "db_parameters",
+    "db_type",
     "get"
-   ],
-   "new_functions": []
-  },
-  {
-   "instance_id": "django__django-11728",
-   "repo": "django/django",
-   "base_commit": "05457817647368be4b019314fcc655445a5b4c0c",
-   "reuse": [
-    "append"
-   ],
-   "reuse_strict": [],
-   "new_functions": []
-  },
-  {
-   "instance_id": "django__django-14376",
-   "repo": "django/django",
-   "base_commit": "d06c5b358149c02a62da8a5469264d05f29ac659",
-   "reuse": [
-    "get"
-   ],
-   "reuse_strict": [
-    "get"
-   ],
-   "new_functions": []
-  },
-  {
-   "instance_id": "django__django-14349",
-   "repo": "django/django",
-   "base_commit": "a708f39ce67af174df90c5b5e50ad1976cec7cb8",
-   "reuse": [
-    "intersection"
-   ],
-   "reuse_strict": [
-    "intersection"
    ],
    "new_functions": []
   },
@@ -102,6 +85,9 @@
     "to_native_string"
    ],
    "reuse_strict": [],
+   "reuse_unfiltered": [
+    "to_native_string"
+   ],
    "new_functions": []
   },
   {
@@ -112,6 +98,9 @@
     "has_default"
    ],
    "reuse_strict": [],
+   "reuse_unfiltered": [
+    "has_default"
+   ],
    "new_functions": []
   },
   {
@@ -119,15 +108,20 @@
    "repo": "sympy/sympy",
    "base_commit": "110997fe18b9f7d5ba7d22f624d156a29bf40759",
    "reuse": [
-    "append",
     "denoms",
     "make_args",
     "numer",
     "solve_linear"
    ],
    "reuse_strict": [
-    "append",
     "numer"
+   ],
+   "reuse_unfiltered": [
+    "append",
+    "denoms",
+    "make_args",
+    "numer",
+    "solve_linear"
    ],
    "new_functions": [
     "_solution_union"
@@ -141,6 +135,9 @@
     "make_hashable"
    ],
    "reuse_strict": [
+    "make_hashable"
+   ],
+   "reuse_unfiltered": [
     "make_hashable"
    ],
    "new_functions": []
@@ -157,6 +154,11 @@
    "reuse_strict": [
     "resolve_expression"
    ],
+   "reuse_unfiltered": [
+    "as_sql",
+    "get_internal_type",
+    "resolve_expression"
+   ],
    "new_functions": []
   },
   {
@@ -169,6 +171,9 @@
    "reuse_strict": [
     "_clear_cached_lookups"
    ],
+   "reuse_unfiltered": [
+    "_clear_cached_lookups"
+   ],
    "new_functions": []
   },
   {
@@ -177,11 +182,13 @@
    "base_commit": "59ab3fd0e9e606d7f0f7ca26609c06ee679ece97",
    "reuse": [
     "equals",
-    "items",
     "join"
    ],
-   "reuse_strict": [
-    "items"
+   "reuse_strict": [],
+   "reuse_unfiltered": [
+    "equals",
+    "items",
+    "join"
    ],
    "new_functions": []
   },
@@ -195,7 +202,6 @@
     "get_class_members",
     "getannotations",
     "getmro",
-    "join",
     "safe_getattr",
     "unmangle"
    ],
@@ -203,6 +209,16 @@
     "analyze",
     "for_module",
     "safe_getattr"
+   ],
+   "reuse_unfiltered": [
+    "analyze",
+    "for_module",
+    "get_class_members",
+    "getannotations",
+    "getmro",
+    "join",
+    "safe_getattr",
+    "unmangle"
    ],
    "new_functions": []
   },
@@ -214,6 +230,9 @@
     "get_field"
    ],
    "reuse_strict": [],
+   "reuse_unfiltered": [
+    "get_field"
+   ],
    "new_functions": []
   },
   {
@@ -221,10 +240,12 @@
    "repo": "django/django",
    "base_commit": "003bb34b218adb23d1a7e67932a6ba9b3c4dcc81",
    "reuse": [
-    "_get_dependencies_for_foreign_key",
-    "extend"
+    "_get_dependencies_for_foreign_key"
    ],
    "reuse_strict": [
+    "_get_dependencies_for_foreign_key"
+   ],
+   "reuse_unfiltered": [
     "_get_dependencies_for_foreign_key",
     "extend"
    ],
@@ -236,38 +257,15 @@
    "base_commit": "9988d5ce267bf0df4791770b469431b1fb00dcdd",
    "reuse": [
     "format_signature",
-    "join",
     "match",
     "prepare_docstring"
    ],
-   "reuse_strict": [
-    "join"
-   ],
-   "new_functions": []
-  },
-  {
-   "instance_id": "django__django-11880",
-   "repo": "django/django",
-   "base_commit": "06909fe084f87a65459a83bd69d7cdbe4fce9a7c",
-   "reuse": [
-    "copy"
-   ],
-   "reuse_strict": [
-    "copy"
-   ],
-   "new_functions": []
-  },
-  {
-   "instance_id": "django__django-13112",
-   "repo": "django/django",
-   "base_commit": "09914ccf688974e068941f55412b930729bafa06",
-   "reuse": [
-    "lower",
-    "split"
-   ],
-   "reuse_strict": [
-    "lower",
-    "split"
+   "reuse_strict": [],
+   "reuse_unfiltered": [
+    "format_signature",
+    "join",
+    "match",
+    "prepare_docstring"
    ],
    "new_functions": []
   },
@@ -279,6 +277,9 @@
     "__cast"
    ],
    "reuse_strict": [
+    "__cast"
+   ],
+   "reuse_unfiltered": [
     "__cast"
    ],
    "new_functions": [
@@ -296,6 +297,9 @@
    "reuse_strict": [
     "compile"
    ],
+   "reuse_unfiltered": [
+    "compile"
+   ],
    "new_functions": []
   },
   {
@@ -307,6 +311,10 @@
     "get_ybound"
    ],
    "reuse_strict": [
+    "get_xbound",
+    "get_ybound"
+   ],
+   "reuse_unfiltered": [
     "get_xbound",
     "get_ybound"
    ],
@@ -323,6 +331,10 @@
    "reuse_strict": [
     "mark_safe"
    ],
+   "reuse_unfiltered": [
+    "format_html",
+    "mark_safe"
+   ],
    "new_functions": []
   },
   {
@@ -330,10 +342,12 @@
    "repo": "django/django",
    "base_commit": "9c92924cd5d164701e2514e1c2d6574126bd7cc2",
    "reuse": [
-    "append",
     "register_lookup"
    ],
    "reuse_strict": [
+    "register_lookup"
+   ],
+   "reuse_unfiltered": [
     "append",
     "register_lookup"
    ],
@@ -346,10 +360,13 @@
    "repo": "sphinx-doc/sphinx",
    "base_commit": "6918e69600810a4664e53653d6ff0290c3c4a788",
    "reuse": [
-    "join",
     "visit"
    ],
    "reuse_strict": [
+    "visit"
+   ],
+   "reuse_unfiltered": [
+    "join",
     "visit"
    ],
    "new_functions": []
@@ -362,6 +379,9 @@
     "apply_ufunc"
    ],
    "reuse_strict": [],
+   "reuse_unfiltered": [
+    "apply_ufunc"
+   ],
    "new_functions": []
   },
   {
@@ -373,29 +393,122 @@
     "write"
    ],
    "reuse_strict": [],
+   "reuse_unfiltered": [
+    "check",
+    "write"
+   ],
    "new_functions": []
   },
   {
-   "instance_id": "astropy__astropy-13033",
-   "repo": "astropy/astropy",
-   "base_commit": "298ccb478e6bf092953bca67a3d29dc6c35f6752",
+   "instance_id": "django__django-11066",
+   "repo": "django/django",
+   "base_commit": "4b45b6c8e4d7c9701a332e80d3b1c84209dc36e2",
    "reuse": [
-    "format"
+    "save"
    ],
    "reuse_strict": [],
-   "new_functions": [
-    "as_scalar_or_list_str"
-   ]
+   "reuse_unfiltered": [
+    "save"
+   ],
+   "new_functions": []
   },
   {
-   "instance_id": "sympy__sympy-13798",
-   "repo": "sympy/sympy",
-   "base_commit": "7121bdf1facdd90d05b6994b4c2e5b2865a4638a",
+   "instance_id": "django__django-14559",
+   "repo": "django/django",
+   "base_commit": "d79be3ed39b76d3e34431873eec16f6dd354ab17",
    "reuse": [
-    "strip"
+    "filter"
+   ],
+   "reuse_strict": [],
+   "reuse_unfiltered": [
+    "filter",
+    "update"
+   ],
+   "new_functions": []
+  },
+  {
+   "instance_id": "matplotlib__matplotlib-23314",
+   "repo": "matplotlib/matplotlib",
+   "base_commit": "97fc1154992f64cfb2f86321155a7404efeb2d8a",
+   "reuse": [
+    "get_visible"
    ],
    "reuse_strict": [
-    "strip"
+    "get_visible"
+   ],
+   "reuse_unfiltered": [
+    "get_visible"
+   ],
+   "new_functions": []
+  },
+  {
+   "instance_id": "django__django-14007",
+   "repo": "django/django",
+   "base_commit": "619f26d2895d121854b1bed1b535d42b722e2eba",
+   "reuse": [
+    "apply_converters",
+    "fetch_returned_insert_columns",
+    "fetch_returned_insert_rows",
+    "get_col",
+    "get_converters",
+    "get_meta",
+    "last_insert_id"
+   ],
+   "reuse_strict": [
+    "apply_converters",
+    "get_col",
+    "get_converters"
+   ],
+   "reuse_unfiltered": [
+    "apply_converters",
+    "fetch_returned_insert_columns",
+    "fetch_returned_insert_rows",
+    "get_col",
+    "get_converters",
+    "get_meta",
+    "last_insert_id"
+   ],
+   "new_functions": []
+  },
+  {
+   "instance_id": "django__django-15022",
+   "repo": "django/django",
+   "base_commit": "e1d673c373a7d032060872b690a92fc95496612e",
+   "reuse": [
+    "filter"
+   ],
+   "reuse_strict": [],
+   "reuse_unfiltered": [
+    "append",
+    "filter"
+   ],
+   "new_functions": []
+  },
+  {
+   "instance_id": "pydata__xarray-4356",
+   "repo": "pydata/xarray",
+   "base_commit": "e05fddea852d08fc0845f954b79deb9e9f9ff883",
+   "reuse": [
+    "sum"
+   ],
+   "reuse_strict": [],
+   "reuse_unfiltered": [
+    "sum"
+   ],
+   "new_functions": []
+  },
+  {
+   "instance_id": "django__django-13297",
+   "repo": "django/django",
+   "base_commit": "8954f255bbf5f4ee997fd6de62cb50fc9b5dd697",
+   "reuse": [
+    "lazy"
+   ],
+   "reuse_strict": [
+    "lazy"
+   ],
+   "reuse_unfiltered": [
+    "lazy"
    ],
    "new_functions": []
   }

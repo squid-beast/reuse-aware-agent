@@ -2,7 +2,10 @@ import json
 import os
 import random
 import subprocess
+import sys
+import types
 from pathlib import Path
+from typing import Any, NoReturn
 
 import pytest
 
@@ -24,16 +27,21 @@ def _git(cwd: Path, *args: str) -> str:
     return done.stdout.strip()
 
 
-HELPER = "def helper(x):\n    return x\n"
+HELPERS = ("helper", "step_a", "step_b", "step_c", "step_d")
+HELPER = "\n\n".join(f"def {name}(x):\n    return x\n" for name in HELPERS)
 APP = "from helper import helper\n\n\ndef run(x):\n    return x\n"
 _HEAD = "--- a/app.py\n+++ b/app.py\n@@ -4,2 +4,2 @@\n def run(x):\n-    return x\n"
 PATCH_CALL = _HEAD + "+    return helper(x)\n"
 PATCH_NO_CALL = _HEAD + "+    return len(x)\n"
+# Calls all five helpers, none in alphabetical order.
+PATCH_MANY = _HEAD + "+    return step_d(step_b(helper(step_c(step_a(x)))))\n"
+# Its context line is `def run(y):`, which app.py does not have, so git apply rejects it.
+PATCH_BAD = _HEAD.replace("run(x)", "run(y)") + "+    return helper(x)\n"
 
 
 def _rows(tmp_path: Path) -> list[dict[str, str]]:
     # Five tasks on one fixture repo; t1 and t3 add only a builtin call, so their reuse set is
-    # empty.
+    # empty. Seed 0 walks them in the order t3, t2, t1, t5, t4.
     repo = tmp_path / "src_repo"
     repo.mkdir()
     (repo / "helper.py").write_text(HELPER)
@@ -58,10 +66,20 @@ def _run(tmp_path: Path, rows: list[dict[str, str]], n: int, **kw: int) -> dict:
     return sel.select_tasks(rows, n, 0, tmp_path / "repos", tmp_path / "golden", **kw)
 
 
+def _logged(capsys: pytest.CaptureFixture[str]) -> list[dict[str, Any]]:
+    # The JSON log lines written to stderr since the last read.
+    return [json.loads(line) for line in capsys.readouterr().err.splitlines()]
+
+
+def _order() -> list[str]:
+    order = [f"t{i}" for i in range(1, 6)]
+    random.Random(0).shuffle(order)
+    return order
+
+
 def test_select_follows_seed_order_and_stops_at_n(tmp_path: Path) -> None:
     rows = _rows(tmp_path)
-    order = sorted(r["instance_id"] for r in rows)
-    random.Random(0).shuffle(order)
+    order = _order()
     out = _run(tmp_path, rows, 2)
     # Walk the shuffled order by hand: skip the ids whose patch has no reuse, take two.
     expected = [i for i in order if i in {"t2", "t4", "t5"}][:2]
@@ -90,11 +108,9 @@ def test_select_clone_failure_stops(tmp_path: Path) -> None:
     rows = _rows(tmp_path)
     # A file:// URL goes to git as is, and git fails to clone a repo that does not exist.
     rows[0]["repo"] = f"file://{tmp_path / 'missing'}"
-    order = sorted(r["instance_id"] for r in rows)
-    random.Random(0).shuffle(order)
     out = _run(tmp_path, rows, 30)
     assert out["stopped_reason"] == f"clone failed: file://{tmp_path / 'missing'}"
-    assert out["examined"] == order.index("t1")
+    assert out["examined"] == _order().index("t1")
 
 
 def test_select_rerun_uses_cache(tmp_path: Path) -> None:
@@ -105,8 +121,112 @@ def test_select_rerun_uses_cache(tmp_path: Path) -> None:
     assert _run(tmp_path, rows, 2) == first
 
 
+def test_select_patch_error_is_a_cached_skip(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    rows = _rows(tmp_path)
+    rows[0]["patch"] = PATCH_BAD  # t1
+    out = _run(tmp_path, rows, 30)
+    assert out["skipped"] == {"empty reuse set": 1, "patch error": 1}
+    assert out["stopped_reason"] == "exhausted 5 tasks"
+    [log] = [line for line in _logged(capsys) if line["instance_id"] == "t1"]
+    assert log["outcome"] == "patch error" and "does not apply" in log["error"]
+    entry = json.loads((tmp_path / "golden" / "t1.json").read_text())
+    assert (entry["outcome"], entry["error"]) == ("patch error", log["error"])
+    # The patch fails the same way every time, so a rerun takes the skip from the cache: the
+    # repo is gone, and a fresh computation would raise.
+    for r in rows:
+        r["repo"] = str(tmp_path / "gone")
+    assert _run(tmp_path, rows, 30) == out
+    [log] = [line for line in _logged(capsys) if line["instance_id"] == "t1"]
+    assert log["cached"] is True and log["error"] == entry["error"]
+
+
+def test_select_git_failure_stops_and_caches_nothing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    rows = _rows(tmp_path)
+    base = rows[0]["base_commit"]
+    rows[0]["base_commit"] = "0" * 40  # t1: the clone lacks it and the fetch of it fails
+    out = _run(tmp_path, rows, 30)
+    assert out["stopped_reason"] == "git failed: t1"
+    assert out["examined"] == _order().index("t1")
+    assert sorted(p.name for p in (tmp_path / "golden").iterdir()) == ["t2.json", "t3.json"]
+    [log] = [line for line in _logged(capsys) if line["instance_id"] == "t1"]
+    assert log["outcome"] == "git failed" and "git fetch origin" in log["error"]
+    # Nothing is cached for t1, so once git works again a rerun retries it and keeps exactly
+    # what a run without the failure keeps.
+    rows[0]["base_commit"] = base
+    clean = sel.select_tasks(rows, 30, 0, tmp_path / "repos2", tmp_path / "golden2")
+    assert _run(tmp_path, rows, 30) == clean
+
+
+def test_select_stale_cache_entry_is_recomputed(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    rows = _rows(tmp_path)
+    first = _run(tmp_path, rows, 30)
+    golden = tmp_path / "golden"
+    # Each entry now claims an empty reuse set for a task that has one; only its stamp says
+    # whether it may be trusted.
+    stale = {
+        "t2": {"extractor_version": sel.EXTRACTOR_VERSION - 1, "revision": sel.REVISION},
+        "t4": {"extractor_version": sel.EXTRACTOR_VERSION, "revision": "0" * 40},
+        "t5": {},  # written before entries carried either field
+    }
+    for iid, stamp in stale.items():
+        entry = json.loads((golden / f"{iid}.json").read_text())
+        entry = {k: v for k, v in entry.items() if k not in ("extractor_version", "revision")}
+        entry.update(stamp, outcome="empty reuse set")
+        (golden / f"{iid}.json").write_text(json.dumps(entry))
+    capsys.readouterr()
+    assert _run(tmp_path, rows, 30) == first
+    assert {line["instance_id"] for line in _logged(capsys) if not line["cached"]} == set(stale)
+    for iid in stale:
+        entry = json.loads((golden / f"{iid}.json").read_text())
+        stamp = (entry["extractor_version"], entry["revision"], entry["outcome"])
+        assert stamp == (sel.EXTRACTOR_VERSION, sel.REVISION, "kept")
+
+
+def test_select_cache_write_is_atomic(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    rows = _rows(tmp_path)
+
+    def torn(self: Path, data: str, *args: Any, **kwargs: Any) -> NoReturn:
+        with self.open("w", encoding="utf-8") as f:
+            f.write(data[: len(data) // 2])
+        raise OSError("disk full")
+
+    # The first cache write stops halfway, as in a crash or a full disk.
+    monkeypatch.setattr(Path, "write_text", torn)
+    with pytest.raises(OSError, match="disk full"):
+        _run(tmp_path, rows, 1)
+    # Only a finished write may become <id>.json, the file a rerun trusts.
+    assert list((tmp_path / "golden").glob("*.json")) == []
+
+
+def test_select_load_rows_reads_the_pinned_dataset(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[str, str, str]] = []
+    row = {"instance_id": "i", "repo": "o/n", "base_commit": "c", "patch": "p", "hints_text": ""}
+
+    def load_dataset(path: str, *, split: str, revision: str) -> list[dict[str, str]]:
+        calls.append((path, split, revision))
+        return [row]
+
+    # A stand-in module: no network, and the real datasets package is never imported.
+    fake = types.ModuleType("datasets")
+    fake.load_dataset = load_dataset  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "datasets", fake)
+    assert sel.load_rows() == [
+        {"instance_id": "i", "repo": "o/n", "base_commit": "c", "patch": "p"}
+    ]
+    revision = "c104f840cc67f8b6eec6f759ebc8b2693d585d4a"
+    assert calls == [("princeton-nlp/SWE-bench_Verified", "test", revision)]
+
+
 def test_select_main_writes_sorted_json(tmp_path: Path) -> None:
     rows = _rows(tmp_path)
+    for r in rows:
+        r["patch"] = PATCH_MANY
     out = tmp_path / "out" / "tasks.json"
     argv = ["--n", "1", "--out", str(out), "--repos", str(tmp_path / "r"), "--golden"]
     sel.main([*argv, str(tmp_path / "g")], loader=lambda: rows)
@@ -114,9 +234,29 @@ def test_select_main_writes_sorted_json(tmp_path: Path) -> None:
     assert set(data) == {
         "dataset",
         "revision",
+        "extractor_version",
         "seed",
         "examined",
         "stopped_reason",
         "skipped",
         "tasks",
     }
+    assert data["extractor_version"] == sel.EXTRACTOR_VERSION
+    # Every patch reuses all five helpers, so the first id in seed order is the one kept.
+    names = sorted(HELPERS)
+    assert data["tasks"] == [
+        {
+            "instance_id": _order()[0],
+            "repo": rows[0]["repo"],
+            "base_commit": rows[0]["base_commit"],
+            "reuse": names,
+            "reuse_strict": names,
+            "reuse_unfiltered": names,
+            "new_functions": [],
+        }
+    ]
+    assert all(v == sorted(v) for t in data["tasks"] for v in t.values() if isinstance(v, list))
+    # The rerun answers from the cache and must write the same bytes.
+    first = out.read_bytes()
+    sel.main([*argv, str(tmp_path / "g")], loader=lambda: rows)
+    assert out.read_bytes() == first

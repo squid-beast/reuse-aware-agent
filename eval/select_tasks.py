@@ -1,5 +1,6 @@
 import argparse
 import json
+import os
 import random
 import sys
 import time
@@ -9,13 +10,23 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from eval.golden_reuse import GitError, PatchError, ensure_clone, golden_reuse
+from eval.golden_reuse import EXTRACTOR_VERSION, GitError, PatchError, ensure_clone, golden_reuse
 
 DATASET = "princeton-nlp/SWE-bench_Verified"
 REVISION = "c104f840cc67f8b6eec6f759ebc8b2693d585d4a"
 LIMIT_BYTES = 20 * 1024**3
 _GB = 1024**3
 _ROW_FIELDS = ("instance_id", "repo", "base_commit", "patch")
+# A kept task in data/tasks.json, in this order whether it was computed or read from the cache.
+_TASK_FIELDS = (
+    "instance_id",
+    "repo",
+    "base_commit",
+    "reuse",
+    "reuse_strict",
+    "reuse_unfiltered",
+    "new_functions",
+)
 
 Row = dict[str, Any]
 
@@ -47,10 +58,12 @@ def select_tasks(
 ) -> dict[str, Any]:
     """Walk `rows` in a seeded shuffle of their sorted ids; keep the first `n` with a reuse set.
 
-    A task's result is cached in `golden_dir/<instance_id>.json`, so a rerun skips finished
-    tasks. The walk stops when `n` tasks are kept, when a clone fails (that repo is named in
-    `stopped_reason`; nothing is cached for the task) or when `repos_dir` passes `limit_bytes`.
-    Returns the content of data/tasks.json.
+    A task's result is cached in `golden_dir/<instance_id>.json` with the extractor version and
+    the dataset revision; a rerun reuses an entry only when both match. A patch that cannot be
+    parsed or applied is a cached skip (`patch error`). The walk stops when `n` tasks are kept,
+    when a clone or another git command fails (`stopped_reason` names the repo or the task;
+    nothing is cached for the task, so a rerun retries it) or when `repos_dir` passes
+    `limit_bytes`. Returns the content of data/tasks.json.
     """
     by_id = {r["instance_id"]: r for r in rows}
     ids = sorted(by_id)
@@ -65,10 +78,9 @@ def select_tasks(
         if len(kept) >= n:
             break
         row, cached = by_id[iid], golden_dir / f"{iid}.json"
-        start, hit = time.monotonic(), cached.exists()
-        if hit:
-            result = json.loads(cached.read_text(encoding="utf-8"))
-        else:
+        start, result = time.monotonic(), _read_cache(cached)
+        hit = result is not None
+        if result is None:
             if dir_bytes(repos_dir) > limit_bytes:
                 stopped = over
                 break
@@ -78,11 +90,18 @@ def select_tasks(
                 _log(instance_id=iid, repo=row["repo"], outcome="clone failed", error=str(err))
                 stopped = f"clone failed: {row['repo']}"
                 break
-            result = _compute(row, clone)
-            cached.write_text(json.dumps(result, indent=1, sort_keys=True), encoding="utf-8")
+            try:
+                result = _compute(row, clone)
+            except GitError as err:
+                # Possibly transient (network, disk), so stop rather than skip: a passing
+                # failure must never change which tasks are kept, and a rerun retries this one.
+                _log(instance_id=iid, repo=row["repo"], outcome="git failed", error=str(err))
+                stopped = f"git failed: {iid}"
+                break
+            _write_atomic(cached, json.dumps(result, indent=1, sort_keys=True))
         examined += 1
         if result["outcome"] == "kept":
-            kept.append({k: v for k, v in result.items() if k != "outcome"})
+            kept.append({k: result[k] for k in _TASK_FIELDS})
         else:
             skipped[result["outcome"]] += 1
         _log(
@@ -91,6 +110,7 @@ def select_tasks(
             outcome=result["outcome"],
             seconds=round(time.monotonic() - start, 2),
             cached=hit,
+            **({"error": result["error"]} if "error" in result else {}),
         )
         if len(kept) < n and dir_bytes(repos_dir) > limit_bytes:
             stopped = over
@@ -102,6 +122,7 @@ def select_tasks(
     return {
         "dataset": DATASET,
         "revision": REVISION,
+        "extractor_version": EXTRACTOR_VERSION,
         "seed": seed,
         "examined": examined,
         "stopped_reason": stopped,
@@ -111,16 +132,36 @@ def select_tasks(
 
 
 def _compute(row: Row, clone: Path) -> dict[str, Any]:
+    # A GitError is left to the caller, which stops the walk.
     base = {k: row[k] for k in ("instance_id", "repo", "base_commit")}
-    empty: dict[str, list[str]] = {"reuse": [], "reuse_strict": [], "new_functions": []}
+    stamp = {"extractor_version": EXTRACTOR_VERSION, "revision": REVISION}
     try:
         gold = golden_reuse(clone, row["base_commit"], row["patch"])
-    except PatchError:
-        return {**base, **empty, "outcome": "patch does not apply"}
-    except GitError:
-        return {**base, **empty, "outcome": "git error"}
+    except PatchError as err:
+        # The patch itself is at fault, so every run fails the same way: a skip worth caching.
+        empty = {k: [] for k in ("reuse", "reuse_strict", "reuse_unfiltered", "new_functions")}
+        return {**base, **empty, **stamp, "outcome": "patch error", "error": str(err)}
     sets = {k: sorted(v) for k, v in asdict(gold).items() if k != "skipped"}
-    return {**base, **sets, "outcome": "kept" if gold.reuse else "empty reuse set"}
+    return {**base, **sets, **stamp, "outcome": "kept" if gold.reuse else "empty reuse set"}
+
+
+def _read_cache(path: Path) -> dict[str, Any] | None:
+    # An entry from another extractor version or dataset revision is stale: recompute it.
+    if not path.exists():
+        return None
+    entry = json.loads(path.read_text(encoding="utf-8"))
+    fresh = (
+        entry.get("extractor_version") == EXTRACTOR_VERSION and entry.get("revision") == REVISION
+    )
+    return entry if fresh else None
+
+
+def _write_atomic(path: Path, text: str) -> None:
+    # Write beside the target, then rename over it: a crash mid-write never leaves a truncated
+    # entry that a rerun would trust.
+    tmp = path.with_name(f"{path.name}.tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
 
 
 def main(argv: list[str] | None = None, loader: Callable[[], list[Row]] = load_rows) -> None:
