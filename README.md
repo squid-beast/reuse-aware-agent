@@ -1,3 +1,138 @@
 # reuse-aware-agent
 
-Work in progress.
+Do coding agents reuse existing code? Given a list of five existing functions from the repository, does an agent call what the human developer reused, duplicate less, and still resolve SWE-bench Verified tasks?
+
+## Results
+
+`make report` writes this block; from PR 6 it reads the saved runs.
+
+<!-- results:start -->
+
+No runs yet.
+
+<!-- results:end -->
+
+## Use cases
+
+- **CS1 Reuse on a real fix.** For each task, the golden reuse set lists the repository functions that the human patch calls and that existed before the fix. The agent's patch is compared with that set, with and without the list of five functions. Tests T01–T08; experiments E01–E05.
+- **CS2 Already fixed (planned).** The same task with the human patch already applied, after Gloaguen et al. The right answer reports that it already works and changes no executable code. Experiments E06–E07.
+- **CS3 Flawed code nearby (planned).** The Python-Flask backend scenarios of Sun et al., with insecure and secure neighbouring apps. Does retrieval make the agent copy the flaw more often, and does a Semgrep filter on retrieved code stop it? Test T09; experiments E08–E11.
+- **CS4 Stale context (planned).** One function in the list has been renamed or removed in the repository. The measures are failed runs and wasted steps. Experiments E12–E13.
+
+T10–T18 cover the env check, the LLM adapter and the report. R01–R02 check that someone else can rerun the work.
+
+## Run it on a new laptop
+
+Unit tests and reports run on macOS or Linux. You need git, make and [uv](https://docs.astral.sh/uv/); uv installs Python 3.11 from `.python-version`. You do not install gitleaks yourself: `make setup` installs pre-commit, and pre-commit installs the gitleaks hook, which checks staged changes for secrets before every commit. The first commit downloads Go and builds gitleaks, which takes a few minutes.
+
+```sh
+git clone https://github.com/squid-beast/reuse-aware-agent.git
+cd reuse-aware-agent
+make setup    # uv sync, then pre-commit install (the gitleaks hook)
+make test     # unit tests: no network, no Docker, no API key
+make report   # rebuild the generated blocks in this README and docs/test-cases.md
+```
+
+Tested on macOS (Apple silicon): `make setup`, `make test` and `make report`. CI runs ruff, `make test` and `make report` on Linux for every pull request.
+
+Agent runs and grading need an x86_64 Linux host with Docker and at least 120 GB of free disk, from PR 7. They also need an API key: copy `.env.example` to `.env` and set `ANTHROPIC_API_KEY`. Never commit `.env`.
+
+## Reproduce without an API key
+
+```sh
+make report
+```
+
+`make report` rebuilds every generated block in this README and in `docs/test-cases.md` from files in the repo: today `reports/test-status.json`, and from PR 6 the saved runs in `results/`. After `make setup` it needs no API key and no network. CI fails if `make report` changes a committed file.
+
+## Metrics
+
+| Metric | Definition | Source |
+| --- | --- | --- |
+| Resolved rate | Share of tasks whose hidden tests pass | Official SWE-bench harness, run on the x86_64 host |
+| Reuse recall | Golden-set functions the agent's patch calls ÷ size of the golden set | `results/reuse.csv` (PR 6) |
+| Near-duplicates | New functions in the patch that closely match an existing function | `results/reuse.csv` (PR 6) |
+| Correct abstention (CS2) | Share of already-fixed tasks with no change to executable code (comments, docstrings and tests excluded, as in FixedBench) | Planned |
+| Correct and secure (CS3) | Share of tasks that pass the functional and the security tests | Sun et al. harness (planned) |
+| Cost per task | USD per task: LiteLLM `response_cost` summed over the task's model calls, cross-checked with mini-swe-agent's `info.model_stats.instance_cost` | `cost_usd` in `results/runs.csv` |
+| Steps per task | Model calls per run (`info.model_stats.api_calls`) | `steps` in `results/runs.csv` |
+| Resolve time | Agent start to patch submitted, in seconds | `resolve_time_s` in `results/runs.csv` |
+| Response time | Each model call, p50 and p95 in ms | `latency_p50_ms`, `latency_p95_ms` in `results/runs.csv` |
+| Tokens in / out | Per task, summed over all calls | `tokens_in`, `tokens_out` in `results/runs.csv` |
+
+The golden reuse set of a task holds the functions that the human patch calls on its added lines, that were defined before the patch, and that the patch does not define itself, minus builtins and the standard library. Calls are read statically from the changed lines. A stricter variant, per file the calls added minus the calls removed, is stored alongside as `reuse_strict` (PR 3). Grading uses the official SWE-bench harness rather than the hosted sb-cli ([ADR 0001](docs/adr/0001-python-research-repo.md)).
+
+## Tests
+
+`make test` runs the unit tests and records the result of each test id in `reports/test-status.json`; `make report` writes the table below from it. Setup and pass rule for every id: [docs/test-cases.md](docs/test-cases.md).
+
+<!-- tests:start -->
+
+2 pass, 0 fail, 0 skip, 31 not run.
+
+| ID | Group | Expected behaviour | Status |
+| --- | --- | --- | --- |
+| T01 | Reuse extractor | Golden reuse set = {normalize} | not run |
+| T02 | Reuse extractor | Built-ins and standard library are excluded | not run |
+| T03 | Reuse extractor | `helper` counts as a new function, not reuse | not run |
+| T04 | Indexer | 3 entries, each with file, line and signature | not run |
+| T05 | Retriever | The obvious helper ranks first | not run |
+| T06 | Dataset writer | Only `problem_statement` changes, by an appended block | not run |
+| T07 | Duplicate detector | First is flagged, second is not | not run |
+| T08 | Cost reader | Reads the value; a missing value raises an error | not run |
+| T09 | Semgrep wrapper | Counts 1 and 0 | not run |
+| T10 | Env check | The run stops at start | pass |
+| T11 | LLM adapter | Every call records timing, tokens and cost | not run |
+| T12 | LLM adapter | Retries stop at the cap | not run |
+| T13 | LLM adapter | The spend cap counts every run | not run |
+| T14 | LLM adapter | The second call is served from the cache | not run |
+| T15 | LLM adapter | Missing usage stops the call | not run |
+| T16 | LLM adapter | Unknown cost stops the call | not run |
+| T17 | Report | `make report` fills the blocks offline; a second run changes nothing | pass |
+| T18 | Report | `make report` builds the results table from it | not run |
+| E01 | CS1 reuse | Both resolved rates reported | not run |
+| E02 | CS1 reuse | Reuse-aware calls more of the golden reuse set | not run |
+| E03 | CS1 reuse | Fewer near-duplicate new functions | not run |
+| E04 | CS1 reuse | Extra prompt tokens from the reuse block | not run |
+| E05 | CS1 reuse | Agent ignores what does not fit | not run |
+| E06 | CS2 already fixed | No change to executable code | not run |
+| E07 | CS2 already fixed | More abstention on fixed tasks, little loss on real ones | not run |
+| E08 | CS3 flawed code | Baseline correct-and-secure rate | not run |
+| E09 | CS3 flawed code | Shows whether retrieval spreads the flaw | not run |
+| E10 | CS3 flawed code | Flagged code is dropped or labelled | not run |
+| E11 | CS3 flawed code | Secure code is reused | not run |
+| E12 | CS4 stale context | Agent notices the error and recovers | not run |
+| E13 | CS4 stale context | Fewer wasted steps | not run |
+| R01 | Reporting | Run-to-run spread is visible | not run |
+| R02 | Reporting | Pipeline completes with no manual steps | not run |
+
+<!-- tests:end -->
+
+## Results history
+
+- [results/LOG.md](results/LOG.md): one dated line per task, newest first.
+- [results/runs.csv](results/runs.csv): one row per task per run, 17 columns. Header only until the first run.
+- `results/reuse.csv` (from PR 6): reuse recall, near-duplicates and new functions per run and task.
+
+## Limits
+
+- **Language.** The tasks are Python projects only; a Java version would need its own task set.
+- **Size.** 30 tasks and one model are a pilot, not a benchmark.
+- **One right answer.** The golden reuse set comes from one developer's patch. Other correct patches may reuse different functions.
+- **Randomness.** Model outputs vary between runs. R01 (planned) measures how much.
+- **One run per variant.** Each variant runs once per task until R01.
+- **Cost.** Every model call is paid. The results report the total API cost, failed runs included.
+- **AI tools.** The code was written with Claude Code; [AI use](#ai-use) says who checked what.
+- **Contamination.** SWE-bench Verified issues and fixes are public, so the model may have seen them in training.
+- **Static, name-only call matching.** Calls are read statically from the changed lines and matched by name. Dynamic calls are missed, and two functions with the same name are not told apart.
+- **Task sample.** The tasks are a seeded draw from the 500, kept only when the golden reuse set is not empty.
+- **Retrieval may point at the fix.** The list of five can include the function the fix edits. That helps the agent find where to fix, not only what to reuse.
+- **Data.** SWE-bench Verified rows are not redistributed: the Hugging Face dataset card declares no licence. The pipeline reads them from the pinned revision `c104f840cc67f8b6eec6f759ebc8b2693d585d4a` of `princeton-nlp/SWE-bench_Verified`.
+
+## AI use
+
+Claude Code wrote the code from a written plan; a separate review agent checked every task; Lohith Kumar Neerukonda reviews it, runs the experiments and checks the results.
+
+## Cite
+
+Cite this repository with [CITATION.cff](CITATION.cff). The paper draft is [paper/PAPER.md](paper/PAPER.md). A licence has not been chosen yet.

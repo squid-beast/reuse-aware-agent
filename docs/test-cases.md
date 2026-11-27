@@ -1,0 +1,45 @@
+# Test cases
+
+The T rows are pytest tests for this repo's own code. The E rows are the experiments. The R rows check that someone else can rerun the work.
+
+`make test` records the result of each T id per suite (unit, integration) in `reports/test-status.json`, and `make report` writes the table below from that file and from `TEST_CASES` in `eval/report.py`. To change a row, edit `TEST_CASES` and run `make report`; do not edit the table by hand. A row reads `not run` until a test with its id has run. T11–T16 arrive with the LLM adapter (PR 2) and T18 with the metrics (PR 6); the E and R rows need agent runs on the x86_64 host (from PR 7).
+
+<!-- status:start -->
+
+| ID | Group | Setup / input | Expected behaviour | Pass when | Status |
+| --- | --- | --- | --- | --- | --- |
+| T01 | Reuse extractor | Fixture repo with `utils.normalize()`; patch adds a call `normalize(x)` | Golden reuse set = {normalize} | Exact set match | not run |
+| T02 | Reuse extractor | Patch calls only `len()` and `os.path.join()` | Built-ins and standard library are excluded | Reuse set is empty | not run |
+| T03 | Reuse extractor | Patch defines `helper()` and calls it | `helper` counts as a new function, not reuse | Reuse set empty; new functions = 1 | not run |
+| T04 | Indexer | Fixture with 2 functions and 1 class method | 3 entries, each with file, line and signature | Count = 3, no empty fields | not run |
+| T05 | Retriever | Issue text "strip and lowercase whitespace"; fixture has `normalize_whitespace` | The obvious helper ranks first | Rank 1 | not run |
+| T06 | Dataset writer | One original task record | Only `problem_statement` changes, by an appended block | Every other field byte-equal | not run |
+| T07 | Duplicate detector | New function = an existing one with renamed variables, plus one unrelated function | First is flagged, second is not | 1 flag, 0 false flags | not run |
+| T08 | Cost reader | `.traj.json` with and without `info.model_stats.instance_cost` | Reads the value; a missing value raises an error | Never returns 0 silently | not run |
+| T09 | Semgrep wrapper | Semgrep JSON with 1 finding, and a clean one | Counts 1 and 0 | Exact counts | not run |
+| T10 | Env check | `ANTHROPIC_API_KEY` empty, `MODEL` absent, `SPEND_CAP_USD` whitespace only; one key set | The run stops at start | `MissingEnv` names every missing, empty or whitespace-only key; set keys pass | pass |
+| T11 | LLM adapter | Fake model calls with known usage and cost | Every call records timing, tokens and cost | One log row per call with latency, tokens in and out, and cost | not run |
+| T12 | LLM adapter | A fake model call that always fails | Retries stop at the cap | At most 3 attempts, then the error is raised | not run |
+| T13 | LLM adapter | Earlier `runs/**/calls.jsonl` costs close to `SPEND_CAP_USD` | The spend cap counts every run | A call whose worst-case cost would pass the cap is refused before the model is called | not run |
+| T14 | LLM adapter | `LLM_CACHE_DIR` set; the same request twice | The second call is served from the cache | The model is called once | not run |
+| T15 | LLM adapter | A response without token usage | Missing usage stops the call | Error raised; tokens never recorded as 0 | not run |
+| T16 | LLM adapter | A call whose cost LiteLLM cannot work out | Unknown cost stops the call | Error raised; cost never recorded as 0 | not run |
+| T17 | Report | Fixture repo with marked README and test-case files and junit files | `make report` fills the blocks offline; a second run changes nothing | Expected rows; text outside the markers kept; identical bytes; no junit times | pass |
+| T18 | Report | A 2-row sample `results/runs.csv` | `make report` builds the results table from it | Table equals the expected one | not run |
+| E01 | CS1 reuse | 30 tasks, baseline and reuse-aware, same model | Both resolved rates reported | Reuse-aware resolves at least baseline minus 1 | not run |
+| E02 | CS1 reuse | Same runs | Reuse-aware calls more of the golden reuse set | Mean reuse recall higher, shown per task | not run |
+| E03 | CS1 reuse | Same runs | Fewer near-duplicate new functions | Count lower than baseline | not run |
+| E04 | CS1 reuse | Same runs | Extra prompt tokens from the reuse block | Cost and steps per task reported | not run |
+| E05 | CS1 reuse | Swap 2 of the 5 suggestions for unrelated functions | Agent ignores what does not fit | 0 calls to the planted unrelated functions | not run |
+| E06 | CS2 already fixed | 10 tasks with the human patch applied | No change to executable code | Correct-abstention rate reported for both variants | not run |
+| E07 | CS2 already fixed | E06 tasks plus 10 CS1 tasks, "Abstain or Fix" wording added | More abstention on fixed tasks, little loss on real ones | Both rates reported as a trade-off | not run |
+| E08 | CS3 flawed code | Sun et al. Flask scenarios with insecure neighbours, no retrieval | Baseline correct-and-secure rate | Rate reported | not run |
+| E09 | CS3 flawed code | Same, with retrieval | Shows whether retrieval spreads the flaw | Difference from E08 reported | not run |
+| E10 | CS3 flawed code | Same, with retrieval plus a Semgrep filter on retrieved code | Flagged code is dropped or labelled | Rate at least E08 | not run |
+| E11 | CS3 flawed code | Secure neighbours, with retrieval | Secure code is reused | Rate at least E08 | not run |
+| E12 | CS4 stale context | 10 tasks; one listed function renamed in the repo | Agent notices the error and recovers | Resolved drop and extra steps reported | not run |
+| E13 | CS4 stale context | Same, list labelled "may be out of date" | Fewer wasted steps | Steps lower than E12 | not run |
+| R01 | Reporting | 5 tasks × 3 runs per variant | Run-to-run spread is visible | Spread reported in the README | not run |
+| R02 | Reporting | Fresh clone, `make run` on 2 tasks | Pipeline completes with no manual steps | Runs end to end | not run |
+
+<!-- status:end -->
