@@ -1,0 +1,16 @@
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.claude/settings.local.json
+.DS_Store
+runs/*/raw/
+.cache/
+data/datasets/
+reports/junit*.xml
