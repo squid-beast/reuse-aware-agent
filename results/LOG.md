@@ -2,6 +2,7 @@
 
 Newest first. One line per task: date · what changed.
 
+- 2026-11-27 · golden reuse extractor (`eval/golden_reuse.py`): the repo functions a patch calls on its added lines that existed at `base_commit` and that it does not define anew (builtins, dunders and calls through standard-library or third-party imports left out), plus `reuse_strict`, new functions, skipped files and partial clones under `.cache/repos`; T01–T03 pass
 - 2026-11-27 · tests ignore pydantic ReadOnly warnings from LiteLLM types
 - 2026-11-27 · Task 2.1 review fixes: importing LiteLLM no longer loads `.env` (`LITELLM_MODE=PRODUCTION`), every failed model-call attempt logs a JSON line, README `llm_calls` counts completed calls; T11–T16 pass
 - 2026-11-27 · LiteLLM adapter (litellm 1.109.1): one call path with timeout, at most 3 attempts with backoff, a spend cap over every `runs/**/calls.jsonl`, an opt-in JSON cache and a `calls.jsonl` row and JSON log line per call; T11–T16 pass

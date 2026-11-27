@@ -1,0 +1,47 @@
+diff --git a/README.md b/README.md
+index ca69e6d..62c136f 100644
+--- a/README.md
++++ b/README.md
+@@ -1 +1,3 @@
+ # Fixture
++
++More text.
+diff --git a/old.py b/old.py
+deleted file mode 100644
+index 71e53b9..0000000
+--- a/old.py
++++ /dev/null
+@@ -1,2 +0,0 @@
+-def gone():
+-    return "old"
+diff --git a/pkg/mod.py b/pkg/mod.py
+index 69b9728..c9b1b7d 100644
+--- a/pkg/mod.py
++++ b/pkg/mod.py
+@@ -1,5 +1,6 @@
+ def first():
+-    return 1
++    return 1.0
++    # one more line
+ 
+ 
+ def second():
+@@ -13,6 +14,6 @@ def third():
+ def fourth():
+     """Four.
+ 
+--- a docstring line that starts with two dashes
++++ a docstring line that starts with two pluses
+     """
+-    return 4
+\ No newline at end of file
++    return 4
+diff --git a/pkg/new.py b/pkg/new.py
+new file mode 100644
+index 0000000..bbf0508
+--- /dev/null
++++ b/pkg/new.py
+@@ -0,0 +1,3 @@
++def made():
++    """Brand new."""
++    return "new"

@@ -1,0 +1,14 @@
+diff --git a/app.py b/app.py
+index a9af1ab..f33ed88 100644
+--- a/app.py
++++ b/app.py
+@@ -6,7 +6,8 @@ def clean(text: str) -> str:
+ 
+ 
+ def shout(text: str) -> str:
+-    return text.upper()
++    x = text.upper()
++    return normalize(x)
+ 
+ 
+ def where(parts: list[str]) -> str:

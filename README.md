@@ -69,13 +69,13 @@ The golden reuse set of a task holds the functions that the human patch calls on
 
 <!-- tests:start -->
 
-8 pass, 0 fail, 0 skip, 25 not run.
+11 pass, 0 fail, 0 skip, 22 not run.
 
 | ID | Group | Expected behaviour | Status |
 | --- | --- | --- | --- |
-| T01 | Reuse extractor | Golden reuse set = {normalize} | not run |
-| T02 | Reuse extractor | Built-ins and standard library are excluded | not run |
-| T03 | Reuse extractor | `helper` counts as a new function, not reuse | not run |
+| T01 | Reuse extractor | Golden reuse set = {normalize} | pass |
+| T02 | Reuse extractor | Built-ins and standard library are excluded | pass |
+| T03 | Reuse extractor | `helper` counts as a new function, not reuse | pass |
 | T04 | Indexer | 3 entries, each with file, line and signature | not run |
 | T05 | Retriever | The obvious helper ranks first | not run |
 | T06 | Dataset writer | Only `problem_statement` changes, by an appended block | not run |
