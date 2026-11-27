@@ -1,0 +1,8 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: reuse-aware-agent
+authors:
+  - family-names: Neerukonda
+    given-names: Lohith Kumar
+repository-code: "https://github.com/squid-beast/reuse-aware-agent"
+version: 0.1.0

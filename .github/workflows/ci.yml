@@ -1,0 +1,40 @@
+name: ci
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # Use uv.lock as is, and never let `uv run` re-sync the groups skipped below.
+      UV_FROZEN: "1"
+      UV_NO_SYNC: "1"
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          python-version: "3.11"
+      # UV_FROZEN would turn this into a check that uv.lock exists, not that it is up to date.
+      - run: env -u UV_FROZEN uv lock --check
+      - run: uv sync --frozen --no-group embeddings
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: make test
+      - run: make report
+      - name: Check make report changed no committed file
+        # Porcelain also lists untracked files, so a newly generated file fails the check too.
+        run: |
+          test -z "$(git status --porcelain -- README.md paper/ docs/ reports/ results/)" || {
+            git status
+            git diff
+            exit 1
+          }

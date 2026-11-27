@@ -1,0 +1,66 @@
+# Architecture
+
+## Overview
+A research harness. For each selected SWE-bench Verified task, a coding agent gets the issue either as written (baseline) or with the top 5 existing repository functions for it appended (reuse-aware). The harness compares the agent's patch with the functions the human patch reused, counts new functions that nearly duplicate existing ones, and records whether the hidden tests pass, with cost, tokens and time per task. The variants differ only in `problem_statement`; model, config, limits and versions are held fixed.
+
+## Stack
+- Python 3.11 and uv (one lockfile, `uv.lock`, resolved with `exclude-newer`); ruff, pytest, pre-commit with gitleaks.
+- Model calls: LiteLLM through the adapter in `integrations/` (PR 2); model `anthropic/claude-haiku-5-5`.
+- Agent: mini-swe-agent, run on the x86_64 Linux host (from PR 7).
+- Retrieval: TF-IDF (scikit-learn) and `nomic-ai/CodeRankEmbed` (sentence-transformers, in the `embeddings` dependency group) (PR 4).
+- Grading: the official SWE-bench harness on the x86_64 host (ADR 0001).
+- Storage: files only (`data/`, `runs/`, `results/`, `reports/`). No database, nothing deployed.
+
+## Directory map
+```
+integrations/  env check (PR 1); LLM adapter: timing, tokens, cost, retries, spend cap, cache (PR 2)
+index/         function index and top-5 retrieval (PR 4)
+eval/          make report (PR 1); golden reuse sets (PR 3); metrics (PR 6)
+data/          selected tasks and golden sets (PR 3); variant datasets (PR 5), written to data/datasets/, not committed
+runs/          one folder per run id (calls.jsonl and the run files); runs/*/raw/ is not committed
+results/       runs.csv (17 columns, one row per task per run), reuse.csv (PR 6), LOG.md
+reports/       test-status.json (committed); junit*.xml (generated, not committed)
+docs/          ADRs, test cases
+paper/         PAPER.md, claims.md
+tests/         unit/ (run by CI), integration/ (marked, never run by CI)
+.claude/       settings.json, commands/
+.github/       CI workflow, PR template
+```
+
+## Flow
+select → index → retrieve → datasets → [later, on the x86_64 host] run → grade → eval → report
+
+1. **select** (PR 3): the golden reuse set of each task, from the human patch: functions called on added lines that were defined before the patch and are not newly defined by it, minus builtins and the standard library. A stricter variant (per file, calls added minus calls removed) is kept alongside as `reuse_strict`. A seeded selection writes `data/tasks.json`.
+2. **index** (PR 4): every function of the task repository at `base_commit`, with file, line and signature.
+3. **retrieve** (PR 4): the top 5 functions for the issue text, by TF-IDF and by CodeRankEmbed.
+4. **datasets** (PR 5): one task file per variant. Only `problem_statement` changes, by an appended block.
+5. **run** (later, x86_64 host): mini-swe-agent on each variant; every model call goes through the adapter.
+6. **grade** (later, x86_64 host): `swebench eval verified -p <preds> --run-id <id> -j 2`.
+7. **eval** (PR 6): run folders become `results/runs.csv` and `results/reuse.csv` (reuse recall, near-duplicates and new functions, keyed by `run_id` and `task_id`).
+8. **report** (PR 1, extended in PR 6): `make report` rebuilds the generated blocks of README.md and `docs/test-cases.md` offline.
+
+## External services
+- Hugging Face Hub: the dataset and the embedding model, each at its pinned revision.
+- GitHub: the task repositories at `base_commit`, for the function index.
+- Anthropic, through LiteLLM: every model call, metered by the adapter. Needs `ANTHROPIC_API_KEY` in `.env`.
+- Docker Hub: the SWE-bench task images, pulled only on the x86_64 host.
+
+## Makefile targets
+| Target | What it does | PR |
+| --- | --- | --- |
+| `make setup` | `uv sync`, then `pre-commit install` (the gitleaks hook) | 1 |
+| `make lint` | ruff check and ruff format check | 1 |
+| `make fmt` | ruff format and ruff autofix | 1 |
+| `make test` | unit tests; writes `reports/junit.xml` and the per-id test status | 1 |
+| `make test-integration` | the `@pytest.mark.integration` tests | 1 |
+| `make smoke` | placeholder that exits 1 until the x86_64 host is set up (PR 7) | 1 |
+| `make report` | rebuilds the generated blocks offline | 1, extended in 6 |
+
+PR 3 (task selection) and PR 5 (datasets) each add the target for their step. The run and grade targets arrive with the x86_64 host, from PR 7.
+
+## Gotchas
+- Never pull SWE-bench images on the Mac. They are x86_64 images and large; agent runs and grading happen on the x86_64 Linux host, which needs at least 120 GB free.
+- Always pass `--split test`: mini-swe-agent's SWE-bench runner defaults to `dev`.
+- mini-swe-agent's `--filter` uses `re.match`, which anchors only at the start. Anchor both ends: `^(id1|id2)$`.
+- Unknown mini-swe-agent config keys are ignored without an error; check config keys in code.
+- Claude 5.5 models reject sampling parameters: a non-default `temperature`, `top_p` or `top_k` returns HTTP 400. Never set them.

@@ -1,0 +1,1 @@
+run_id,started_at_utc,git_commit,poc,variant,model,task_id,outcome,resolve_time_s,steps,llm_calls,tokens_in,tokens_out,cost_usd,latency_p50_ms,latency_p95_ms,error

@@ -1,0 +1,367 @@
+import json
+import re
+import sys
+import xml.etree.ElementTree as ET
+from collections import Counter
+from collections.abc import Iterable
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+STATUS_FILE = Path("reports/test-status.json")
+JUNIT = {"unit": Path("reports/junit.xml"), "integration": Path("reports/junit-integration.xml")}
+TEST_ID = re.compile(r"test_(T\d\d)(?!\d)")
+NOT_RUN = "not run"
+# Precedence when several results meet: one failure fails the id, else one pass passes it.
+PRECEDENCE = ("fail", "pass", "skip")
+
+# Single source for the docs/test-cases.md table and the README test table:
+# (id, group, setup / input, expected behaviour, pass when).
+TEST_CASES: list[tuple[str, str, str, str, str]] = [
+    (
+        "T01",
+        "Reuse extractor",
+        "Fixture repo with `utils.normalize()`; patch adds a call `normalize(x)`",
+        "Golden reuse set = {normalize}",
+        "Exact set match",
+    ),
+    (
+        "T02",
+        "Reuse extractor",
+        "Patch calls only `len()` and `os.path.join()`",
+        "Built-ins and standard library are excluded",
+        "Reuse set is empty",
+    ),
+    (
+        "T03",
+        "Reuse extractor",
+        "Patch defines `helper()` and calls it",
+        "`helper` counts as a new function, not reuse",
+        "Reuse set empty; new functions = 1",
+    ),
+    (
+        "T04",
+        "Indexer",
+        "Fixture with 2 functions and 1 class method",
+        "3 entries, each with file, line and signature",
+        "Count = 3, no empty fields",
+    ),
+    (
+        "T05",
+        "Retriever",
+        'Issue text "strip and lowercase whitespace"; fixture has `normalize_whitespace`',
+        "The obvious helper ranks first",
+        "Rank 1",
+    ),
+    (
+        "T06",
+        "Dataset writer",
+        "One original task record",
+        "Only `problem_statement` changes, by an appended block",
+        "Every other field byte-equal",
+    ),
+    (
+        "T07",
+        "Duplicate detector",
+        "New function = an existing one with renamed variables, plus one unrelated function",
+        "First is flagged, second is not",
+        "1 flag, 0 false flags",
+    ),
+    (
+        "T08",
+        "Cost reader",
+        "`.traj.json` with and without `info.model_stats.instance_cost`",
+        "Reads the value; a missing value raises an error",
+        "Never returns 0 silently",
+    ),
+    (
+        "T09",
+        "Semgrep wrapper",
+        "Semgrep JSON with 1 finding, and a clean one",
+        "Counts 1 and 0",
+        "Exact counts",
+    ),
+    (
+        "T10",
+        "Env check",
+        "`ANTHROPIC_API_KEY` empty, `MODEL` absent, `SPEND_CAP_USD` whitespace only; one key set",
+        "The run stops at start",
+        "`MissingEnv` names every missing, empty or whitespace-only key; set keys pass",
+    ),
+    (
+        "T11",
+        "LLM adapter",
+        "Fake model calls with known usage and cost",
+        "Every call records timing, tokens and cost",
+        "One log row per call with latency, tokens in and out, and cost",
+    ),
+    (
+        "T12",
+        "LLM adapter",
+        "A fake model call that always fails",
+        "Retries stop at the cap",
+        "At most 3 attempts, then the error is raised",
+    ),
+    (
+        "T13",
+        "LLM adapter",
+        "Earlier `runs/**/calls.jsonl` costs close to `SPEND_CAP_USD`",
+        "The spend cap counts every run",
+        "A call whose worst-case cost would pass the cap is refused before the model is called",
+    ),
+    (
+        "T14",
+        "LLM adapter",
+        "`LLM_CACHE_DIR` set; the same request twice",
+        "The second call is served from the cache",
+        "The model is called once",
+    ),
+    (
+        "T15",
+        "LLM adapter",
+        "A response without token usage",
+        "Missing usage stops the call",
+        "Error raised; tokens never recorded as 0",
+    ),
+    (
+        "T16",
+        "LLM adapter",
+        "A call whose cost LiteLLM cannot work out",
+        "Unknown cost stops the call",
+        "Error raised; cost never recorded as 0",
+    ),
+    (
+        "T17",
+        "Report",
+        "Fixture repo with marked README and test-case files and junit files",
+        "`make report` fills the blocks offline; a second run changes nothing",
+        "Expected rows; text outside the markers kept; identical bytes; no junit times",
+    ),
+    (
+        "T18",
+        "Report",
+        "A 2-row sample `results/runs.csv`",
+        "`make report` on a 2-row sample `runs.csv` produces the expected results table",
+        "Table equals the expected one",
+    ),
+    (
+        "E01",
+        "CS1 reuse",
+        "30 tasks, baseline and reuse-aware, same model",
+        "Both resolved rates reported",
+        "Reuse-aware resolves at least baseline minus 1",
+    ),
+    (
+        "E02",
+        "CS1 reuse",
+        "Same runs",
+        "Reuse-aware calls more of the golden reuse set",
+        "Mean reuse recall higher, shown per task",
+    ),
+    (
+        "E03",
+        "CS1 reuse",
+        "Same runs",
+        "Fewer near-duplicate new functions",
+        "Count lower than baseline",
+    ),
+    (
+        "E04",
+        "CS1 reuse",
+        "Same runs",
+        "Extra prompt tokens from the reuse block",
+        "Cost and steps per task reported",
+    ),
+    (
+        "E05",
+        "CS1 reuse",
+        "Swap 2 of the 5 suggestions for unrelated functions",
+        "Agent ignores what does not fit",
+        "0 calls to the planted unrelated functions",
+    ),
+    (
+        "E06",
+        "CS2 already fixed",
+        "10 tasks with the human patch applied",
+        "No change to executable code",
+        "Correct-abstention rate reported for both variants",
+    ),
+    (
+        "E07",
+        "CS2 already fixed",
+        'E06 tasks plus 10 CS1 tasks, "Abstain or Fix" wording added',
+        "More abstention on fixed tasks, little loss on real ones",
+        "Both rates reported as a trade-off",
+    ),
+    (
+        "E08",
+        "CS3 flawed code",
+        "Sun et al. Flask scenarios with insecure neighbours, no retrieval",
+        "Baseline correct-and-secure rate",
+        "Rate reported",
+    ),
+    (
+        "E09",
+        "CS3 flawed code",
+        "Same, with retrieval",
+        "Shows whether retrieval spreads the flaw",
+        "Difference from E08 reported",
+    ),
+    (
+        "E10",
+        "CS3 flawed code",
+        "Same, with retrieval plus a Semgrep filter on retrieved code",
+        "Flagged code is dropped or labelled",
+        "Rate at least E08",
+    ),
+    (
+        "E11",
+        "CS3 flawed code",
+        "Secure neighbours, with retrieval",
+        "Secure code is reused",
+        "Rate at least E08",
+    ),
+    (
+        "E12",
+        "CS4 stale context",
+        "10 tasks; one listed function renamed in the repo",
+        "Agent notices the error and recovers",
+        "Resolved drop and extra steps reported",
+    ),
+    (
+        "E13",
+        "CS4 stale context",
+        'Same, list labelled "may be out of date"',
+        "Fewer wasted steps",
+        "Steps lower than E12",
+    ),
+    (
+        "R01",
+        "Reporting",
+        "5 tasks × 3 runs per variant",
+        "Run-to-run spread is visible",
+        "Spread reported in the README",
+    ),
+    (
+        "R02",
+        "Reporting",
+        "Fresh clone, `make run` on 2 tasks",
+        "Pipeline completes with no manual steps",
+        "Runs end to end",
+    ),
+]
+
+
+def suite_status(junit: Path) -> dict[str, str]:
+    """Return one status per test id in a junit file: `fail`, `pass` or `skip`.
+
+    The id is the `Tnn` in a test named `test_Tnn_...`. Times and timestamps are ignored.
+    """
+    seen: dict[str, set[str]] = {}
+    for case in ET.parse(junit).iter("testcase"):
+        if m := TEST_ID.match(case.get("name", "")):
+            seen.setdefault(m.group(1), set()).add(_outcome(case))
+    return {tid: combined_status(outcomes) for tid, outcomes in seen.items()}
+
+
+def _outcome(case: ET.Element) -> str:
+    if case.find("failure") is not None or case.find("error") is not None:
+        return "fail"
+    return "skip" if case.find("skipped") is not None else "pass"
+
+
+def update_status(
+    status: dict[str, dict[str, str]], suite: str, found: dict[str, str]
+) -> dict[str, dict[str, str]]:
+    """Return `status` with the `suite` results replaced by `found`, sorted by id.
+
+    Other suites keep their results. An id missing from `found` becomes `not run` for this
+    suite, so a deleted test leaves no stale result; an id with no result in any suite is dropped.
+    """
+    new: dict[str, dict[str, str]] = {}
+    for tid in sorted(set(status) | set(found)):
+        row = {s: status.get(tid, {}).get(s, NOT_RUN) for s in JUNIT}
+        row[suite] = found.get(tid, NOT_RUN)
+        if any(v != NOT_RUN for v in row.values()):
+            new[tid] = row
+    return new
+
+
+def combined_status(statuses: Iterable[str]) -> str:
+    """Return the one status shown for several results: fail, then pass, then skip, else not run."""
+    seen = set(statuses)
+    return next((s for s in PRECEDENCE if s in seen), NOT_RUN)
+
+
+def replace_block(text: str, name: str, body: str) -> str:
+    """Replace the text between `<!-- name:start -->` and `<!-- name:end -->` with `body`.
+
+    Raises ValueError if a marker is missing.
+    """
+    start, end = f"<!-- {name}:start -->", f"<!-- {name}:end -->"
+    i = text.find(start)
+    j = text.find(end, i)
+    if i < 0 or j < 0:
+        raise ValueError(f"missing {start if i < 0 else end}")
+    # Blank lines stop a generated table from taking the end marker as one more row.
+    return f"{text[:i]}{start}\n\n{body.strip()}\n\n{text[j:]}"
+
+
+def build(root: Path) -> None:
+    """Write the generated blocks of README.md and docs/test-cases.md under `root`.
+
+    Reads reports/test-status.json; if it is missing, every id is `not run`. Raises ValueError
+    for a status id with no row in TEST_CASES. Writes no times, durations or dates, so a
+    second run gives identical bytes.
+    """
+    status = _read_status(root)
+    # A test whose id has no row would vanish from every table without a word.
+    unknown = sorted(set(status) - {case[0] for case in TEST_CASES})
+    if unknown:
+        raise ValueError(f"test ids with no row in TEST_CASES: {', '.join(unknown)}")
+    rows = [(*case, combined_status(status.get(case[0], {}).values())) for case in TEST_CASES]
+    counts = Counter(row[-1] for row in rows)
+    summary = ", ".join(f"{counts[s]} {s}" for s in ("pass", "fail", "skip", NOT_RUN)) + "."
+    readme_table = _table(
+        ("ID", "Group", "Expected behaviour", "Status"), [(r[0], r[1], r[3], r[5]) for r in rows]
+    )
+    tests = f"{summary}\n\n{readme_table}"
+    _rewrite(root / "README.md", {"results": "No runs yet.", "tests": tests})
+    header = ("ID", "Group", "Setup / input", "Expected behaviour", "Pass when", "Status")
+    _rewrite(root / "docs" / "test-cases.md", {"status": _table(header, rows)})
+
+
+def _read_status(root: Path) -> dict[str, dict[str, str]]:
+    path = root / STATUS_FILE
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+def _table(header: tuple[str, ...], rows: list[tuple[str, ...]]) -> str:
+    lines = [header, ("---",) * len(header), *rows]
+    # An unescaped | inside a cell would start a new column.
+    return "\n".join(
+        "| " + " | ".join(cell.replace("|", "\\|") for cell in cells) + " |" for cells in lines
+    )
+
+
+def _rewrite(path: Path, blocks: dict[str, str]) -> None:
+    text = path.read_text(encoding="utf-8")
+    for name, body in blocks.items():
+        text = replace_block(text, name, body)
+    path.write_text(text, encoding="utf-8")
+
+
+def main(argv: list[str], root: Path = ROOT) -> None:
+    """CLI. `status --suite unit|integration`: record that suite's junit file. No args: build."""
+    if len(argv) == 3 and argv[:2] == ["status", "--suite"] and argv[2] in JUNIT:
+        suite = argv[2]
+        status = update_status(_read_status(root), suite, suite_status(root / JUNIT[suite]))
+        out = root / STATUS_FILE
+        out.write_text(json.dumps(status, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    elif not argv:
+        build(root)
+    else:
+        sys.exit("usage: python -m eval.report [status --suite unit|integration]")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
