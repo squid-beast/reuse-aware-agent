@@ -59,11 +59,12 @@ def select_tasks(
     """Walk `rows` in a seeded shuffle of their sorted ids; keep the first `n` with a reuse set.
 
     A task's result is cached in `golden_dir/<instance_id>.json` with the extractor version and
-    the dataset revision; a rerun reuses an entry only when both match. A patch that cannot be
-    parsed or applied is a cached skip (`patch error`). The walk stops when `n` tasks are kept,
-    when a clone or another git command fails (`stopped_reason` names the repo or the task;
-    nothing is cached for the task, so a rerun retries it) or when `repos_dir` passes
-    `limit_bytes`. Returns the content of data/tasks.json.
+    the dataset revision; a rerun reuses an entry only when both match. A patch that does not
+    parse or that `git apply` rejects is a cached skip (`patch error`). The walk stops when `n`
+    tasks are kept, when a clone or another git command fails or any git command times out or
+    is killed (`stopped_reason` names the repo or the task; nothing is cached for the task, so
+    a rerun retries it) or when `repos_dir` passes `limit_bytes`. Returns the content of
+    data/tasks.json.
     """
     by_id = {r["instance_id"]: r for r in rows}
     ids = sorted(by_id)

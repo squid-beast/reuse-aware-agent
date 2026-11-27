@@ -1,6 +1,7 @@
 import json
 import os
 import random
+import signal
 import subprocess
 import sys
 import types
@@ -159,6 +160,36 @@ def test_select_git_failure_stops_and_caches_nothing(
     rows[0]["base_commit"] = base
     clean = sel.select_tasks(rows, 30, 0, tmp_path / "repos2", tmp_path / "golden2")
     assert _run(tmp_path, rows, 30) == clean
+
+
+@pytest.mark.parametrize("failure", ["timeout", "signal"])
+def test_select_git_apply_timeout_or_kill_stops_and_caches_nothing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    failure: str,
+) -> None:
+    rows = _rows(tmp_path)
+    real_run = subprocess.run
+
+    def flaky(args: list[str], **kw: Any) -> subprocess.CompletedProcess[str]:
+        # Only git apply fails, and not because of the patch: it times out, or a signal ends it
+        # (the OOM killer's SIGKILL).
+        if args[:2] == ["git", "apply"]:
+            if failure == "timeout":
+                raise subprocess.TimeoutExpired(args, kw["timeout"])
+            return subprocess.CompletedProcess(args, -signal.SIGKILL, "", "")
+        return real_run(args, **kw)
+
+    monkeypatch.setattr(subprocess, "run", flaky)
+    out = _run(tmp_path, rows, 30)
+    first = _order()[0]
+    assert out["stopped_reason"] == f"git failed: {first}"
+    assert out["examined"] == 0 and out["tasks"] == []
+    # Not a cached patch error: nothing is written, so a rerun retries the task.
+    assert list((tmp_path / "golden").iterdir()) == []
+    [log] = [line for line in _logged(capsys) if line["instance_id"] == first]
+    assert log["outcome"] == "git failed" and "git apply" in log["error"]
 
 
 def test_select_stale_cache_entry_is_recomputed(

@@ -39,7 +39,10 @@ _EMPTY = ast.Module(body=[], type_ignores=[])
 
 
 class GitError(RuntimeError):
-    pass
+    def __init__(self, message: str, returncode: int | None = None) -> None:
+        super().__init__(message)
+        # git's exit status: negative when a signal ended git, None when it timed out.
+        self.returncode = returncode
 
 
 class PatchError(RuntimeError):
@@ -122,11 +125,12 @@ def golden_reuse(repo_dir: Path, base_commit: str, patch: str) -> GoldenResult:
     The patch is applied with `git apply` in a temporary detached worktree, removed afterwards.
     A base_commit missing from the clone is fetched from origin first.
 
-    Raises PatchError when the patch itself is at fault: it cannot be parsed (a C-quoted path,
-    a path without an a/ or b/ prefix) or `git apply` rejects it at base_commit. That is a
-    property of the task, so every run gives the same error. Raises GitError when another git
-    command (cat-file and fetch, worktree, ls-files) fails or times out, which can be
-    transient.
+    Raises PatchError when the patch cannot be parsed (a C-quoted path, a path without an a/ or
+    b/ prefix) or `git apply` rejects it at base_commit (an error exit status). That is a
+    property of the task, so every run gives the same error; the one exception is a write that
+    `git apply` cannot finish (a full disk), which looks the same. Raises GitError, which can be
+    transient, when a git command times out or is ended by a signal (an OOM kill), `git apply`
+    included, or when another git command (cat-file and fetch, worktree, ls-files) fails.
     """
     try:
         added, removed = _changed_lines(patch)
@@ -161,6 +165,11 @@ def golden_reuse(repo_dir: Path, base_commit: str, patch: str) -> GoldenResult:
         try:
             _git("apply", "--whitespace=nowarn", cwd=tree_dir, stdin=patch)
         except GitError as err:
+            # A timeout or a signal (an OOM kill) is not the patch's fault and may not recur:
+            # cached as a patch error it would change the selection, so it stays a GitError.
+            killed = err.returncode is not None and err.returncode < 0
+            if killed or isinstance(err.__cause__, subprocess.TimeoutExpired):
+                raise
             raise PatchError(
                 f"patch for {repo_dir} at {base_commit} does not apply: {err}"
             ) from err
@@ -433,5 +442,6 @@ def _git(
     except subprocess.TimeoutExpired as err:
         raise GitError(f"git {' '.join(args)} timed out after {err.timeout} s in {where}") from err
     if done.returncode:
-        raise GitError(f"git {' '.join(args)} failed in {where}: {done.stderr.strip()}")
+        message = f"git {' '.join(args)} failed in {where} (exit {done.returncode})"
+        raise GitError(f"{message}: {done.stderr.strip()}", done.returncode)
     return done.stdout
