@@ -21,7 +21,7 @@ Checked at source on 2026-11-26. Add a dependency only when a task needs it; pin
 - Type hints on every function signature. Docstrings on public functions only. Comments say why, not what.
 - Fail loudly: validate env at startup (`integrations.env.require_env`); raise on a missing field or an unknown cost; never return 0 or an empty result silently.
 - JSON logs. Fixed seeds for every sample and shuffle.
-- Every number in README.md, `paper/` and `docs/` comes from files in the repo through `make report` (offline, no `.env`). Never type a result by hand.
+- Every result number (this repo's own measurements) in README.md, `paper/` and `docs/` comes from files in the repo through `make report` (offline, no `.env`). Never type a result by hand.
 - Same model, config, limits and versions for every variant.
 - The LLM response cache is on only when `LLM_CACHE_DIR` is set. Experiment runs leave it unset, so run-to-run spread stays visible.
 
@@ -29,6 +29,7 @@ Checked at source on 2026-11-26. Add a dependency only when a task needs it; pin
 - `make test` runs `tests/unit/`: no network, no Docker, no API key; fakes only.
 - Slow or network tests carry `@pytest.mark.integration`. `make test-integration` runs them; CI never does.
 - A test name carries its id from `docs/test-cases.md` (`test_T10_...`), so `make test` can record a status per id.
+- Unit tests must not import embeddings-group packages or skip by platform (the CI drift check compares statuses).
 - A task is done when its tests pass, `make report` has run, and one line is on top of `results/LOG.md` (`YYYY-MM-DD · what changed`). Then commit.
 
 ## Git workflow
@@ -43,4 +44,4 @@ Checked at source on 2026-11-26. Add a dependency only when a task needs it; pin
 - Spend cap (PR 2): cumulative cost is the sum of `cost_usd` over every `runs/**/calls.jsonl`. A call is refused when cumulative cost plus its worst-case estimate would exceed `SPEND_CAP_USD`.
 - Agent bash runs only inside the SWE-bench task containers, later, on the x86_64 Linux host: no secrets passed in, no host mounts. Never pull SWE-bench images on the Mac.
 - No secrets, keys or credentials in the repo; the gitleaks pre-commit hook checks staged changes. No client code.
-- Public data only. No personal or application material in the repo.
+- Public data only. No personal material in the repo.

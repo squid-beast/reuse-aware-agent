@@ -9,8 +9,8 @@ lint:
 	uv run ruff format --check .
 
 fmt:
-	uv run ruff format .
 	uv run ruff check --fix .
+	uv run ruff format .
 
 # The status is written even when tests fail, and the target still exits with pytest's code.
 # The old junit file goes first, so a run that writes none fails instead of reusing stale results.

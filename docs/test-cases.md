@@ -25,7 +25,7 @@ The T rows are pytest tests for this repo's own code. The E rows are the experim
 | T15 | LLM adapter | A response without token usage | Missing usage stops the call | Error raised; tokens never recorded as 0 | not run |
 | T16 | LLM adapter | A call whose cost LiteLLM cannot work out | Unknown cost stops the call | Error raised; cost never recorded as 0 | not run |
 | T17 | Report | Fixture repo with marked README and test-case files and junit files | `make report` fills the blocks offline; a second run changes nothing | Expected rows; text outside the markers kept; identical bytes; no junit times | pass |
-| T18 | Report | A 2-row sample `results/runs.csv` | `make report` builds the results table from it | Table equals the expected one | not run |
+| T18 | Report | A 2-row sample `results/runs.csv` | `make report` on a 2-row sample `runs.csv` produces the expected results table | Table equals the expected one | not run |
 | E01 | CS1 reuse | 30 tasks, baseline and reuse-aware, same model | Both resolved rates reported | Reuse-aware resolves at least baseline minus 1 | not run |
 | E02 | CS1 reuse | Same runs | Reuse-aware calls more of the golden reuse set | Mean reuse recall higher, shown per task | not run |
 | E03 | CS1 reuse | Same runs | Fewer near-duplicate new functions | Count lower than baseline | not run |

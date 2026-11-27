@@ -23,6 +23,8 @@ jobs:
       - uses: astral-sh/setup-uv@v10.3.3
         with:
           python-version: "3.11"
+      # UV_FROZEN would turn this into a check that uv.lock exists, not that it is up to date.
+      - run: env -u UV_FROZEN uv lock --check
       - run: uv sync --frozen --no-group embeddings
       - run: uv run ruff check .
       - run: uv run ruff format --check .

@@ -55,7 +55,8 @@ make report
 | Correct abstention (CS2) | Share of already-fixed tasks with no change to executable code (comments, docstrings and tests excluded, as in FixedBench) | Planned |
 | Correct and secure (CS3) | Share of tasks that pass the functional and the security tests | Sun et al. harness (planned) |
 | Cost per task | USD per task: LiteLLM `response_cost` summed over the task's model calls, cross-checked with mini-swe-agent's `info.model_stats.instance_cost` | `cost_usd` in `results/runs.csv` |
-| Steps per task | Model calls per run (`info.model_stats.api_calls`) | `steps` in `results/runs.csv` |
+| Steps per task | Agent steps per run | `steps` in `results/runs.csv` |
+| Model calls per task | Model calls per run, retries included, counted from `calls.jsonl` | `llm_calls` in `results/runs.csv` |
 | Resolve time | Agent start to patch submitted, in seconds | `resolve_time_s` in `results/runs.csv` |
 | Response time | Each model call, p50 and p95 in ms | `latency_p50_ms`, `latency_p95_ms` in `results/runs.csv` |
 | Tokens in / out | Per task, summed over all calls | `tokens_in`, `tokens_out` in `results/runs.csv` |
@@ -89,7 +90,7 @@ The golden reuse set of a task holds the functions that the human patch calls on
 | T15 | LLM adapter | Missing usage stops the call | not run |
 | T16 | LLM adapter | Unknown cost stops the call | not run |
 | T17 | Report | `make report` fills the blocks offline; a second run changes nothing | pass |
-| T18 | Report | `make report` builds the results table from it | not run |
+| T18 | Report | `make report` on a 2-row sample `runs.csv` produces the expected results table | not run |
 | E01 | CS1 reuse | Both resolved rates reported | not run |
 | E02 | CS1 reuse | Reuse-aware calls more of the golden reuse set | not run |
 | E03 | CS1 reuse | Fewer near-duplicate new functions | not run |

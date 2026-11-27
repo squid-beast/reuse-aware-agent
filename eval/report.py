@@ -140,7 +140,7 @@ TEST_CASES: list[tuple[str, str, str, str, str]] = [
         "T18",
         "Report",
         "A 2-row sample `results/runs.csv`",
-        "`make report` builds the results table from it",
+        "`make report` on a 2-row sample `runs.csv` produces the expected results table",
         "Table equals the expected one",
     ),
     (
@@ -309,10 +309,15 @@ def replace_block(text: str, name: str, body: str) -> str:
 def build(root: Path) -> None:
     """Write the generated blocks of README.md and docs/test-cases.md under `root`.
 
-    Reads reports/test-status.json; if it is missing, every id is `not run`. Writes no
-    times, durations or dates, so a second run gives identical bytes.
+    Reads reports/test-status.json; if it is missing, every id is `not run`. Raises ValueError
+    for a status id with no row in TEST_CASES. Writes no times, durations or dates, so a
+    second run gives identical bytes.
     """
     status = _read_status(root)
+    # A test whose id has no row would vanish from every table without a word.
+    unknown = sorted(set(status) - {case[0] for case in TEST_CASES})
+    if unknown:
+        raise ValueError(f"test ids with no row in TEST_CASES: {', '.join(unknown)}")
     rows = [(*case, combined_status(status.get(case[0], {}).values())) for case in TEST_CASES]
     counts = Counter(row[-1] for row in rows)
     summary = ", ".join(f"{counts[s]} {s}" for s in ("pass", "fail", "skip", NOT_RUN)) + "."

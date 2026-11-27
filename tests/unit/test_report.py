@@ -128,6 +128,30 @@ def test_T17_report_offline_idempotent(tmp_path: Path) -> None:
         assert not any(value in text for value in JUNIT_TIMES)
 
 
+def test_unknown_status_id_raises(tmp_path: Path) -> None:
+    (tmp_path / "reports").mkdir()
+    (tmp_path / "reports" / "test-status.json").write_text(
+        json.dumps(
+            {
+                "T10": {"integration": "not run", "unit": "pass"},
+                "T99": {"integration": "not run", "unit": "pass"},
+            }
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match=r"no row in TEST_CASES: T99$"):
+        report.build(tmp_path)
+
+
+def test_missing_inputs_raise(tmp_path: Path) -> None:
+    # An empty root: no junit file to record, no README to fill. Both fail instead of writing.
+    with pytest.raises(FileNotFoundError, match="junit.xml"):
+        report.main(["status", "--suite", "unit"], root=tmp_path)
+    with pytest.raises(FileNotFoundError, match="README.md"):
+        report.build(tmp_path)
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_table_escapes_pipe(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(report, "TEST_CASES", [("T01", "a | b", "set up", "expected", "passes")])
     (tmp_path / "docs").mkdir()

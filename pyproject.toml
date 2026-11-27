@@ -16,6 +16,7 @@ dev = [
 embeddings = []
 
 [tool.uv]
+required-version = "==0.12.3"
 package = false
 exclude-newer = "2026-11-13T00:00:00Z"
 default-groups = ["dev", "embeddings"]

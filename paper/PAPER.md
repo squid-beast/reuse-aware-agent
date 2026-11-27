@@ -27,12 +27,12 @@ RQ1 is studied on real fixes from SWE-bench Verified (case study CS1). RQ2 uses 
 ## Related work
 
 - **Issue-fixing benchmark.** Jimenez et al. [1] built SWE-bench from real GitHub issues in Python projects, each with the developer's merged patch and hidden tests. We use its Verified subset of 500 tasks screened by human annotators, so every task has a grader and a known human patch.
-- **Already-fixed tasks.** Gloaguen et al. [2] introduce FixedBench, 200 human-verified tasks that need no code change. With the default prompt the best models abstain correctly on at most about 67 % of them (65.0 % for Sonnet-4.6); telling the agent to reproduce the problem and abstain if it is already resolved raises this to 88.5 % for GPT-5.4 mini. CS2 rebuilds this setup on our tasks (planned).
+- **Already-fixed tasks.** Gloaguen et al. [2] introduce FixedBench, 200 human-verified tasks that need no code change. With the default prompt the best models abstain correctly on at most about 67 % of them (65.0 % for Sonnet-4.6); their Abstain or Fix prompt, which asks the agent to check that the issue is still present and to abstain if it is not, raises this to 88.5 % for GPT-5.4 mini. The same prompt also makes agents skip real fixes more often, so resolved rates fall on tasks that do need a change; E07 measures this trade-off. CS2 rebuilds this setup on our tasks (planned).
 - **Flawed code nearby.** Sun et al. [3] show that coding agents propagate vulnerabilities from the code around them. In their backend setting, insecure neighbouring code lowers the share of correct and secure implementations by 3.4 % on average; over 20 task pairs in real C/C++ projects, the average gap between secure and insecure contexts reaches 35.4 %. CS3 uses their Python-Flask backend scenarios (planned).
 - **Repository context for agents.** Gloaguen et al. [4] find that repository-level context files such as AGENTS.md generally do not raise task success while adding over 20 % to inference cost. A list of five functions is a narrow, task-specific form of such context.
-- **Retrieval First.** Negru and Olsthoorn, SCAM 2026 [5]. Summary to be added after reading the paper. <!-- TODO: full title, author first names and findings not verified; the paper could not be found online on 2026-11-27. -->
+- **Retrieval before generation.** Negru and Olsthoorn [5] study LLM-based type inference in JavaScript with retrieval placed before the model generates, the same order our reuse list follows: retrieve existing functions first, then let the agent write the patch.
 - **Task collections.** Badertdinov et al. [6] collect real-world software engineering tasks with executable environments across languages at scale (SWE-rebench V2), a possible source of tasks beyond Python.
-- **Developers and AI-written tests.** Ardic, Le Dilavrec and Zaidman [7] observe how students use generative AI to write unit tests: their interaction strategies, how far they rely on the tools, and the benefits and drawbacks they see.
+- **Students and AI-written tests.** Ardic, Le Dilavrec and Zaidman [7] observe how students use generative AI to write unit tests: their interaction strategies, how far they rely on the tools, and the benefits and drawbacks they see.
 
 ### References
 
@@ -40,7 +40,7 @@ RQ1 is studied on real fixes from SWE-bench Verified (case study CS1). RQ2 uses 
 2. Thibaud Gloaguen, Niels Mündler, Mark Müller, Veselin Raychev, Martin Vechev. *Coding Agents Don't Know When to Act.* arXiv:2605.07769, 2026.
 3. Chenhao Sun, Niels Mündler-Sasahara, Mark Vero, Martin Vechev. *Coding Agents Propagate Vulnerabilities in Code Bases.* arXiv:2611.11455, 2026.
 4. Thibaud Gloaguen, Niels Mündler-Sasahara, Mark Niklas Müller, Veselin Raychev, Martin Vechev. *Evaluating AGENTS.md: Are Repository-Level Context Files Helpful for Coding Agents?* arXiv:2602.11988, 2026.
-5. Negru, Olsthoorn. *Retrieval First.* SCAM 2026.
+5. L. Negru, Mitchell Olsthoorn. *Retrieval First: An Empirical Study of LLM-Based Type Inference in JavaScript.* 26th IEEE International Conference on Source Code Analysis and Manipulation (SCAM 2026), 2026.
 6. Ibragim Badertdinov, Maksim Nekrashevich, Anton Shevtsov, Alexander Golubev. *SWE-rebench V2: Language-Agnostic SWE Task Collection at Scale.* arXiv:2602.23866, 2026.
 7. Baris Ardic, Quentin Le Dilavrec, Andy Zaidman. *How Students Use Generative AI for Software Testing: An Observational Study.* arXiv:2510.10551, 2025.
 
