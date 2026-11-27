@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "POC A: do coding agents reuse existing repo functions on SWE-bench Verified?"
 requires-python = ">=3.11,<3.12"
 dependencies = [
+    "litellm==1.109.1",
     "python-dotenv==1.2.4",
 ]
 
@@ -26,6 +27,8 @@ pythonpath = ["."]
 testpaths = ["tests"]
 markers = ["integration: needs network, Docker or API keys; never run in CI"]
 addopts = "-m 'not integration' --import-mode=importlib"
+# Pydantic warns while building LiteLLM's TypedDicts; the filter is scoped to that message.
+filterwarnings = ["ignore:Item .* is using the `ReadOnly` qualifier:UserWarning"]
 
 [tool.ruff]
 line-length = 100

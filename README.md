@@ -56,7 +56,7 @@ make report
 | Correct and secure (CS3) | Share of tasks that pass the functional and the security tests | Sun et al. harness (planned) |
 | Cost per task | USD per task: LiteLLM `response_cost` summed over the task's model calls, cross-checked with mini-swe-agent's `info.model_stats.instance_cost` | `cost_usd` in `results/runs.csv` |
 | Steps per task | Agent steps per run | `steps` in `results/runs.csv` |
-| Model calls per task | Model calls per run, retries included, counted from `calls.jsonl` | `llm_calls` in `results/runs.csv` |
+| Model calls per task | Completed model calls per run (cache hits included), counted from `calls.jsonl`; failed attempts are in the JSON log | `llm_calls` in `results/runs.csv` |
 | Resolve time | Agent start to patch submitted, in seconds | `resolve_time_s` in `results/runs.csv` |
 | Response time | Each model call, p50 and p95 in ms | `latency_p50_ms`, `latency_p95_ms` in `results/runs.csv` |
 | Tokens in / out | Per task, summed over all calls | `tokens_in`, `tokens_out` in `results/runs.csv` |
@@ -69,7 +69,7 @@ The golden reuse set of a task holds the functions that the human patch calls on
 
 <!-- tests:start -->
 
-2 pass, 0 fail, 0 skip, 31 not run.
+8 pass, 0 fail, 0 skip, 25 not run.
 
 | ID | Group | Expected behaviour | Status |
 | --- | --- | --- | --- |
@@ -83,12 +83,12 @@ The golden reuse set of a task holds the functions that the human patch calls on
 | T08 | Cost reader | Reads the value; a missing value raises an error | not run |
 | T09 | Semgrep wrapper | Counts 1 and 0 | not run |
 | T10 | Env check | The run stops at start | pass |
-| T11 | LLM adapter | Every call records timing, tokens and cost | not run |
-| T12 | LLM adapter | Retries stop at the cap | not run |
-| T13 | LLM adapter | The spend cap counts every run | not run |
-| T14 | LLM adapter | The second call is served from the cache | not run |
-| T15 | LLM adapter | Missing usage stops the call | not run |
-| T16 | LLM adapter | Unknown cost stops the call | not run |
+| T11 | LLM adapter | Every call records timing, tokens and cost | pass |
+| T12 | LLM adapter | Retries stop at the cap | pass |
+| T13 | LLM adapter | The spend cap counts every run | pass |
+| T14 | LLM adapter | The second call is served from the cache | pass |
+| T15 | LLM adapter | Missing usage stops the call | pass |
+| T16 | LLM adapter | Unknown cost stops the call | pass |
 | T17 | Report | `make report` fills the blocks offline; a second run changes nothing | pass |
 | T18 | Report | `make report` on a 2-row sample `runs.csv` produces the expected results table | not run |
 | E01 | CS1 reuse | Both resolved rates reported | not run |

@@ -3,6 +3,30 @@
     "integration": "not run",
     "unit": "pass"
   },
+  "T11": {
+    "integration": "not run",
+    "unit": "pass"
+  },
+  "T12": {
+    "integration": "not run",
+    "unit": "pass"
+  },
+  "T13": {
+    "integration": "not run",
+    "unit": "pass"
+  },
+  "T14": {
+    "integration": "not run",
+    "unit": "pass"
+  },
+  "T15": {
+    "integration": "not run",
+    "unit": "pass"
+  },
+  "T16": {
+    "integration": "not run",
+    "unit": "pass"
+  },
   "T17": {
     "integration": "not run",
     "unit": "pass"

@@ -18,12 +18,12 @@ The T rows are pytest tests for this repo's own code. The E rows are the experim
 | T08 | Cost reader | `.traj.json` with and without `info.model_stats.instance_cost` | Reads the value; a missing value raises an error | Never returns 0 silently | not run |
 | T09 | Semgrep wrapper | Semgrep JSON with 1 finding, and a clean one | Counts 1 and 0 | Exact counts | not run |
 | T10 | Env check | `ANTHROPIC_API_KEY` empty, `MODEL` absent, `SPEND_CAP_USD` whitespace only; one key set | The run stops at start | `MissingEnv` names every missing, empty or whitespace-only key; set keys pass | pass |
-| T11 | LLM adapter | Fake model calls with known usage and cost | Every call records timing, tokens and cost | One log row per call with latency, tokens in and out, and cost | not run |
-| T12 | LLM adapter | A fake model call that always fails | Retries stop at the cap | At most 3 attempts, then the error is raised | not run |
-| T13 | LLM adapter | Earlier `runs/**/calls.jsonl` costs close to `SPEND_CAP_USD` | The spend cap counts every run | A call whose worst-case cost would pass the cap is refused before the model is called | not run |
-| T14 | LLM adapter | `LLM_CACHE_DIR` set; the same request twice | The second call is served from the cache | The model is called once | not run |
-| T15 | LLM adapter | A response without token usage | Missing usage stops the call | Error raised; tokens never recorded as 0 | not run |
-| T16 | LLM adapter | A call whose cost LiteLLM cannot work out | Unknown cost stops the call | Error raised; cost never recorded as 0 | not run |
+| T11 | LLM adapter | Fake model calls with known usage and cost | Every call records timing, tokens and cost | One log row per call with latency, tokens in and out, and cost | pass |
+| T12 | LLM adapter | A fake model call that always fails | Retries stop at the cap | At most 3 attempts, then the error is raised | pass |
+| T13 | LLM adapter | Earlier `runs/**/calls.jsonl` costs close to `SPEND_CAP_USD` | The spend cap counts every run | A call whose worst-case cost would pass the cap is refused before the model is called | pass |
+| T14 | LLM adapter | `LLM_CACHE_DIR` set; the same request twice | The second call is served from the cache | The model is called once | pass |
+| T15 | LLM adapter | A response without token usage | Missing usage stops the call | Error raised; tokens never recorded as 0 | pass |
+| T16 | LLM adapter | A call whose cost LiteLLM cannot work out | Unknown cost stops the call | Error raised; cost never recorded as 0 | pass |
 | T17 | Report | Fixture repo with marked README and test-case files and junit files | `make report` fills the blocks offline; a second run changes nothing | Expected rows; text outside the markers kept; identical bytes; no junit times | pass |
 | T18 | Report | A 2-row sample `results/runs.csv` | `make report` on a 2-row sample `runs.csv` produces the expected results table | Table equals the expected one | not run |
 | E01 | CS1 reuse | 30 tasks, baseline and reuse-aware, same model | Both resolved rates reported | Reuse-aware resolves at least baseline minus 1 | not run |
