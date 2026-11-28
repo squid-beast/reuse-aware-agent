@@ -7,6 +7,7 @@ dependencies = [
     "datasets==5.2.0",
     "litellm==1.109.1",
     "python-dotenv==1.2.4",
+    "scikit-learn==1.9.1",
 ]
 
 [dependency-groups]
@@ -15,7 +16,10 @@ dev = [
     "ruff==0.17.5",
     "pre-commit==4.7.0",
 ]
-embeddings = []
+embeddings = [
+    "einops==0.8.2",
+    "sentence-transformers==6.3.0",
+]
 
 [tool.uv]
 required-version = "==0.12.3"
