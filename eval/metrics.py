@@ -171,7 +171,7 @@ def task_metrics(
     when the library part gave a PatchError (reuse and function counts stay empty, the error in
     `error`: the harness applies patches more laxly); else patch_error when golden_reuse raises
     PatchError on the library part, or when git does not read the patch file by file as its
-    diff --git lines say; else not_graded when there is no report, with `resolved` empty, never
+    diff --git lines say, and there is no report; else not_graded, with `resolved` empty, never
     false. `error` holds the exit status when it is not Submitted; then, after "; ", the
     PatchError text; "skipped N files" when golden_reuse could not read N files the library part
     changes, at base_commit or after it; "near-duplicates skipped N functions" when normalize
@@ -181,14 +181,14 @@ def task_metrics(
     name, a temporary worktree as "<worktree>" and the home directory as "~".
 
     Raises ValueError for an empty golden set, a calls.jsonl row served from the response
-    cache (experiment runs leave it off), no trajectory (the agent never started, or the
-    trajectories, which are not committed, were not copied here), an exit status that is not an
-    agent outcome, a Submitted trajectory whose submission is not `patch`, a number of
-    calls.jsonl rows other than the trajectory's model calls (the folder holds another attempt
-    too), a cost gap above 1 %, a patch with no call, a report that resolves a task with no
-    patch, more than one report in grades/, or a report that does not grade the patch;
-    FileNotFoundError without calls.jsonl; MissingCost for a trajectory without its numbers;
-    GitError when git fails. Each refused run is rerun in a new run folder.
+    cache (experiment runs leave it off) or without a finite cost_usd >= 0, no trajectory (the
+    agent never started, or the trajectories, which are not committed, were not copied here),
+    an exit status that is not an agent outcome, a Submitted trajectory whose submission is not
+    `patch`, a number of calls.jsonl rows other than the trajectory's model calls (the folder
+    holds another attempt too), a cost gap above 1 %, a patch with no call, a report that
+    resolves a task with no patch, more than one report in grades/, or a report that does not
+    grade the patch; FileNotFoundError without calls.jsonl; MissingCost for a trajectory without
+    its numbers; GitError when git fails. Each refused run is rerun in a new run folder.
     """
     if not golden:
         raise ValueError(f"{task_id}: the golden set is empty")
@@ -199,6 +199,10 @@ def task_metrics(
             f"{task_id}: calls.jsonl steps {cached} came from the response cache, which "
             "experiment runs leave off (LLM_CACHE_DIR unset)"
         )
+    # A cost that is not a finite number >= 0 would slip past the 1 % check below, as every
+    # comparison with NaN is false; spent_usd refuses the same rows.
+    if bad := [r["step"] for r in calls if not _is_cost(r["cost_usd"])]:
+        raise ValueError(f"{task_id}: calls.jsonl steps {bad} have no finite cost_usd >= 0")
     cost = math.fsum(r["cost_usd"] for r in calls)
     latency = [r["latency_ms"] for r in calls]
     p50, p95 = _p50_p95(latency) if latency else (None, None)
@@ -314,12 +318,14 @@ def task_metrics(
         outcome = "no_patch"
     elif grade is not None:
         outcome = grade
+    elif report is not None:
+        # The harness grades every patch it is given, or lists it under error_ids: a report that
+        # leaves one out comes from other predictions, or the harness never finished it.
+        raise ValueError(f"the harness report in {run_dir / 'grades'} does not grade {task_id}")
     elif patch_error is not None:
         outcome = "patch_error"
-    elif report is None:
-        outcome = "not_graded"
     else:
-        raise ValueError(f"the harness report in {run_dir / 'grades'} does not grade {task_id}")
+        outcome = "not_graded"
 
     return {
         "task_id": task_id,
@@ -370,6 +376,11 @@ def append_rows(results_dir: Path, run: dict[str, str], tasks: list[dict[str, An
     for path, cols in files.items():
         with path.open("a", newline="", encoding="utf-8") as f:
             csv.DictWriter(f, fieldnames=cols, lineterminator="\n").writerows(rows[path])
+
+
+def _is_cost(value: Any) -> bool:
+    # bool is an int subclass, and a flag is no cost.
+    return isinstance(value, int | float) and not isinstance(value, bool) and 0 <= value < math.inf
 
 
 def _read_jsonl(path: Path) -> list[dict[str, Any]]:

@@ -481,6 +481,17 @@ def test_failed_worktree_removal_never_hides_the_error(
         pass
 
 
+def test_worktree_prunes_entries_of_removed_folders(tmp_path: Path) -> None:
+    repo, base = _repo(tmp_path)
+    # A removal that failed leaves the clone an entry for a folder that is gone.
+    stale = tmp_path / "stale"
+    _git(repo, "worktree", "add", "--detach", str(stale), base)
+    shutil.rmtree(stale)
+    assert str(stale) in _git(repo, "worktree", "list", "--porcelain")
+    with golden.worktree(repo, base):
+        assert str(stale) not in _git(repo, "worktree", "list", "--porcelain")
+
+
 def test_patch_that_does_not_apply_raises(tmp_path: Path) -> None:
     repo, base = _repo(tmp_path, {"app.py": "def shout(text: str) -> str:\n    return text\n"})
     with pytest.raises(golden.PatchError) as err:

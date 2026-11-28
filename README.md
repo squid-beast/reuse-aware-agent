@@ -81,7 +81,7 @@ The golden reuse set of a task holds the functions that the human patch calls on
 | T06 | Dataset writer | Only `problem_statement` changes, by an appended block | pass |
 | T07 | Duplicate detector | The renamed copy is flagged; the getters and the unrelated function are not | pass |
 | T08 | Cost reader | Reads the value; any bad value raises an error | pass |
-| T09 | Semgrep wrapper | Counts per severity; a scan error above info level, or a missing key, raises | pass |
+| T09 | Semgrep wrapper | Counts per severity; a scan error at any level but info, or a missing key, raises | pass |
 | T10 | Env check | The run stops at start | pass |
 | T11 | LLM adapter | Every call records timing, tokens and cost | pass |
 | T12 | LLM adapter | Retries stop at the cap | pass |

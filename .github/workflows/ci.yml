@@ -11,17 +11,16 @@ permissions:
   contents: read
 
 concurrency:
-  # A newer push to a pull request's branch cancels its older run. A push to main falls back to
-  # the run id, a group of its own, so every merge commit gets a full run.
-  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
-  # An edit never cancels a run: most edits change only the title or body.
+  # A newer push to a pull request cancels its older run; the pull request number keeps two
+  # pull requests from forks with the same branch name apart. A push to main falls back to the
+  # run id, a group of its own, so every merge commit gets a full run.
+  group: ${{ github.workflow }}-${{ github.event.number || github.run_id }}
+  # An edit (of the title, the body or the base) runs every check again but never cancels a
+  # run. It is not skipped: a skipped job counts as passing a required check.
   cancel-in-progress: ${{ github.event.action != 'edited' }}
 
 jobs:
   check:
-    # An edit needs the checks again only when it moved the pull request to another base
-    # (the edited payload then has changes.base); a title or body edit skips the job.
-    if: github.event.action != 'edited' || github.event.changes.base
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:

@@ -7,14 +7,15 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 
 
-@pytest.fixture(scope="module")
-def repo(tmp_path_factory: pytest.TempPathFactory) -> Path:
+@pytest.fixture
+def repo(tmp_path: Path) -> Path:
     # A fresh repository holding only the project's .gitignore: the test needs no .git in the
-    # checkout (a release archive), and no local or global exclude file can flip a case.
-    folder = tmp_path_factory.mktemp("gitignore")
-    subprocess.run(["git", "init", "-q"], cwd=folder, check=True)
-    shutil.copy(ROOT / ".gitignore", folder / ".gitignore")
-    return folder
+    # checkout (a release archive), and no local or global exclude file can flip a case. Per
+    # test, so conftest's hermetic git settings apply to git init too, and with no template,
+    # so no info/exclude is seeded.
+    subprocess.run(["git", "init", "-q", "--template="], cwd=tmp_path, check=True)
+    shutil.copy(ROOT / ".gitignore", tmp_path / ".gitignore")
+    return tmp_path
 
 
 def _ignored(repo: Path, path: str) -> bool:

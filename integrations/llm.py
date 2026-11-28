@@ -15,17 +15,27 @@ from typing import Any
 # The two settings below must be in place before LiteLLM loads: in 1.109.1 its import applies
 # the process defaults (the .env load) and builds model_cost. A module that imported it first
 # has done both with whatever was set then, and setting them now cannot undo that. LiteLLM keeps
-# the mode it loaded in as litellm_mode (__init__.py line 86), and reads offline mode as
-# offline_mode() does (litellm_core_utils/offline_mode.py), any case, around any whitespace.
-if "litellm" in sys.modules and (
-    getattr(sys.modules["litellm"], "litellm_mode", None) != "PRODUCTION"
-    or os.environ.get("LITELLM_OFFLINE_MODE", "").strip().lower() != "true"
-):
-    raise RuntimeError(
-        "litellm was imported before integrations.llm without LITELLM_OFFLINE_MODE=true and "
-        "LITELLM_MODE=PRODUCTION: import integrations.llm first, or set both before anything "
-        "imports litellm"
-    )
+# the mode it loaded in as litellm_mode (__init__.py line 86), and where its price map came from
+# (is_env_forced is True only for the bundled map: get_model_cost_map.py lines 462-466); it
+# reads offline mode as offline_mode() does (litellm_core_utils/offline_mode.py), any case,
+# around any whitespace. A LiteLLM without that record is refused.
+if "litellm" in sys.modules:
+    try:
+        from litellm.litellm_core_utils.get_model_cost_map import get_model_cost_map_source_info
+
+        _bundled_map = get_model_cost_map_source_info()["is_env_forced"] is True
+    except (ImportError, KeyError):
+        _bundled_map = False
+    if (
+        getattr(sys.modules["litellm"], "litellm_mode", None) != "PRODUCTION"
+        or os.environ.get("LITELLM_OFFLINE_MODE", "").strip().lower() != "true"
+        or not _bundled_map
+    ):
+        raise RuntimeError(
+            "litellm was imported before integrations.llm without LITELLM_OFFLINE_MODE=true and "
+            "LITELLM_MODE=PRODUCTION: import integrations.llm first, or set both before anything "
+            "imports litellm"
+        )
 # Before LiteLLM loads: by default its import fetches the price map from GitHub `main`, which is
 # a network call in unit tests and prices that drift between runs. Offline, it uses the map
 # bundled with the pinned version (also for token counting).
@@ -257,8 +267,11 @@ def complete(
             # other runs.
             _check_spend(cap, worst)
         except BaseException as err:
-            # An interrupt (Ctrl-C, a stop signal) can come after the request went out, so the
-            # attempt may have been billed.
+            # Ctrl-C (KeyboardInterrupt) or a SystemExit can come after the request went out, so
+            # the attempt may have been billed. ponytail: a signal that ends the process without an
+            # exception (an unhandled SIGTERM, SIGKILL, an OOM kill) leaves no row, at most one
+            # worst case per kill; book the worst case before each request and settle it after if
+            # runs get killed.
             _record_unpriced(run_dir, task_id, step, started_at, err, worst)
             raise
     latency_ms = (time.perf_counter() - t0) * 1000
@@ -377,7 +390,7 @@ def _record(run_dir: Path, record: CallRecord) -> None:
 
 
 def _record_unpriced(
-    run_dir: Path, task_id: str, step: int, started_at: str, err: Exception, estimate_usd: float
+    run_dir: Path, task_id: str, step: int, started_at: str, err: BaseException, estimate_usd: float
 ) -> None:
     row = {
         "task_id": task_id,

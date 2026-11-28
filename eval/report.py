@@ -20,7 +20,8 @@ NO_RUNS = "No runs yet."
 RESULTS_NOTE = (
     "One row per run and variant. Reuse recall, steps and tokens are means per task; strict "
     "recall averages the tasks with a strict set; near-duplicates and cost are totals; latency "
-    "is the median of the per-task p50."
+    "is the median of the per-task p50. Means and totals skip empty cells, so the reuse columns "
+    "leave out a graded task whose patch our check rejects and can cover fewer tasks than Tasks."
 )
 RESULTS_HEADER = (
     "Run",
@@ -109,7 +110,7 @@ TEST_CASES: list[tuple[str, str, str, str, str]] = [
         "T09",
         "Semgrep wrapper",
         "Semgrep JSON with findings, a clean one, and scan errors or no `errors` key",
-        "Counts per severity; a scan error above info level, or a missing key, raises",
+        "Counts per severity; a scan error at any level but info, or a missing key, raises",
         "Exact counts, no silent 0",
     ),
     (

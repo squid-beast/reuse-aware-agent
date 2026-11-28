@@ -152,6 +152,20 @@ def test_near_duplicates_skips_a_function_too_deep_to_normalize(
     ]
 
 
+def test_near_duplicates_skips_a_function_it_cannot_unparse(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # A non-breaking space inside an f-string expression is valid source, but Python 3.11's
+    # unparser cannot write it back without a backslash there (ValueError).
+    odd = "def tag(a):\n    x = a\n    y = f\"{'\u00a0' + x}\"\n    return y\n"
+    skipped: list[str] = []
+    flags = near_duplicates({**NEW, "new.py::tag": odd}, EXISTING, skipped=skipped)
+    assert [(n, e) for n, e, _ in flags] == [("other.py::tidy", "text.py::normalize_whitespace")]
+    assert skipped == ["new.py::tag"]
+    [log] = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
+    assert (log["function"], log["error"].split(":")[0]) == ("new.py::tag", "ValueError")
+
+
 def test_near_duplicates_names_a_function_without_def() -> None:
     with pytest.raises(ValueError, match="x.py::broken"):
         near_duplicates({"x.py::broken": "x = 1\ny = 2\nz = 3\n"}, {})

@@ -565,19 +565,20 @@ def worktree(repo_dir: Path, commit: str) -> Iterator[Path]:
     """Yield a temporary detached worktree of the clone `repo_dir` at `commit`.
 
     The worktree is removed on exit, changes and all. Raises GitError when git fails, but an
-    error raised in the body comes out as it is, even when the removal then fails.
+    error raised in the body comes out as it is, even when the removal then fails; the entry
+    such a removal leaves in the clone is pruned at the next call, once its folder is gone.
     """
     with tempfile.TemporaryDirectory(prefix="golden-reuse-", ignore_cleanup_errors=True) as tmp:
         tree_dir = Path(tmp) / "tree"
+        git("worktree", "prune", cwd=repo_dir)
         git("worktree", "add", "--detach", str(tree_dir), commit, cwd=repo_dir)
         # --force: remove refuses a worktree with changes, and the patch made some.
         remove = ("worktree", "remove", "--force", str(tree_dir))
         try:
             yield tree_dir
         except BaseException:
-            # The body's error (a PatchError) is the one to see; a failed removal must not
-            # replace it.
-            # GitError, or an OSError when git cannot start (no memory to fork).
+            # The body's error (a PatchError) is the one to see: a failed removal, a GitError or
+            # an OSError when git cannot start (no memory to fork), must not replace it.
             with suppress(Exception):
                 git(*remove, cwd=repo_dir)
             raise

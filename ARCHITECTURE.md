@@ -67,6 +67,7 @@ The run and grade targets arrive with the x86_64 host, from PR 7.
 - Always pass `--split test`: mini-swe-agent's SWE-bench runner defaults to `dev`.
 - mini-swe-agent's `--filter` uses `re.match`, which anchors only at the start. Anchor both ends: `^(id1|id2)$`.
 - Unknown mini-swe-agent config keys are ignored without an error; check config keys in code.
+- PR 7's entry point should turn SIGTERM into SystemExit (`signal.signal`), so a stopped run books its in-flight call in `unpriced.jsonl`; a SIGKILL or an OOM kill mid-request books nothing.
 - Rerun a task the metrics refuse (no trajectory, an exit status that is no agent outcome, rows of two attempts) in a new run folder: `calls.jsonl` is append-only, so a rerun in the same folder mixes the attempts' calls, and `eval/metrics.py` refuses such a task.
 - Import `integrations.llm` before anything imports LiteLLM, or export `LITELLM_OFFLINE_MODE=true` and `LITELLM_MODE=PRODUCTION` first: otherwise the adapter raises RuntimeError at import. mini-swe-agent imports LiteLLM itself, so PR 7's entry point must do one of the two.
 - Claude 5.5 models reject sampling parameters: a non-default `temperature`, `top_p` or `top_k` returns HTTP 400. Never set them.

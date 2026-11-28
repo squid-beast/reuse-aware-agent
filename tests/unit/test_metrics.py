@@ -519,16 +519,14 @@ def test_task_metrics_takes_each_grade(tmp_path: Path) -> None:
         assert (t1["outcome"], t1["resolved"], t1["reuse_recall"]) == (outcome, False, 0.5)
 
     # A report that does not grade t1 (make_run_report lists an instance with no prediction as
-    # incomplete) leaves the outcome to our check: a patch it rejects is a patch_error, one it
-    # accepts has none.
+    # incomplete) comes from other predictions, or the harness never finished t1: whether our
+    # check rejects the patch or accepts it, that raises, never a resolved=False row.
     _report(run, incomplete_ids=["t1"])
     bad = patch.replace(" def greet(name):", " def greeting(name):")
-    _submitted(run, bad)
-    t1 = _measure(run, repo, base, "t1", bad, {"normalize_whitespace"})
-    assert (t1["outcome"], t1["reuse_recall"]) == ("patch_error", None)
-    _submitted(run, patch)
-    with pytest.raises(ValueError, match="does not grade t1"):
-        _measure(run, repo, base, "t1", patch, {"normalize_whitespace"})
+    for submitted in (bad, patch):
+        _submitted(run, submitted)
+        with pytest.raises(ValueError, match="does not grade t1"):
+            _measure(run, repo, base, "t1", submitted, {"normalize_whitespace"})
 
     # A patch our check rejects takes whatever grade the report gives it, reuse cells empty.
     _submitted(run, bad)
@@ -653,6 +651,19 @@ def test_task_metrics_refuses_a_folder_with_two_attempts(tmp_path: Path) -> None
         _measure(run, repo, base, "t1", patch, {"normalize_whitespace"})
 
 
+def test_task_metrics_refuses_a_call_without_a_finite_cost(tmp_path: Path) -> None:
+    repo, base, patch = _repo(tmp_path)
+    run = _run(tmp_path, patch)
+    calls = run / "calls.jsonl"
+    rows = [json.loads(line) for line in calls.read_text(encoding="utf-8").splitlines()]
+    # json.loads reads NaN and Infinity, and a NaN cost passes every comparison of the 1 % check.
+    for cost in (float("nan"), float("inf"), -0.5, True):
+        rows[0]["cost_usd"] = cost
+        calls.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+        with pytest.raises(ValueError, match=r"t1: calls.jsonl steps \[1\] have no finite"):
+            _measure(run, repo, base, "t1", patch, {"normalize_whitespace"})
+
+
 def test_task_metrics_notes_unpriced_attempts(tmp_path: Path) -> None:
     repo, base, patch = _repo(tmp_path)
     run = _run(tmp_path, patch)
@@ -691,6 +702,15 @@ def test_task_metrics_notes_functions_near_duplicates_skipped(tmp_path: Path) ->
     run = _run(tmp_path, patch)
     t1 = _measure(run, repo, base, "t1", patch, {"normalize_whitespace"})
     assert (t1["outcome"], t1["error"]) == ("resolved", "near-duplicates skipped 1 functions")
+
+
+def test_scrub_writes_the_home_directory_as_tilde(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # runs.csv is committed: a path under the home folder, neither the repo nor a worktree,
+    # must not name the user.
+    monkeypatch.setenv("HOME", str(tmp_path))
+    assert metrics._scrub(f"read {tmp_path}/x.py failed", Path("r")) == "read ~/x.py failed"
 
 
 def test_scrub_keeps_the_text_for_a_repo_dir_without_a_name() -> None:

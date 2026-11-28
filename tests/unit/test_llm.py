@@ -196,6 +196,49 @@ def test_preset_online_or_dev_settings_are_refused(variable: str, value: str) ->
     assert "load_dotenv" not in proc.stderr
 
 
+def test_real_litellm_loaded_online_is_refused() -> None:
+    # The real LiteLLM, loaded in PRODUCTION mode but online: it tries the price map URL (a
+    # closed local port, so no traffic leaves the machine) and falls back to the bundled map,
+    # not forced. Setting offline mode afterwards cannot undo that.
+    code = (
+        "import os, litellm; os.environ['LITELLM_OFFLINE_MODE'] = 'true'; import integrations.llm"
+    )
+    env = {k: v for k, v in os.environ.items() if k not in ("LITELLM_OFFLINE_MODE", "LITELLM_MODE")}
+    env |= {"LITELLM_MODE": "PRODUCTION", "LITELLM_MODEL_COST_MAP_URL": "http://127.0.0.1:9/m.json"}
+    env.pop("LITELLM_LOCAL_MODEL_COST_MAP", None)
+    proc = subprocess.run(
+        [sys.executable, "-c", code], cwd=ROOT, env=env, capture_output=True, text=True, timeout=120
+    )
+    assert proc.returncode == 1, proc.stderr
+    assert proc.stderr.strip().splitlines()[-1].startswith("RuntimeError: ")
+
+
+@pytest.mark.parametrize("source", ["remote", "unknown"])
+def test_litellm_loaded_online_is_refused_whatever_is_set_after(source: str) -> None:
+    # A stand-in LiteLLM loaded in PRODUCTION mode whose price map came from GitHub (or that keeps
+    # no record of it): setting offline mode afterwards cannot undo that fetch.
+    record = (
+        "info = types.ModuleType('litellm.litellm_core_utils.get_model_cost_map'); "
+        "info.get_model_cost_map_source_info = lambda: {'is_env_forced': False}; "
+        "sys.modules['litellm.litellm_core_utils'] = "
+        "types.ModuleType('litellm.litellm_core_utils'); "
+        "sys.modules['litellm.litellm_core_utils.get_model_cost_map'] = info; "
+        if source == "remote"
+        else ""
+    )
+    code = (
+        "import sys, types; fake = types.ModuleType('litellm'); "
+        f"fake.litellm_mode = 'PRODUCTION'; sys.modules['litellm'] = fake; {record}"
+        "import integrations.llm"
+    )
+    env = {**os.environ, "LITELLM_OFFLINE_MODE": "true", "LITELLM_MODE": "PRODUCTION"}
+    proc = subprocess.run(
+        [sys.executable, "-c", code], cwd=ROOT, env=env, capture_output=True, text=True, timeout=120
+    )
+    assert proc.returncode == 1, proc.stderr
+    assert proc.stderr.strip().splitlines()[-1].startswith("RuntimeError: ")
+
+
 def test_litellm_loaded_in_dev_mode_is_refused_whatever_is_set_after() -> None:
     # LiteLLM keeps the mode it loaded in: a DEV-mode load has read the .env already, and
     # setting the variables afterwards cannot undo that. A stand-in module keeps the .env unread.

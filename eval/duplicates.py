@@ -114,8 +114,9 @@ def near_duplicates(
 
     Similarity is difflib.SequenceMatcher(None, a, b, autojunk=False).ratio() over the regex
     tokens of normalize(); functions under 3 statements are skipped so tiny getters never match.
-    A function that normalize cannot walk within the recursion limit is skipped with a JSON log
-    line on stderr, and its id is appended to `skipped` when given.
+    A function that normalize cannot walk within the recursion limit, or whose f-string Python's
+    unparser cannot write back (ValueError), is skipped with a JSON log line on stderr, and its id
+    is appended to `skipped` when given.
     """
 
     def prep(funcs: dict[str, str]) -> dict[str, list[str]]:
@@ -125,9 +126,11 @@ def near_duplicates(
                 continue
             try:
                 tokens[k] = _TOKEN.findall(normalize(s))
-            # Agent-written code can nest deeper than the visitor recurses (a 600-term sum).
-            except RecursionError as err:
-                _log(function=k, error=f"RecursionError: {err}")
+            # Agent-written code can nest deeper than the visitor recurses (a 600-term sum), and
+            # Python 3.11's unparser cannot write back some valid f-strings (a non-printable
+            # character in an expression part raises ValueError).
+            except (RecursionError, ValueError) as err:
+                _log(function=k, error=f"{type(err).__name__}: {err}")
                 if skipped is not None:
                     skipped.append(k)
         return tokens
