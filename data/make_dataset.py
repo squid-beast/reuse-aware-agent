@@ -1,6 +1,8 @@
 import copy
-import json
 from pathlib import Path
+
+import pyarrow as pa
+import pyarrow.parquet as pq
 
 from eval.golden_reuse import SOURCE_DIRS, Func
 
@@ -45,14 +47,15 @@ def with_reuse_block(record: dict, funcs: list[Func]) -> dict:
 
 
 def write_subset(records: list[dict], out_dir: Path) -> None:
-    """Write `out_dir/test.jsonl`, one record per line, for `--subset <out_dir> --split test`.
+    """Write `out_dir/test.parquet`, one row per record, for `--subset <out_dir> --split test`.
 
     mini-swe-agent calls `datasets.load_dataset(path, split=split)` on the subset path
     (src/minisweagent/run/benchmarks/swebench.py lines 224 and 226 at v2.4.6), and `datasets`
-    reads a folder holding `test.jsonl` as its `test` split.
+    reads a folder holding `test.parquet` as its `test` split. Parquet and not JSONL, because
+    pyarrow's JSON reader turns ISO-8601 strings such as `created_at` into timestamps and drops
+    the UTC `Z`; parquet keeps the Arrow string types written here.
     """
     if not records:
         raise ValueError("no records to write")
     out_dir.mkdir(parents=True, exist_ok=True)
-    text = "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records)
-    (out_dir / "test.jsonl").write_text(text, encoding="utf-8", newline="")
+    pq.write_table(pa.Table.from_pylist(records), out_dir / "test.parquet")
