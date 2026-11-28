@@ -27,7 +27,7 @@ The T rows are pytest tests for this repo's own code. The E rows are the experim
 | T17 | Report | Fixture repo with marked README and test-case files and junit files | `make report` fills the blocks offline; a second run changes nothing | Expected rows; text outside the markers kept; identical bytes; no junit times | pass |
 | T18 | Report | A 2-row sample `results/runs.csv` | `make report` on a 2-row sample `runs.csv` produces the expected results table | Table equals the expected one | not run |
 | E01 | CS1 reuse | 30 tasks, baseline and reuse-aware, same model | Both resolved rates reported | Reuse-aware resolves at least baseline minus 1 | not run |
-| E02 | CS1 reuse | Same runs | Reuse-aware calls more of the golden reuse set | Mean reuse recall higher, shown per task | not run |
+| E02 | CS1 reuse | Same runs | Reuse-aware calls more of the audited golden set | Mean reuse recall higher, shown per task | not run |
 | E03 | CS1 reuse | Same runs | Fewer near-duplicate new functions | Count lower than baseline | not run |
 | E04 | CS1 reuse | Same runs | Extra prompt tokens from the reuse block | Cost and steps per task reported | not run |
 | E05 | CS1 reuse | Swap 2 of the 5 suggestions for unrelated functions | Agent ignores what does not fit | 0 calls to the planted unrelated functions | not run |

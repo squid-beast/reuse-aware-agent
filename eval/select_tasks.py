@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import json
 import os
 import random
@@ -17,7 +18,8 @@ REVISION = "c104f840cc67f8b6eec6f759ebc8b2693d585d4a"
 LIMIT_BYTES = 20 * 1024**3
 _GB = 1024**3
 _ROW_FIELDS = ("instance_id", "repo", "base_commit", "patch")
-# A kept task in data/tasks.json, in this order whether it was computed or read from the cache.
+# The extractor's fields of a kept task in data/tasks.json, in this order whether it was
+# computed or read from the cache; the audit's golden, golden_strict and audited follow.
 _TASK_FIELDS = (
     "instance_id",
     "repo",
@@ -54,19 +56,26 @@ def select_tasks(
     seed: int,
     repos_dir: Path,
     golden_dir: Path,
+    audit: Path,
     limit_bytes: int = LIMIT_BYTES,
 ) -> dict[str, Any]:
-    """Walk `rows` in a seeded shuffle of their sorted ids; keep the first `n` with a reuse set.
+    """Walk `rows` in a seeded shuffle of their sorted ids; keep the first `n` with a golden set.
 
     A task's result, with the files golden_reuse skipped, is cached in
     `golden_dir/<instance_id>.json` with the extractor version and the dataset revision; a
     rerun reuses an entry only when both match. A patch that golden_reuse rejects (PatchError)
-    is a cached skip (`patch error`). The walk stops when `n` tasks are kept, when a clone or
-    another git command fails or any git command times out or is killed (`stopped_reason`
-    names the repo or the task; nothing is cached for the task, so a rerun retries it) or when
-    a task that is not cached is next and `repos_dir` has passed `limit_bytes`. Returns the
-    content of data/tasks.json.
+    is a cached skip (`patch error`). The audit file `audit` applies after the cache, which
+    keeps the extractor's output: a task's golden set is its reuse set minus the names the
+    audit removes for it, golden_strict is reuse_strict minus them, and a task whose golden set
+    is empty is skipped (`empty after audit`). A kept task the audit does not list has
+    `audited` false. Raises FileNotFoundError, before any task, when `audit` is missing. The
+    walk stops when `n` tasks are kept, when a clone or another git command fails or any git
+    command times out or is killed (`stopped_reason` names the repo or the task; nothing is
+    cached for the task, so a rerun retries it) or when a task that is not cached is next and
+    `repos_dir` has passed `limit_bytes`. Returns the content of data/tasks.json.
     """
+    audit_bytes = audit.read_bytes()
+    reviewed = json.loads(audit_bytes)["tasks"]
     by_id = {r["instance_id"]: r for r in rows}
     ids = sorted(by_id)
     random.Random(seed).shuffle(ids)
@@ -102,14 +111,28 @@ def select_tasks(
                 break
             _write_atomic(cached, json.dumps(result, indent=1, sort_keys=True))
         examined += 1
-        if result["outcome"] == "kept":
-            kept.append({k: result[k] for k in _TASK_FIELDS})
-        else:
-            skipped[result["outcome"]] += 1
+        outcome = result["outcome"]
+        if outcome == "kept":
+            # After the cache, so a change to the audit never forces a recomputation.
+            entry = reviewed.get(iid, {"audited": False, "remove": {}})
+            remove = set(entry["remove"])
+            golden = sorted(set(result["reuse"]) - remove)
+            if golden:
+                task = {k: result[k] for k in _TASK_FIELDS}
+                task.update(
+                    golden=golden,
+                    golden_strict=sorted(set(result["reuse_strict"]) - remove),
+                    audited=entry["audited"],
+                )
+                kept.append(task)
+            else:
+                outcome = "empty after audit"
+        if outcome != "kept":
+            skipped[outcome] += 1
         _log(
             instance_id=iid,
             repo=row["repo"],
-            outcome=result["outcome"],
+            outcome=outcome,
             skipped=len(result["skipped"]),
             seconds=round(time.monotonic() - start, 2),
             cached=hit,
@@ -123,6 +146,8 @@ def select_tasks(
         "dataset": DATASET,
         "revision": REVISION,
         "extractor_version": EXTRACTOR_VERSION,
+        "audit_file": str(audit),
+        "audit_sha256": hashlib.sha256(audit_bytes).hexdigest(),
         "seed": seed,
         "examined": examined,
         "stopped_reason": stopped,
@@ -175,8 +200,9 @@ def main(argv: list[str] | None = None, loader: Callable[[], list[Row]] = load_r
     ap.add_argument("--out", type=Path, default=Path("data/tasks.json"))
     ap.add_argument("--repos", type=Path, default=Path(".cache/repos"))
     ap.add_argument("--golden", type=Path, default=Path(".cache/golden"))
+    ap.add_argument("--audit", type=Path, default=Path("data/golden_audit.json"))
     args = ap.parse_args(argv)
-    out = select_tasks(loader(), args.n, args.seed, args.repos, args.golden)
+    out = select_tasks(loader(), args.n, args.seed, args.repos, args.golden, args.audit)
     kept, stopped = len(out["tasks"]), out["stopped_reason"]
     if stopped != f"found {args.n}":
         # A partial list must never replace a complete one; a rerun resumes from the cache.

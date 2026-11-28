@@ -48,11 +48,11 @@ RQ1 is studied on real fixes from SWE-bench Verified (case study CS1). RQ2 uses 
 
 This section states the design. The code for each step lands in the pull request named in brackets; only the task selection (PR 3) has run so far.
 
-- **Tasks.** `princeton-nlp/SWE-bench_Verified`, split `test`, revision `c104f840cc67f8b6eec6f759ebc8b2693d585d4a`. A seeded draw of 30 tasks whose golden reuse set is not empty (PR 3).
+- **Tasks.** `princeton-nlp/SWE-bench_Verified`, split `test`, revision `c104f840cc67f8b6eec6f759ebc8b2693d585d4a`. A seeded draw of 30 tasks whose audited golden set is not empty (PR 3).
 - **Golden reuse set.** From the human patch: the functions called on added lines that were defined before the patch and are not defined by it. It leaves out builtins called by bare name, calls through a name imported from the standard library or a third-party package, dunder names, and builtin-type method names (`str`, `list`, `dict`, ...) unless they are called on `self`, `cls`, `super()` or a name imported from the repo. Calls are read statically from the changed lines and matched by name. A stricter set, per file the calls added minus the calls removed, is kept alongside, and the set without the builtin-type method rule for audit (PR 3).
 - **Variants.** Every variant runs mini-swe-agent with `anthropic/claude-haiku-5-5`, the same configuration and the same limits; only the issue text differs. The baseline gets the issue as written. The reuse-aware variants append the top 5 existing functions for the issue, ranked by TF-IDF or by `nomic-ai/CodeRankEmbed` code embeddings (PRs 4 and 5). A planted check swaps 2 of the 5 for unrelated functions (E05).
 - **Grading.** The official SWE-bench harness, run on an x86_64 Linux host (from PR 7).
-- **Measures.** Resolved rate; reuse recall against the golden set; new functions that closely match an existing function; cost, steps, tokens and time per task (PRs 2 and 6). The pass rules in `docs/test-cases.md` were fixed before any run.
+- **Measures.** Resolved rate; reuse recall against the audited golden set, with recall against the audited strict set alongside; new functions that closely match an existing function; cost, steps, tokens and time per task (PRs 2 and 6). The audit (`data/golden_audit.json`, PR 3) removes a name from both sets when the patch's call does not resolve to a function or method defined in the repository, and records the call site. The pass rules in `docs/test-cases.md` were fixed before any run.
 
 ## Results
 
@@ -70,7 +70,7 @@ Planned: written from the results.
 
 - **Construct.** The golden reuse set comes from one developer's patch; other correct patches may reuse different functions. Calls are matched statically by name, so dynamic calls are missed and functions that share a name are not told apart.
 - **Internal.** The list of five can include the function the fix edits, which helps the agent find where to fix as well as what to reuse. Each variant runs once per task until R01 measures the run-to-run spread (planned).
-- **External.** 30 Python tasks and one model are a pilot, not a benchmark. The tasks are a seeded sample of those whose golden reuse set is not empty. SWE-bench Verified issues and fixes are public, so the model may have seen them in training.
+- **External.** 30 Python tasks and one model are a pilot, not a benchmark. The tasks are a seeded sample of those whose audited golden set is not empty. SWE-bench Verified issues and fixes are public, so the model may have seen them in training.
 
 ## Data and code availability
 

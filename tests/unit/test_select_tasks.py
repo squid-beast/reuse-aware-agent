@@ -1,3 +1,4 @@
+import hashlib
 import json
 import random
 import signal
@@ -52,8 +53,18 @@ def _rows(tmp_path: Path) -> list[dict[str, str]]:
     ]
 
 
-def _run(tmp_path: Path, rows: list[dict[str, str]], n: int, **kw: int) -> dict:
-    return sel.select_tasks(rows, n, 0, tmp_path / "repos", tmp_path / "golden", **kw)
+def _audit(path: Path, tasks: dict[str, Any] | None = None) -> Path:
+    # An audit file shaped like data/golden_audit.json; it lists no task unless told to.
+    audit = {"version": 1, "rule": "a call that is no repo function", "tasks": tasks or {}}
+    path.write_text(json.dumps(audit, indent=1, sort_keys=True) + "\n")
+    return path
+
+
+def _run(
+    tmp_path: Path, rows: list[dict[str, str]], n: int, audit: Path | None = None, **kw: int
+) -> dict:
+    audit = audit or _audit(tmp_path / "no-audit.json")
+    return sel.select_tasks(rows, n, 0, tmp_path / "repos", tmp_path / "golden", audit=audit, **kw)
 
 
 def _logged(capsys: pytest.CaptureFixture[str]) -> list[dict[str, Any]]:
@@ -180,7 +191,8 @@ def test_select_git_failure_stops_and_caches_nothing(
     # Nothing is cached for t1, so once git works again a rerun retries it and keeps exactly
     # what a run without the failure keeps.
     rows[0]["base_commit"] = base
-    clean = sel.select_tasks(rows, 30, 0, tmp_path / "repos2", tmp_path / "golden2")
+    audit = _audit(tmp_path / "no-audit.json")
+    clean = sel.select_tasks(rows, 30, 0, tmp_path / "repos2", tmp_path / "golden2", audit=audit)
     assert _run(tmp_path, rows, 30) == clean
 
 
@@ -264,6 +276,61 @@ def test_select_stale_cache_entry_is_recomputed(
         assert stamp == (sel.EXTRACTOR_VERSION, sel.REVISION, "kept")
 
 
+def test_select_audit_removal_lets_the_next_task_in(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    rows = _rows(tmp_path)
+    order = _order()
+    with_reuse = [i for i in order if i in {"t2", "t4", "t5"}]
+    # The audit finds that helper, the one name of the first task with a reuse set, is no repo
+    # function there.
+    gone = {"audited": True, "remove": {"helper": "`helper(x)` calls a local variable"}}
+    audit = _audit(tmp_path / "audit.json", {with_reuse[0]: gone})
+    out = _run(tmp_path, rows, 2, audit=audit)
+    assert [t["instance_id"] for t in out["tasks"]] == with_reuse[1:]
+    assert out["examined"] == order.index(with_reuse[-1]) + 1
+    assert out["skipped"] == {"empty after audit": 1, "empty reuse set": 2}
+    [log] = [line for line in _logged(capsys) if line["instance_id"] == with_reuse[0]]
+    assert log["outcome"] == "empty after audit"
+    # The cache keeps what the extractor found, so without the removal a rerun keeps the task
+    # again from the cache alone: the repo is gone, and a fresh computation would raise.
+    entry = json.loads((tmp_path / "golden" / f"{with_reuse[0]}.json").read_text())
+    assert (entry["outcome"], entry["reuse"]) == ("kept", ["helper"])
+    for r in rows:
+        r["repo"] = str(tmp_path / "gone")
+    again = _run(tmp_path, rows, 2)
+    assert [t["instance_id"] for t in again["tasks"]] == with_reuse[:2]
+
+
+def test_select_audit_marks_unlisted_tasks(tmp_path: Path) -> None:
+    rows = _rows(tmp_path)
+    # app.py now calls helper, and every patch wraps that call in step_a: reuse is
+    # {helper, step_a}, reuse_strict only {step_a}, the one call added beyond those removed.
+    repo = Path(rows[0]["repo"])
+    (repo / "app.py").write_text(APP.replace("return x", "return helper(x)"))
+    _git(repo, "commit", "-qam", "call helper")
+    head = _git(repo, "rev-parse", "HEAD")
+    patch = "--- a/app.py\n+++ b/app.py\n@@ -5 +5 @@\n-    return helper(x)\n"
+    for r in rows:
+        r["base_commit"], r["patch"] = head, patch + "+    return step_a(helper(x))\n"
+    listed, unlisted = _order()[:2]
+    why = "`step_a(helper(x))` calls a local variable"
+    audit = _audit(tmp_path / "audit.json", {listed: {"audited": True, "remove": {"step_a": why}}})
+    out = _run(tmp_path, rows, 2, audit=audit)
+    fields = ("instance_id", "reuse", "reuse_strict", "golden", "golden_strict", "audited")
+    both = ["helper", "step_a"]
+    assert [tuple(t[k] for k in fields) for t in out["tasks"]] == [
+        (listed, both, ["step_a"], ["helper"], [], True),
+        (unlisted, both, ["step_a"], both, ["step_a"], False),
+    ]
+    assert out["audit_file"] == str(audit)
+    assert out["audit_sha256"] == hashlib.sha256(audit.read_bytes()).hexdigest()
+    # A missing audit file stops the selection before it looks at any task.
+    with pytest.raises(FileNotFoundError):
+        sel.select_tasks(rows, 2, 0, tmp_path / "r", tmp_path / "g", audit=tmp_path / "none")
+    assert not (tmp_path / "g").exists()
+
+
 def test_select_cache_write_is_atomic(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     rows = _rows(tmp_path)
 
@@ -303,14 +370,19 @@ def test_select_main_writes_sorted_json(tmp_path: Path) -> None:
     rows = _rows(tmp_path)
     for r in rows:
         r["patch"] = PATCH_MANY
+    first = _order()[0]
+    remove = {"step_c": "`step_c(step_a(x))` calls a local variable"}
+    audit = _audit(tmp_path / "audit.json", {first: {"audited": True, "remove": remove}})
     out = tmp_path / "out" / "tasks.json"
-    argv = ["--n", "1", "--out", str(out), "--repos", str(tmp_path / "r"), "--golden"]
-    sel.main([*argv, str(tmp_path / "g")], loader=lambda: rows)
+    argv = ["--n", "1", "--out", str(out), "--repos", str(tmp_path / "r"), "--audit", str(audit)]
+    sel.main([*argv, "--golden", str(tmp_path / "g")], loader=lambda: rows)
     data = json.loads(out.read_text())
     assert set(data) == {
         "dataset",
         "revision",
         "extractor_version",
+        "audit_file",
+        "audit_sha256",
         "seed",
         "examined",
         "stopped_reason",
@@ -318,24 +390,29 @@ def test_select_main_writes_sorted_json(tmp_path: Path) -> None:
         "tasks",
     }
     assert data["extractor_version"] == sel.EXTRACTOR_VERSION
+    assert data["audit_file"] == str(audit)
     # Every patch reuses all five helpers, so the first id in seed order is the one kept.
     names = sorted(HELPERS)
+    golden = [name for name in names if name != "step_c"]
     assert data["tasks"] == [
         {
-            "instance_id": _order()[0],
+            "instance_id": first,
             "repo": rows[0]["repo"],
             "base_commit": rows[0]["base_commit"],
             "reuse": names,
             "reuse_strict": names,
             "reuse_unfiltered": names,
             "new_functions": [],
+            "golden": golden,
+            "golden_strict": golden,
+            "audited": True,
         }
     ]
     assert all(v == sorted(v) for t in data["tasks"] for v in t.values() if isinstance(v, list))
-    # The rerun answers from the cache and must write the same bytes.
-    first = out.read_bytes()
-    sel.main([*argv, str(tmp_path / "g")], loader=lambda: rows)
-    assert out.read_bytes() == first
+    # The rerun answers from the cache, the audit included, and must write the same bytes.
+    before = out.read_bytes()
+    sel.main([*argv, "--golden", str(tmp_path / "g")], loader=lambda: rows)
+    assert out.read_bytes() == before
 
 
 def test_select_main_early_stop_keeps_out_and_exits(
@@ -350,7 +427,8 @@ def test_select_main_early_stop_keeps_out_and_exits(
     out = tmp_path / "tasks.json"
     out.write_text('{"tasks": "an earlier, complete selection"}\n')
     before = out.read_bytes()
-    argv = ["--n", "2", "--out", str(out), "--repos", str(tmp_path / "r")]
+    audit = _audit(tmp_path / "audit.json")
+    argv = ["--n", "2", "--out", str(out), "--repos", str(tmp_path / "r"), "--audit", str(audit)]
     with pytest.raises(SystemExit) as stop:
         sel.main([*argv, "--golden", str(tmp_path / "g")], loader=lambda: rows)
     assert "clone failed: owner/name" in str(stop.value)

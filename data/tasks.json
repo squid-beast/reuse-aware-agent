@@ -2,11 +2,14 @@
  "dataset": "princeton-nlp/SWE-bench_Verified",
  "revision": "c104f840cc67f8b6eec6f759ebc8b2693d585d4a",
  "extractor_version": 3,
+ "audit_file": "data/golden_audit.json",
+ "audit_sha256": "0b18c233ed31e6dbf5f543e7af39e1ede5ea95f5fa8a0cf3c3514a850e068015",
  "seed": 0,
- "examined": 82,
+ "examined": 85,
  "stopped_reason": "found 30",
  "skipped": {
-  "empty reuse set": 52
+  "empty after audit": 2,
+  "empty reuse set": 53
  },
  "tasks": [
   {
@@ -22,7 +25,14 @@
    "reuse_unfiltered": [
     "_parse_annotation"
    ],
-   "new_functions": []
+   "new_functions": [],
+   "golden": [
+    "_parse_annotation"
+   ],
+   "golden_strict": [
+    "_parse_annotation"
+   ],
+   "audited": true
   },
   {
    "instance_id": "django__django-13810",
@@ -37,7 +47,12 @@
     "adapt_method_mode",
     "middleware"
    ],
-   "new_functions": []
+   "new_functions": [],
+   "golden": [
+    "adapt_method_mode"
+   ],
+   "golden_strict": [],
+   "audited": true
   },
   {
    "instance_id": "sympy__sympy-13091",
@@ -50,7 +65,12 @@
    "reuse_unfiltered": [
     "sympify"
    ],
-   "new_functions": []
+   "new_functions": [],
+   "golden": [
+    "sympify"
+   ],
+   "golden_strict": [],
+   "audited": true
   },
   {
    "instance_id": "django__django-15629",
@@ -75,7 +95,19 @@
     "db_type",
     "get"
    ],
-   "new_functions": []
+   "new_functions": [],
+   "golden": [
+    "_alter_column_collation_sql",
+    "_alter_column_type_sql",
+    "db_check",
+    "db_parameters",
+    "db_type"
+   ],
+   "golden_strict": [
+    "_alter_column_collation_sql",
+    "db_parameters"
+   ],
+   "audited": true
   },
   {
    "instance_id": "psf__requests-2931",
@@ -88,7 +120,12 @@
    "reuse_unfiltered": [
     "to_native_string"
    ],
-   "new_functions": []
+   "new_functions": [],
+   "golden": [
+    "to_native_string"
+   ],
+   "golden_strict": [],
+   "audited": true
   },
   {
    "instance_id": "django__django-16950",
@@ -101,7 +138,12 @@
    "reuse_unfiltered": [
     "has_default"
    ],
-   "new_functions": []
+   "new_functions": [],
+   "golden": [
+    "has_default"
+   ],
+   "golden_strict": [],
+   "audited": true
   },
   {
    "instance_id": "sympy__sympy-21596",
@@ -125,7 +167,17 @@
    ],
    "new_functions": [
     "_solution_union"
-   ]
+   ],
+   "golden": [
+    "denoms",
+    "make_args",
+    "numer",
+    "solve_linear"
+   ],
+   "golden_strict": [
+    "numer"
+   ],
+   "audited": true
   },
   {
    "instance_id": "django__django-14672",
@@ -140,7 +192,14 @@
    "reuse_unfiltered": [
     "make_hashable"
    ],
-   "new_functions": []
+   "new_functions": [],
+   "golden": [
+    "make_hashable"
+   ],
+   "golden_strict": [
+    "make_hashable"
+   ],
+   "audited": true
   },
   {
    "instance_id": "django__django-13128",
@@ -159,7 +218,16 @@
     "get_internal_type",
     "resolve_expression"
    ],
-   "new_functions": []
+   "new_functions": [],
+   "golden": [
+    "as_sql",
+    "get_internal_type",
+    "resolve_expression"
+   ],
+   "golden_strict": [
+    "resolve_expression"
+   ],
+   "audited": true
   },
   {
    "instance_id": "django__django-15569",
@@ -174,7 +242,14 @@
    "reuse_unfiltered": [
     "_clear_cached_lookups"
    ],
-   "new_functions": []
+   "new_functions": [],
+   "golden": [
+    "_clear_cached_lookups"
+   ],
+   "golden_strict": [
+    "_clear_cached_lookups"
+   ],
+   "audited": true
   },
   {
    "instance_id": "django__django-15554",
@@ -190,7 +265,13 @@
     "items",
     "join"
    ],
-   "new_functions": []
+   "new_functions": [],
+   "golden": [
+    "equals",
+    "join"
+   ],
+   "golden_strict": [],
+   "audited": true
   },
   {
    "instance_id": "sphinx-doc__sphinx-8548",
@@ -220,7 +301,22 @@
     "safe_getattr",
     "unmangle"
    ],
-   "new_functions": []
+   "new_functions": [],
+   "golden": [
+    "analyze",
+    "for_module",
+    "get_class_members",
+    "getannotations",
+    "getmro",
+    "safe_getattr",
+    "unmangle"
+   ],
+   "golden_strict": [
+    "analyze",
+    "for_module",
+    "safe_getattr"
+   ],
+   "audited": true
   },
   {
    "instance_id": "django__django-11820",
@@ -233,7 +329,12 @@
    "reuse_unfiltered": [
     "get_field"
    ],
-   "new_functions": []
+   "new_functions": [],
+   "golden": [
+    "get_field"
+   ],
+   "golden_strict": [],
+   "audited": true
   },
   {
    "instance_id": "django__django-11740",
@@ -249,7 +350,14 @@
     "_get_dependencies_for_foreign_key",
     "extend"
    ],
-   "new_functions": []
+   "new_functions": [],
+   "golden": [
+    "_get_dependencies_for_foreign_key"
+   ],
+   "golden_strict": [
+    "_get_dependencies_for_foreign_key"
+   ],
+   "audited": true
   },
   {
    "instance_id": "sphinx-doc__sphinx-7748",
@@ -267,7 +375,13 @@
     "match",
     "prepare_docstring"
    ],
-   "new_functions": []
+   "new_functions": [],
+   "golden": [
+    "format_signature",
+    "prepare_docstring"
+   ],
+   "golden_strict": [],
+   "audited": true
   },
   {
    "instance_id": "django__django-13794",
@@ -285,7 +399,14 @@
    "new_functions": [
     "__add__",
     "__radd__"
-   ]
+   ],
+   "golden": [
+    "__cast"
+   ],
+   "golden_strict": [
+    "__cast"
+   ],
+   "audited": true
   },
   {
    "instance_id": "django__django-15930",
@@ -300,7 +421,14 @@
    "reuse_unfiltered": [
     "compile"
    ],
-   "new_functions": []
+   "new_functions": [],
+   "golden": [
+    "compile"
+   ],
+   "golden_strict": [
+    "compile"
+   ],
+   "audited": true
   },
   {
    "instance_id": "matplotlib__matplotlib-20676",
@@ -318,7 +446,16 @@
     "get_xbound",
     "get_ybound"
    ],
-   "new_functions": []
+   "new_functions": [],
+   "golden": [
+    "get_xbound",
+    "get_ybound"
+   ],
+   "golden_strict": [
+    "get_xbound",
+    "get_ybound"
+   ],
+   "audited": true
   },
   {
    "instance_id": "django__django-15103",
@@ -335,7 +472,15 @@
     "format_html",
     "mark_safe"
    ],
-   "new_functions": []
+   "new_functions": [],
+   "golden": [
+    "format_html",
+    "mark_safe"
+   ],
+   "golden_strict": [
+    "mark_safe"
+   ],
+   "audited": true
   },
   {
    "instance_id": "django__django-13346",
@@ -353,23 +498,14 @@
    ],
    "new_functions": [
     "process_rhs"
-   ]
-  },
-  {
-   "instance_id": "sphinx-doc__sphinx-9367",
-   "repo": "sphinx-doc/sphinx",
-   "base_commit": "6918e69600810a4664e53653d6ff0290c3c4a788",
-   "reuse": [
-    "visit"
    ],
-   "reuse_strict": [
-    "visit"
+   "golden": [
+    "register_lookup"
    ],
-   "reuse_unfiltered": [
-    "join",
-    "visit"
+   "golden_strict": [
+    "register_lookup"
    ],
-   "new_functions": []
+   "audited": true
   },
   {
    "instance_id": "pydata__xarray-7229",
@@ -382,7 +518,12 @@
    "reuse_unfiltered": [
     "apply_ufunc"
    ],
-   "new_functions": []
+   "new_functions": [],
+   "golden": [
+    "apply_ufunc"
+   ],
+   "golden_strict": [],
+   "audited": true
   },
   {
    "instance_id": "django__django-13809",
@@ -397,7 +538,13 @@
     "check",
     "write"
    ],
-   "new_functions": []
+   "new_functions": [],
+   "golden": [
+    "check",
+    "write"
+   ],
+   "golden_strict": [],
+   "audited": true
   },
   {
    "instance_id": "django__django-11066",
@@ -410,7 +557,12 @@
    "reuse_unfiltered": [
     "save"
    ],
-   "new_functions": []
+   "new_functions": [],
+   "golden": [
+    "save"
+   ],
+   "golden_strict": [],
+   "audited": true
   },
   {
    "instance_id": "django__django-14559",
@@ -424,7 +576,12 @@
     "filter",
     "update"
    ],
-   "new_functions": []
+   "new_functions": [],
+   "golden": [
+    "filter"
+   ],
+   "golden_strict": [],
+   "audited": true
   },
   {
    "instance_id": "matplotlib__matplotlib-23314",
@@ -439,7 +596,14 @@
    "reuse_unfiltered": [
     "get_visible"
    ],
-   "new_functions": []
+   "new_functions": [],
+   "golden": [
+    "get_visible"
+   ],
+   "golden_strict": [
+    "get_visible"
+   ],
+   "audited": true
   },
   {
    "instance_id": "django__django-14007",
@@ -468,7 +632,22 @@
     "get_meta",
     "last_insert_id"
    ],
-   "new_functions": []
+   "new_functions": [],
+   "golden": [
+    "apply_converters",
+    "fetch_returned_insert_columns",
+    "fetch_returned_insert_rows",
+    "get_col",
+    "get_converters",
+    "get_meta",
+    "last_insert_id"
+   ],
+   "golden_strict": [
+    "apply_converters",
+    "get_col",
+    "get_converters"
+   ],
+   "audited": true
   },
   {
    "instance_id": "django__django-15022",
@@ -482,20 +661,12 @@
     "append",
     "filter"
    ],
-   "new_functions": []
-  },
-  {
-   "instance_id": "pydata__xarray-4356",
-   "repo": "pydata/xarray",
-   "base_commit": "e05fddea852d08fc0845f954b79deb9e9f9ff883",
-   "reuse": [
-    "sum"
+   "new_functions": [],
+   "golden": [
+    "filter"
    ],
-   "reuse_strict": [],
-   "reuse_unfiltered": [
-    "sum"
-   ],
-   "new_functions": []
+   "golden_strict": [],
+   "audited": true
   },
   {
    "instance_id": "django__django-13297",
@@ -510,7 +681,59 @@
    "reuse_unfiltered": [
     "lazy"
    ],
-   "new_functions": []
+   "new_functions": [],
+   "golden": [
+    "lazy"
+   ],
+   "golden_strict": [
+    "lazy"
+   ],
+   "audited": true
+  },
+  {
+   "instance_id": "pytest-dev__pytest-10356",
+   "repo": "pytest-dev/pytest",
+   "base_commit": "3c1534944cbd34e8a41bc9e76818018fadefc9a1",
+   "reuse": [
+    "get_unpacked_marks",
+    "normalize_mark_list"
+   ],
+   "reuse_strict": [],
+   "reuse_unfiltered": [
+    "append",
+    "get",
+    "get_unpacked_marks",
+    "normalize_mark_list"
+   ],
+   "new_functions": [],
+   "golden": [
+    "get_unpacked_marks",
+    "normalize_mark_list"
+   ],
+   "golden_strict": [],
+   "audited": true
+  },
+  {
+   "instance_id": "django__django-16333",
+   "repo": "django/django",
+   "base_commit": "60a7bd89860e504c0c33b02c78edcac87f6d1b5a",
+   "reuse": [
+    "save_m2m"
+   ],
+   "reuse_strict": [
+    "save_m2m"
+   ],
+   "reuse_unfiltered": [
+    "save_m2m"
+   ],
+   "new_functions": [],
+   "golden": [
+    "save_m2m"
+   ],
+   "golden_strict": [
+    "save_m2m"
+   ],
+   "audited": true
   }
  ]
 }

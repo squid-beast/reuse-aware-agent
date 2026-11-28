@@ -157,7 +157,7 @@ TEST_CASES: list[tuple[str, str, str, str, str]] = [
         "E02",
         "CS1 reuse",
         "Same runs",
-        "Reuse-aware calls more of the golden reuse set",
+        "Reuse-aware calls more of the audited golden set",
         "Mean reuse recall higher, shown per task",
     ),
     (
