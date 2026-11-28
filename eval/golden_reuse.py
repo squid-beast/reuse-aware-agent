@@ -150,12 +150,7 @@ def golden_reuse(repo_dir: Path, base_commit: str, patch: str) -> GoldenResult:
     except ValueError as err:
         raise PatchError(f"{where} does not parse: {err}") from err
     touched = added.keys() | removed.keys()
-    _require_dot_git(repo_dir)
-    try:
-        # No lazy fetch: in a partial clone it would fetch a missing commit's trees one by one.
-        _git("cat-file", "-e", f"{base_commit}^{{commit}}", cwd=repo_dir, no_lazy_fetch=True)
-    except GitError:
-        _git("fetch", "origin", base_commit, cwd=repo_dir)
+    _fetch_missing(repo_dir, base_commit)
 
     skipped: list[str] = []
     defined: set[str] = set()
@@ -473,6 +468,16 @@ def _require_dot_git(folder: Path) -> None:
     # there: this research repo, for a folder under .cache/repos.
     if not (folder / ".git").exists():
         raise GitError(f"{folder} has no .git")
+
+
+def _fetch_missing(repo_dir: Path, commit: str) -> None:
+    # Fetch `commit` from origin when the clone lacks it.
+    _require_dot_git(repo_dir)
+    try:
+        # No lazy fetch: in a partial clone it would fetch a missing commit's trees one by one.
+        _git("cat-file", "-e", f"{commit}^{{commit}}", cwd=repo_dir, no_lazy_fetch=True)
+    except GitError:
+        _git("fetch", "origin", commit, cwd=repo_dir)
 
 
 @contextmanager

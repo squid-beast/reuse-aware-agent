@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from eval import metrics
-from eval.golden_reuse import GitError
+from eval.golden_reuse import GitError, PatchError, golden_reuse
 
 ROOT = Path(__file__).resolve().parents[2]
 MODEL = "anthropic/claude-haiku-5-5"
@@ -78,6 +78,39 @@ def test_tidy():
     assert out == "x"
 """,
 }
+# Files an agent may submit beside its fix, which a human patch never holds: a script at the
+# root that calls shout and copies normalize_whitespace, a new test that calls shout, and the
+# image the script saved. A new module in the package is library code, as in a human patch.
+SCRATCH = {
+    "reproduce_issue.py": """\
+from pkg.text import shout
+
+
+def check(t, c=True):
+    out = t.strip().lower()
+    if c:
+        out = " ".join(out.split())
+    return out
+
+
+print(shout("x"), check(" A  B "))
+""",
+    "tests/test_core.py": """\
+from pkg.text import shout
+
+
+def test_shout():
+    assert shout("a") == "A"
+""",
+    "out.png": b"\x89PNG\r\n\x1a\n\x00\x00",
+    "pkg/extra.py": """\
+from pkg.text import merge
+
+
+def combine(a, b):
+    return merge(a, b)
+""",
+}
 # (task, started_at, latency_ms, tokens_in, tokens_out, cost_usd); t2's row sits between t1's.
 CALLS = [
     ("t1", "2026-11-28T09:00:00+00:00", 100.0, 1000, 50, 0.25),
@@ -92,15 +125,20 @@ def _git(cwd: Path, *args: str) -> str:
     return done.stdout
 
 
-def _write(root: Path, files: dict[str, str]) -> None:
-    for name, text in files.items():
+def _write(root: Path, files: dict[str, str | bytes]) -> None:
+    for name, data in files.items():
         (root / name).parent.mkdir(parents=True, exist_ok=True)
-        (root / name).write_text(text, encoding="utf-8")
+        if isinstance(data, bytes):
+            (root / name).write_bytes(data)
+        else:
+            (root / name).write_text(data, encoding="utf-8")
 
 
-def _repo(tmp_path: Path) -> tuple[Path, str, str]:
-    # (repo, base commit, the agent's patch). The patch is made the way mini-swe-agent's
-    # submission is: git add -A, then git diff --cached.
+def _repo(tmp_path: Path, after: dict[str, str | bytes] = AFTER) -> tuple[Path, str, str]:
+    # (repo, base commit, the agent's patch). mini-swe-agent 2.4.6 submits what the agent
+    # wrote to patch.txt; its SWE-bench config asks for `git diff -- <source files>`, without
+    # tests or scripts (config/benchmarks/swebench.yaml lines 77-101). git add -A, then git
+    # diff --cached, is the patch of an agent that ignores that, new files and all.
     repo = tmp_path / "repo"
     base_files = {"pkg/__init__.py": "", "pkg/text.py": TEXT, "pkg/app.py": APP}
     _write(repo, {**base_files, "tests/test_text.py": TEST})
@@ -108,7 +146,7 @@ def _repo(tmp_path: Path) -> tuple[Path, str, str]:
     _git(repo, "add", ".")
     _git(repo, "commit", "-q", "-m", "base")
     base = _git(repo, "rev-parse", "HEAD").strip()
-    _write(repo, AFTER)
+    _write(repo, after)
     _git(repo, "add", "-A")
     return repo, base, _git(repo, "diff", "--cached")
 
@@ -212,6 +250,54 @@ def test_task_metrics_from_run_folder(tmp_path: Path) -> None:
     }
 
 
+def test_task_metrics_counts_library_files_only(tmp_path: Path) -> None:
+    repo, base, patch = _repo(tmp_path, {**AFTER, **SCRATCH})
+    run = _run(tmp_path, patch)
+    golden = GOLDEN | {"merge"}
+    # The whole patch: the image does not apply, and without it the root script's and the
+    # test's shout() would make the recall 1.0.
+    with pytest.raises(PatchError, match="does not apply"):
+        golden_reuse(repo, base, patch)
+    no_image = _git(repo, "diff", "--cached", "--", ".", ":(exclude)out.png")
+    assert golden_reuse(repo, base, no_image).reuse == golden
+
+    got = metrics.task_metrics(
+        run,
+        golden,
+        patch,
+        task_id="t1",
+        golden_strict={"merge", "shout"},
+        repo_dir=repo,
+        base_commit=base,
+    )
+    # pkg/ only: greet's normalize_whitespace() and the new module's merge(). New functions:
+    # tidy, wave, merge_copy and the new module's combine; the root script's check, a copy of
+    # normalize_whitespace, is neither new nor a near-duplicate.
+    assert {
+        k: got[k] for k in ("outcome", "reuse_hits", "reuse_recall", "reuse_recall_strict")
+    } == {
+        "outcome": "resolved",
+        "reuse_hits": 2,
+        "reuse_recall": 2 / 3,
+        "reuse_recall_strict": 0.5,
+    }
+    assert (got["new_functions"], got["near_duplicates"]) == (4, 1)
+
+    # Scratch files alone: a patch with nothing to measure reuses nothing; no patch_error.
+    scratch = _git(repo, "diff", "--cached", "--", "reproduce_issue.py", "tests", "out.png")
+    got = metrics.task_metrics(
+        run,
+        golden,
+        scratch,
+        task_id="t1",
+        golden_strict={"merge", "shout"},
+        repo_dir=repo,
+        base_commit=base,
+    )
+    keys = ("outcome", "reuse_hits", "reuse_recall", "reuse_recall_strict", "new_functions")
+    assert [got[k] for k in (*keys, "near_duplicates")] == ["resolved", 0, 0.0, 0.0, 0, 0]
+
+
 def test_task_metrics_outcomes(tmp_path: Path) -> None:
     repo, base, patch = _repo(tmp_path)
     run = _run(tmp_path, patch)
@@ -273,6 +359,13 @@ def test_task_metrics_outcomes(tmp_path: Path) -> None:
         assert t1[key] is None, key
     assert t1["near_duplicates"] is None
     assert (t1["golden_size"], t1["steps"], t1["resolve_time_s"]) == (2, 3, 20.4)
+    # A patch git does not read file by file as its diff --git lines say is not measured, so a
+    # file's diff never goes out with a test file's: here a test file's diff without a diff
+    # --git line, and a test file's hunk that claims one line more than it has.
+    plain = "--- a/tests/test_text.py\n+++ b/tests/test_text.py\n@@ -1 +1 @@\n-x\n+y\n"
+    for bad in (patch + plain, patch.replace("@@ -2,3 +2,9 @@", "@@ -2,3 +2,10 @@")):
+        t1 = _measure(run, repo, base, "t1", bad, {"normalize_whitespace"})
+        assert (t1["outcome"], t1["reuse_recall"]) == ("patch_error", None)
 
     # No harness report: resolved stays empty and the outcome is not_graded, never unresolved.
     (run / "grades").rename(tmp_path / "grades-elsewhere")

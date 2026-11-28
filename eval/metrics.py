@@ -7,7 +7,11 @@ Run folder layout (PR 7 writes it):
   tokens_out, cost_usd, cached, model.
 - `run_dir/preds.json`: `{instance_id: {"model_name_or_path", "instance_id", "model_patch"}}`, as
   mini-swe-agent 2.4.6 writes it (`update_preds_file`, src/minisweagent/run/benchmarks/swebench.py
-  lines 97-108, called for every instance at line 176, with "" when the agent fails).
+  lines 97-108, called for every instance at line 176, with "" when the agent fails). The patch
+  is whatever the agent prints after the submit line (environments/docker.py lines 140-151):
+  its SWE-bench config asks for `git diff -- <source files> > patch.txt` with no test,
+  reproduction script, helper or binary file (config/benchmarks/swebench.yaml lines 77-101),
+  but nothing checks that.
 - `run_dir/<iid>/<iid>.traj.json`: the trajectory (same file, lines 130 and 163-174; saved only
   when the agent was created). `DefaultAgent.serialize` (src/minisweagent/agents/default.py lines
   159-180) writes info.model_stats.instance_cost and api_calls, info.exit_status ("Submitted"
@@ -23,6 +27,8 @@ import ast
 import csv
 import json
 import math
+import posixpath
+import re
 import statistics
 import sys
 from datetime import datetime, timedelta
@@ -32,7 +38,17 @@ from typing import Any
 
 from eval.cost import api_calls, instance_cost
 from eval.duplicates import near_duplicates
-from eval.golden_reuse import _PARSE_ERRORS, PatchError, _functions, _git, golden_reuse, worktree
+from eval.golden_reuse import (
+    _COMMIT,
+    _PARSE_ERRORS,
+    GitError,
+    PatchError,
+    _fetch_missing,
+    _functions,
+    _git,
+    golden_reuse,
+    worktree,
+)
 from index.build_index import indexed
 
 RUN_FIELDS = ("run_id", "started_at_utc", "git_commit", "poc", "variant", "model")
@@ -70,6 +86,9 @@ _GRADES = (
 )
 # Above this share of the calls.jsonl cost, mini-swe-agent's own count disagrees.
 COST_TOLERANCE = 0.01
+# Each file of a git diff starts on such a line. A hunk line starts with " ", "+", "-" or "\",
+# so it is never one, however wrong the hunk's line counts are.
+_FILE_DIFF = re.compile(r"^(?=diff --git )", re.MULTILINE)
 
 
 def agent_patch(run_dir: Path, task_id: str) -> str:
@@ -108,18 +127,24 @@ def task_metrics(
     left empty with no patch. steps is the trajectory's info.model_stats.api_calls; its
     instance_cost must be within 1 % of cost_usd.
 
-    The agent's reuse is golden_reuse(repo_dir, base_commit, patch), so it shares every filter
-    with the golden sets: reuse_recall = |reuse & golden| / |golden| and reuse_recall_strict =
-    |reuse_strict & golden_strict| / |golden_strict|, empty when golden_strict is empty.
-    new_functions counts the (path, qualname) that exist only after the patch, in files
-    `index.build_index.indexed` keeps; near_duplicates counts those that `near_duplicates`
-    pairs with a base_commit function of those files that the patch leaves as it was.
+    Reuse and functions are measured on the patch's library part: the diffs of the .py files
+    that `index.build_index.indexed` keeps and that existed at base_commit or are new in a
+    package folder (one with an __init__.py at base_commit). A human patch has no tests, which
+    SWE-bench ships apart (test_patch), and no reproduction script, file such a script wrote or
+    tool made for the task, which are no part of a fix. The agent's reuse is
+    golden_reuse(repo_dir, base_commit, library part), so it shares every filter with the
+    golden sets: reuse_recall = |reuse & golden| / |golden| and reuse_recall_strict =
+    |reuse_strict & golden_strict| / |golden_strict|, empty when golden_strict is empty; a patch
+    with no library part reuses nothing. new_functions counts the (path, qualname) of indexed
+    files that exist only after the library part; near_duplicates counts those that
+    `near_duplicates` pairs with a base_commit function of those files that it leaves as it was.
 
     outcome is no_patch for an empty patch (reuse 0); patch_error when golden_reuse raises
-    PatchError (reuse and function counts empty, the error in `error`); else resolved,
-    unresolved or harness_error (the report's error_ids) from the harness report in grades/,
-    or not_graded when there is none, with `resolved` empty, never false. `error` also holds
-    the trajectory's exit status when it is not Submitted, or "no trajectory".
+    PatchError on the library part, or when git does not read the patch file by file as its
+    diff --git lines say (reuse and function counts empty, the error in `error`); else
+    resolved, unresolved or harness_error (the report's error_ids) from the harness report in
+    grades/, or not_graded when there is none, with `resolved` empty, never false. `error` also
+    holds the trajectory's exit status when it is not Submitted, or "no trajectory".
 
     Raises ValueError for an empty golden set, a cost gap above 1 %, a trajectory missing
     although the task has calls or a patch, a patch with no call, more than one report in
@@ -171,21 +196,24 @@ def task_metrics(
     new: int | None = 0
     near: int | None = 0
     patch_error = None
+    result = None
     if has_patch:
         try:
-            result = golden_reuse(repo_dir, base_commit, patch)
+            library = _library_patch(repo_dir, base_commit, patch, task_id)
+            # Tests and scripts alone reuse nothing and add no function.
+            result = golden_reuse(repo_dir, base_commit, library) if library else None
         except PatchError as err:
             patch_error = err
             hits = recall = strict = new = near = None
             error = _one_line(f"PatchError: {err}")
-        else:
-            if result.skipped:
-                _log(task_id=task_id, skipped=result.skipped)
-            hits = len(result.reuse & golden)
-            recall = hits / len(golden)
-            if strict_size:
-                strict = len(result.reuse_strict & golden_strict) / strict_size
-            new, near = _new_and_near(repo_dir, base_commit, patch, task_id)
+    if result is not None:
+        if result.skipped:
+            _log(task_id=task_id, skipped=result.skipped)
+        hits = len(result.reuse & golden)
+        recall = hits / len(golden)
+        if strict_size:
+            strict = len(result.reuse_strict & golden_strict) / strict_size
+        new, near = _new_and_near(repo_dir, base_commit, library, task_id)
 
     resolved = None if report is None else task_id in report["resolved_ids"]
     if not has_patch:
@@ -267,6 +295,49 @@ def _harness_report(run_dir: Path) -> dict[str, Any] | None:
     if len(reports) > 1:
         raise ValueError(f"more than one harness report in {run_dir / 'grades'}: {reports}")
     return json.loads(reports[0].read_text(encoding="utf-8")) if reports else None
+
+
+def _library_patch(repo_dir: Path, base_commit: str, patch: str, task_id: str) -> str:
+    # The library part of `patch` (see task_metrics), with each file's diff as it was.
+    where = f"patch for {repo_dir} at {base_commit}"
+    # golden_reuse's checks, before git sees base_commit (an option, a ref) or repo_dir.
+    if not _COMMIT.fullmatch(base_commit):
+        raise ValueError(f"base_commit is not 40 lowercase hex digits: {base_commit!r}")
+    _fetch_missing(repo_dir, base_commit)
+    try:
+        # --whitespace=nowarn: with apply.whitespace=error in the git config, git fails a patch
+        # that adds trailing whitespace.
+        out = _git("apply", "--whitespace=nowarn", "--numstat", "-z", cwd=repo_dir, stdin=patch)
+    except GitError as err:
+        # A timeout (no exit status) or a signal (an OOM kill) is not the patch's fault.
+        if err.returncode is None or err.returncode < 0:
+            raise
+        raise PatchError(f"{where} does not parse: {err}") from err
+    # One record per file in patch order: added, deleted, path (before the patch if deleted).
+    names = [record.split("\t", 2)[2] for record in out.split("\0") if record]
+    _, *diffs = _FILE_DIFF.split(patch)
+    heads = [diff.split("\n", 1)[0].removesuffix("\r") for diff in diffs]
+    # Otherwise a file's diff could go out, or stay in, with its neighbour's: a diff without a
+    # diff --git line, or a hunk that runs past its file.
+    if len(heads) != len(names) or not all(
+        head.endswith(f"/{name}") for head, name in zip(heads, names, strict=True)
+    ):
+        raise PatchError(f"{where}: its diff --git lines do not name the files git reads {names}")
+    # Trees only, which a partial clone holds: a missing one fails rather than come one by one.
+    listed = _git(
+        "ls-tree", "-r", "-z", "--name-only", base_commit, cwd=repo_dir, no_lazy_fetch=True
+    )
+    base = set(listed.split("\0"))
+    keep = [_library(name, base) for name in names]
+    if left_out := [name for name, k in zip(names, keep, strict=True) if not k]:
+        _log(task_id=task_id, left_out=left_out)
+    return "".join(diff for diff, k in zip(diffs, keep, strict=True) if k)
+
+
+def _library(path: str, base: set[str]) -> bool:
+    # A file the patch adds counts only in a package folder: a script at the root does not.
+    init = posixpath.join(posixpath.dirname(path), "__init__.py")
+    return path.endswith(".py") and indexed(path) and (path in base or init in base)
 
 
 def _new_and_near(repo_dir: Path, base_commit: str, patch: str, task_id: str) -> tuple[int, int]:

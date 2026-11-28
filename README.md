@@ -50,8 +50,8 @@ make report
 | Metric | Definition | Source |
 | --- | --- | --- |
 | Resolved rate | Share of tasks whose hidden tests pass | Official SWE-bench harness, run on the x86_64 host |
-| Reuse recall | Functions of the audited golden set (`golden`) that the agent's patch calls ÷ size of that set; recall on the audited strict set (`golden_strict`) is reported alongside | `results/reuse.csv` (PR 6) |
-| Near-duplicates | New functions in the patch that closely match an existing function | `results/reuse.csv` (PR 6) |
+| Reuse recall | Functions of the audited golden set (`golden`) that the agent's patch calls ÷ size of that set; recall on the audited strict set (`golden_strict`) is reported alongside. Only the patch's library files count: its tests, and files it adds outside a package (a reproduction script), are left out, as a human patch has no tests (SWE-bench keeps them in `test_patch`) and no scratch files | `results/reuse.csv` (PR 6) |
+| Near-duplicates | New functions in the patch's library files that closely match an existing function | `results/reuse.csv` (PR 6) |
 | Correct abstention (CS2) | Share of already-fixed tasks with no change to executable code (comments, docstrings and tests excluded, as in FixedBench) | Planned |
 | Correct and secure (CS3) | Share of tasks that pass the functional and the security tests | Sun et al. harness (planned) |
 | Cost per task | USD per task: LiteLLM `response_cost` summed over the task's model calls, cross-checked with mini-swe-agent's `info.model_stats.instance_cost` | `cost_usd` in `results/runs.csv` |
