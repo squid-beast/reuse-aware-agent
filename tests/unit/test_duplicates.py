@@ -18,6 +18,12 @@ def fetch_retry(url, attempts):
         time.sleep(2**i)
     raise RuntimeError(url)
 """,
+    "model.py::lazy_cache": """
+def lazy_cache(self):
+    if self._cache is None:
+        self._cache = build()
+    return self._cache
+""",
     "model.py::get_name": """
 def get_name(self):
     return self.name
@@ -33,6 +39,12 @@ def tidy(s, squash=True):
         out = " ".join(out.split())
     return out
 ''',
+    "other.py::lazy_make": """
+def lazy_make(self):
+    if self._cache is None:
+        self._cache = make()
+    return self._cache
+""",
     "other.py::name_of": """
 def name_of(self):
     return self.name
@@ -44,6 +56,8 @@ def test_T07_renamed_copy_flagged() -> None:
     flags = near_duplicates(NEW, EXISTING)
     assert [(n, e) for n, e, _ in flags] == [("other.py::tidy", "text.py::normalize_whitespace")]
     assert flags[0][2] >= 0.9
+    # lazy_make is 2 top-level statements (3 nested) and near-identical to lazy_cache: skipped,
+    # so the minimum counts top-level body statements only.
 
 
 def test_normalize_renames_locals_and_drops_docstrings() -> None:

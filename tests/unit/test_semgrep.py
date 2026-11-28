@@ -14,3 +14,11 @@ def test_T09_counts_one_and_zero() -> None:
     assert finding_counts(many) == {"WARNING": 2, "ERROR": 1, "total": 3}
     with pytest.raises(KeyError):
         finding_counts({"errors": []})
+
+
+def test_T09_error_level_scan_error_raises() -> None:
+    bad = {"results": [], "errors": [{"level": "error", "type": "Syntax error"}]}
+    with pytest.raises(ValueError, match="Syntax error"):
+        finding_counts(bad)
+    warn = {"results": [], "errors": [{"level": "warn", "type": "Other syntax error"}]}
+    assert finding_counts(warn) == {"total": 0}

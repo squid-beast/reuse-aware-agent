@@ -2,6 +2,7 @@
 
 Newest first. One line per task: date · what changed.
 
+- 2026-11-27 · Address review of task 6.1: near-duplicate minimum counts top-level body statements only (docstring excluded); `finding_counts` raises ValueError on error-level Semgrep errors; T07, T09 extended
 - 2026-11-27 · Semgrep JSON parser (`eval/semgrep.py`): `finding_counts` counts `results[].extra.severity` per severity (schema `semgrep_output_v1.atd` in semgrep-interfaces) plus `total`; a report without `results` raises KeyError; T09 passes
 - 2026-11-27 · Trajectory cost reader (`eval/cost.py`): `instance_cost` and `api_calls` read `info.model_stats.*` as mini-swe-agent 2.4.6 writes them (`agents/default.py` lines 164-168); a missing key or non-number raises `MissingCost`, a recorded 0.0 is returned; T08 passes
 - 2026-11-27 · Near-duplicate detector (`eval/duplicates.py`): `normalize` drops docstrings and renames each function's arguments and locals to `v0, v1, ...`; `near_duplicates` compares normalized sources as regex tokens (`\w+` or one punctuation character) with `difflib.SequenceMatcher(autojunk=False).ratio()` at a threshold of 0.9 fixed before any run, skips functions under 3 statements, prefilters on token count (within 30 %) and quick ratios; T07 passes

@@ -78,11 +78,11 @@ def normalize(src: str) -> str:
 
 
 def _statements(src: str) -> int:
-    """Statements below the first function, docstring excluded (nested ones count)."""
+    """Top-level body statements of the first function, docstring excluded (nested ones do not)."""
     tree = ast.parse(textwrap.dedent(src))
     fn = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef))
     _drop_docstring(fn)
-    return sum(isinstance(n, ast.stmt) for s in fn.body for n in ast.walk(s))
+    return len(fn.body)
 
 
 def near_duplicates(
