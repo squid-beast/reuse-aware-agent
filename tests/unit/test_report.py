@@ -1,5 +1,6 @@
 import json
 import re
+import shutil
 from pathlib import Path
 
 import pytest
@@ -7,8 +8,21 @@ import pytest
 # Import the module, not its names, so a test can swap TEST_CASES.
 from eval import report
 
+FIXTURES = Path(__file__).parent / "fixtures"
 # Times and a timestamp the report must never copy into its output.
 JUNIT_TIMES = ("0.987", "12.345", "2026-01-02")
+RESULTS_HEADER = (
+    "| Run | Variant | Tasks | Resolved % | Reuse recall | Strict recall | Near-duplicates | Steps "
+    "| Tokens in | Tokens out | Cost (USD) | Latency p50 (ms) |\n"
+    "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"
+)
+# fixtures/runs.csv and fixtures/reuse.csv: one run, two tasks. Recall 1.0 and 0.4; only the
+# second task has a strict set (recall 0.5); one resolved; steps 12 and 20; tokens in 150,000
+# and 250,002, out 3,000 and 5,002; cost 0.25 and 0.5; latency p50 800 and 1000 ms.
+SAMPLE_TABLE = (
+    f"{report.RESULTS_NOTE}\n\n{RESULTS_HEADER}\n"
+    "| run-01 | tfidf | 2 | 50.0 | 0.70 | 0.50 | 1 | 16.0 | 200,001 | 4,001 | 0.75 | 900 |"
+)
 
 
 def _case(name: str, child: str = "") -> str:
@@ -29,6 +43,30 @@ def _junit(path: Path, cases: str) -> Path:
 def _outside(text: str) -> str:
     # Everything outside the generated blocks, with each block cut down to its name.
     return re.sub(r"<!-- (\w+):start -->.*?<!-- \1:end -->", r"<\1>", text, flags=re.S)
+
+
+def _block(path: Path, name: str) -> str:
+    text = path.read_text(encoding="utf-8")
+    return text.split(f"<!-- {name}:start -->")[1].split(f"<!-- {name}:end -->")[0].strip()
+
+
+def _paper_and_results(
+    root: Path, paper: str = "<!-- results:start -->\n<!-- results:end -->\n"
+) -> None:
+    # The other files build reads: paper/PAPER.md, and results/ with header-only CSV files.
+    (root / "paper").mkdir()
+    (root / "paper" / "PAPER.md").write_text(paper, encoding="utf-8")
+    (root / "results").mkdir()
+    for name in ("runs.csv", "reuse.csv"):
+        header = (FIXTURES / name).read_text(encoding="utf-8").splitlines()[0]
+        (root / "results" / name).write_text(header + "\n", encoding="utf-8")
+
+
+def _csv(path: Path, rows: list[dict[str, str]]) -> None:
+    # Rows under the header already in `path`; a column a row leaves out stays empty.
+    header = path.read_text(encoding="utf-8").splitlines()[0]
+    lines = [",".join(row.get(c, "") for c in header.split(",")) for row in rows]
+    path.write_text("\n".join([header, *lines]) + "\n", encoding="utf-8")
 
 
 def test_status_per_suite(tmp_path: Path) -> None:
@@ -88,6 +126,9 @@ def test_T17_report_offline_idempotent(tmp_path: Path) -> None:
     readme = tmp_path / "README.md"
     cases = tmp_path / "docs" / "test-cases.md"
     status = tmp_path / "reports" / "test-status.json"
+    paper = tmp_path / "paper" / "PAPER.md"
+    _paper_and_results(tmp_path, "# Paper\n\n<!-- results:start -->\nSTALE\n<!-- results:end -->\n")
+    paper_before = paper.read_text(encoding="utf-8")
     readme.write_text(
         "# Title\n\nIntro, with a | pipe.\n\n<!-- results:start -->\nSTALE\n<!-- results:end -->\n"
         "\nMiddle.\n\n<!-- tests:start -->\nSTALE\n<!-- tests:end -->\n\nEnd.\n",
@@ -103,7 +144,7 @@ def test_T17_report_offline_idempotent(tmp_path: Path) -> None:
         report.main(["status", "--suite", "unit"], root=tmp_path)
         report.main(["status", "--suite", "integration"], root=tmp_path)
         report.main([], root=tmp_path)
-        return [path.read_bytes() for path in (readme, cases, status)]
+        return [path.read_bytes() for path in (readme, cases, status, paper)]
 
     first = run()
     assert run() == first
@@ -120,7 +161,9 @@ def test_T17_report_offline_idempotent(tmp_path: Path) -> None:
         for tid, want in (("T10", "pass"), ("T01", "fail"), ("T05", "pass"), ("E01", "not run")):
             assert re.search(rf"^\| {tid} \|.*\| {want} \|$", text, re.M), (path.name, tid, want)
     readme_text = readme.read_text(encoding="utf-8")
-    assert "No runs yet." in readme_text
+    # The CSV files have no data row.
+    assert _block(readme, "results") == _block(paper, "results") == "No runs yet."
+    assert _outside(paper.read_text(encoding="utf-8")) == _outside(paper_before)
     assert f"2 pass, 1 fail, 0 skip, {len(report.TEST_CASES) - 3} not run." in readme_text
     for output in first:
         text = output.decode("utf-8")
@@ -144,10 +187,10 @@ def test_unknown_status_id_raises(tmp_path: Path) -> None:
 
 
 def test_missing_inputs_raise(tmp_path: Path) -> None:
-    # An empty root: no junit file to record, no README to fill. Both fail instead of writing.
+    # An empty root: no junit file to record, no runs to read. Both fail instead of writing.
     with pytest.raises(FileNotFoundError, match="junit.xml"):
         report.main(["status", "--suite", "unit"], root=tmp_path)
-    with pytest.raises(FileNotFoundError, match="README.md"):
+    with pytest.raises(FileNotFoundError, match="runs.csv"):
         report.build(tmp_path)
     assert list(tmp_path.iterdir()) == []
 
@@ -162,5 +205,72 @@ def test_table_escapes_pipe(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     (tmp_path / "docs" / "test-cases.md").write_text(
         "<!-- status:start -->\n<!-- status:end -->\n", encoding="utf-8"
     )
+    _paper_and_results(tmp_path)
     report.build(tmp_path)
     assert "| T01 | a \\| b | expected | not run |" in (tmp_path / "README.md").read_text()
+
+
+def test_T18_report_from_sample_runs(tmp_path: Path) -> None:
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "README.md").write_text(
+        "<!-- results:start -->\n<!-- results:end -->\n<!-- tests:start -->\n<!-- tests:end -->\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "docs" / "test-cases.md").write_text(
+        "<!-- status:start -->\n<!-- status:end -->\n", encoding="utf-8"
+    )
+    _paper_and_results(tmp_path)
+    for name in ("runs.csv", "reuse.csv"):
+        shutil.copy(FIXTURES / name, tmp_path / "results" / name)
+    report.main([], root=tmp_path)
+    assert _block(tmp_path / "README.md", "results") == SAMPLE_TABLE
+    assert _block(tmp_path / "paper" / "PAPER.md", "results") == SAMPLE_TABLE
+
+
+def test_results_table_per_run_and_variant(tmp_path: Path) -> None:
+    _paper_and_results(tmp_path)
+    runs, reuse = tmp_path / "results" / "runs.csv", tmp_path / "results" / "reuse.csv"
+
+    def row(run_id: str, variant: str, task_id: str, **cells: str) -> dict[str, str]:
+        return {"run_id": run_id, "variant": variant, "task_id": task_id, **cells}
+
+    paid = {"tokens_in": "100", "tokens_out": "10", "cost_usd": "0.5"}
+    _csv(
+        runs,
+        [
+            # r2 has one task, whose patch did not apply: it has no reuse values at all.
+            row("r2", "tfidf", "t1", outcome="patch_error", **paid),
+            # r1 was not graded; its t2 never started, so it has no steps and no latency.
+            row(
+                "r1",
+                "baseline",
+                "t1",
+                outcome="not_graded",
+                steps="4",
+                latency_p50_ms="500",
+                **paid,
+            ),
+            row("r1", "baseline", "t2", outcome="no_patch", **paid),
+        ],
+    )
+    reuse_rows = [
+        row("r2", "tfidf", "t1"),
+        row("r1", "baseline", "t1", reuse_recall="0.5", near_duplicates="2"),
+        row("r1", "baseline", "t2", reuse_recall="0", reuse_recall_strict="0", near_duplicates="0"),
+    ]
+    _csv(reuse, reuse_rows)
+    assert report.results_table(tmp_path).split("\n")[2:] == [
+        *RESULTS_HEADER.split("\n"),
+        "| r1 | baseline | 2 | not graded | 0.25 | 0.00 | 2 | 4.0 | 100 | 10 | 1.00 | 500 |",
+        "| r2 | tfidf | 1 | 0.0 | n/a | n/a | n/a | n/a | 100 | 10 | 0.50 | n/a |",
+    ]
+
+    # The two files must list the same (run_id, task_id) rows, with the same variant.
+    for broken in (
+        reuse_rows[1:],
+        [{**reuse_rows[0], "variant": "baseline"}, *reuse_rows[1:]],
+        [*reuse_rows, reuse_rows[0]],
+    ):
+        _csv(reuse, broken)
+        with pytest.raises(ValueError, match="reuse.csv"):
+            report.results_table(tmp_path)

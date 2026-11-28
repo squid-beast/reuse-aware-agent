@@ -43,7 +43,7 @@ Agent runs and grading need an x86_64 Linux host with Docker and at least 120 GB
 make report
 ```
 
-`make report` rebuilds every generated block in this README and in `docs/test-cases.md` from files in the repo: today `reports/test-status.json`, and from PR 6 the saved runs in `results/`. After `make setup` it needs no API key and no network. CI fails if `make report` changes a committed file.
+`make report` rebuilds every generated block in this README, in `docs/test-cases.md` and in `paper/PAPER.md` from files in the repo: `reports/test-status.json` and the saved runs in `results/runs.csv` and `results/reuse.csv`. After `make setup` it needs no API key and no network. CI fails if `make report` changes a committed file.
 
 ## Metrics
 
@@ -69,7 +69,7 @@ The golden reuse set of a task holds the functions that the human patch calls on
 
 <!-- tests:start -->
 
-17 pass, 0 fail, 0 skip, 16 not run.
+18 pass, 0 fail, 0 skip, 15 not run.
 
 | ID | Group | Expected behaviour | Status |
 | --- | --- | --- | --- |
@@ -90,7 +90,7 @@ The golden reuse set of a task holds the functions that the human patch calls on
 | T15 | LLM adapter | Missing usage stops the call | pass |
 | T16 | LLM adapter | Unknown cost stops the call | pass |
 | T17 | Report | `make report` fills the blocks offline; a second run changes nothing | pass |
-| T18 | Report | `make report` on a 2-row sample `runs.csv` produces the expected results table | not run |
+| T18 | Report | `make report` on a 2-row sample `runs.csv` produces the expected results table | pass |
 | E01 | CS1 reuse | Both resolved rates reported | not run |
 | E02 | CS1 reuse | Reuse-aware calls more of the audited golden set | not run |
 | E03 | CS1 reuse | Fewer near-duplicate new functions | not run |
@@ -113,7 +113,7 @@ The golden reuse set of a task holds the functions that the human patch calls on
 
 - [results/LOG.md](results/LOG.md): one dated line per task, newest first.
 - [results/runs.csv](results/runs.csv): one row per task per run, 17 columns. Header only until the first run.
-- `results/reuse.csv` (from PR 6): reuse recall, near-duplicates and new functions per run and task.
+- [results/reuse.csv](results/reuse.csv): reuse recall, near-duplicates and new functions per run and task, keyed by `run_id` and `task_id`. Header only until the first run.
 
 ## Limits
 
