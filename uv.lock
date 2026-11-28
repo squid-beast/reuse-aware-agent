@@ -1331,6 +1331,8 @@ source = { virtual = "." }
 dependencies = [
     { name = "datasets" },
     { name = "litellm" },
+    { name = "numpy" },
+    { name = "pyarrow" },
     { name = "python-dotenv" },
     { name = "scikit-learn" },
 ]
@@ -1350,6 +1352,8 @@ embeddings = [
 requires-dist = [
     { name = "datasets", specifier = "==5.2.0" },
     { name = "litellm", specifier = "==1.109.1" },
+    { name = "numpy", specifier = "==2.4.6" },
+    { name = "pyarrow", specifier = "==26.0.1" },
     { name = "python-dotenv", specifier = "==1.2.4" },
     { name = "scikit-learn", specifier = "==1.9.1" },
 ]

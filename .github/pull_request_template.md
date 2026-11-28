@@ -8,7 +8,7 @@
 
 ## Decisions made overnight
 
-## Questions for Leo
+## Questions for the owner
 
 ## Checklist
 - [ ] README and results/LOG.md updated

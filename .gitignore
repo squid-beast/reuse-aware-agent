@@ -11,6 +11,8 @@ htmlcov/
 .claude/settings.local.json
 .DS_Store
 runs/*/raw/
+# Trajectories hold the full problem_statement; dataset rows are never redistributed.
+runs/*/*/*.traj.json
 .cache/
 data/datasets/
 reports/junit*.xml

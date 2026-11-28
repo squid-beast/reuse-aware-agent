@@ -30,7 +30,7 @@ git clone https://github.com/squid-beast/reuse-aware-agent.git
 cd reuse-aware-agent
 make setup    # uv sync, then pre-commit install (the gitleaks hook)
 make test     # unit tests: no network, no Docker, no API key
-make report   # rebuild the generated blocks in this README and docs/test-cases.md
+make report   # rebuild the generated blocks in this README, docs/test-cases.md and paper/PAPER.md
 ```
 
 Tested on macOS (Apple silicon): `make setup`, `make test` and `make report`. CI runs ruff, `make test` and `make report` on Linux for every pull request.
@@ -50,14 +50,14 @@ make report
 | Metric | Definition | Source |
 | --- | --- | --- |
 | Resolved rate | Share of tasks whose hidden tests pass | Official SWE-bench harness, run on the x86_64 host |
-| Reuse recall | Functions of the audited golden set (`golden`) that the agent's patch calls ÷ size of that set; recall on the audited strict set (`golden_strict`) is reported alongside. Only the patch's library files count: its tests, and files it adds outside a package (a reproduction script), are left out, as a human patch has no tests (SWE-bench keeps them in `test_patch`) and no scratch files | `results/reuse.csv` (PR 6) |
-| Near-duplicates | New functions in the patch's library files that closely match an existing function | `results/reuse.csv` (PR 6) |
+| Reuse recall | Functions of the audited golden set (`golden`) that the agent's patch calls ÷ size of that set; recall on the audited strict set (`golden_strict`) is reported alongside. Only the patch's library files count: its tests, files it adds outside a package (a reproduction script), non-`.py` files, and `.py` files that `index.build_index.indexed` excludes (docs, examples, benchmarks, vendored copies) are left out, as a human patch has no tests (SWE-bench keeps them in `test_patch`) and no scratch files | `results/reuse.csv` (PR 6) |
+| Near-duplicates | New functions in the patch's library files that closely match an existing function. The same rule drops tests, files added outside a package, non-`.py` files and the `.py` files `index.build_index.indexed` excludes (docs, examples, benchmarks, vendored copies) | `results/reuse.csv` (PR 6) |
 | Correct abstention (CS2) | Share of already-fixed tasks with no change to executable code (comments, docstrings and tests excluded, as in FixedBench) | Planned |
 | Correct and secure (CS3) | Share of tasks that pass the functional and the security tests | Sun et al. harness (planned) |
 | Cost per task | USD per task: LiteLLM `response_cost` summed over the task's model calls, cross-checked with mini-swe-agent's `info.model_stats.instance_cost` | `cost_usd` in `results/runs.csv` |
 | Steps per task | Agent steps per run | `steps` in `results/runs.csv` |
 | Model calls per task | Completed model calls per run (cache hits included), counted from `calls.jsonl`; failed attempts are in the JSON log | `llm_calls` in `results/runs.csv` |
-| Resolve time | Agent start to patch submitted, in seconds | `resolve_time_s` in `results/runs.csv` |
+| Resolve time | Seconds from the start of the task's first model call to the end of its last; mini-swe-agent 2.4.6 records no agent-start time | `resolve_time_s` in `results/runs.csv` |
 | Response time | Each model call, p50 and p95 in ms | `latency_p50_ms`, `latency_p95_ms` in `results/runs.csv` |
 | Tokens in / out | Per task, summed over all calls | `tokens_in`, `tokens_out` in `results/runs.csv` |
 

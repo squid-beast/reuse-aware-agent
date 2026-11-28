@@ -4,7 +4,7 @@ Draft. No experiment has run yet; sections marked "planned" describe work still 
 
 ## Abstract
 
-<!-- Fill the [...] blanks from make report once results exist; at most 250 words. -->
+<!-- The [...] blanks are filled by make report from results/ once the runs exist (PR 8); nobody types them by hand. At most 250 words. -->
 
 Coding agents fix issues fast but may rewrite code that already exists. We ran [model] on [30] SWE-bench Verified tasks with and without a list of existing functions taken from the repository. Reuse recall went from [x] to [y] and near-duplicates from [a] to [b], while the resolved rate went from [c] to [d], at [e] extra tokens and [f] USD per task. [One sentence on CS2 to CS4.] Code, runs and scripts: [repo link].
 
@@ -46,7 +46,7 @@ RQ1 is studied on real fixes from SWE-bench Verified (case study CS1). RQ2 uses 
 
 ## Method
 
-This section states the design. The code for each step lands in the pull request named in brackets; only the task selection (PR 3) has run so far.
+This section states the design. The code for each step lands in the pull request named in brackets; the task selection (PR 3) and the retrieval blocks (PR 5) have run so far.
 
 - **Tasks.** `princeton-nlp/SWE-bench_Verified`, split `test`, revision `c104f840cc67f8b6eec6f759ebc8b2693d585d4a`. A seeded draw of 30 tasks whose audited golden set is not empty (PR 3).
 - **Golden reuse set.** From the human patch: the functions called on added lines that were defined before the patch and are not defined by it. It leaves out builtins called by bare name, calls through a name imported from the standard library or a third-party package, dunder names, and builtin-type method names (`str`, `list`, `dict`, ...) unless they are called on `self`, `cls`, `super()` or a name imported from the repo. Calls are read statically from the changed lines and matched by name. A stricter set, per file the calls added minus the calls removed, is kept alongside, and the set without the builtin-type method rule for audit (PR 3).

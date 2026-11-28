@@ -1,7 +1,11 @@
 name: ci
 
 on:
+  push:
+    branches: [main]
   pull_request:
+    # edited fires when GitHub retargets a stacked PR to main after its parent merges.
+    types: [opened, synchronize, reopened, edited]
 
 permissions:
   contents: read
