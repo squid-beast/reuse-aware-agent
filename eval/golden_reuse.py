@@ -33,7 +33,7 @@ _COMMIT = re.compile(r"[0-9a-f]{40}")
 _BARE_CR = re.compile(rb"\r(?!\n)")
 # Import roots besides the repo root: flask and pytest keep their packages in src/, matplotlib
 # in lib/.
-_SOURCE_DIRS = ("src", "lib")
+SOURCE_DIRS = ("src", "lib")
 # Ways reading or parsing one file can fail; that file is skipped, the task goes on. The
 # parser raises MemoryError, not SyntaxError, on valid but very deeply nested code.
 _PARSE_ERRORS = (OSError, SyntaxError, ValueError, RecursionError, MemoryError)
@@ -164,7 +164,7 @@ def golden_reuse(repo_dir: Path, base_commit: str, patch: str) -> GoldenResult:
     strict: set[str] = set()
     unfiltered: set[str] = set()
     new: set[str] = set()
-    with _worktree(repo_dir, base_commit) as tree_dir:
+    with worktree(repo_dir, base_commit) as tree_dir:
         root = tree_dir.resolve()
         # No pathspec: GIT_GLOB_PATHSPECS or GIT_LITERAL_PATHSPECS would change what *.py matches.
         listed = _git("ls-files", "-z", cwd=tree_dir).split("\0")
@@ -395,7 +395,7 @@ def _local_names(paths: Iterable[str]) -> set[str]:
     names: set[str] = set()
     for path in paths:
         parts = path.split("/")
-        for rest in (parts, parts[1:] if parts[0] in _SOURCE_DIRS else []):
+        for rest in (parts, parts[1:] if parts[0] in SOURCE_DIRS else []):
             if len(rest) == 1:
                 names.add(rest[0].removesuffix(".py"))
             elif len(rest) == 2 and rest[1] == "__init__.py":
@@ -476,7 +476,11 @@ def _require_dot_git(folder: Path) -> None:
 
 
 @contextmanager
-def _worktree(repo_dir: Path, commit: str) -> Iterator[Path]:
+def worktree(repo_dir: Path, commit: str) -> Iterator[Path]:
+    """Yield a temporary detached worktree of the clone `repo_dir` at `commit`.
+
+    The worktree is removed on exit, changes and all. Raises GitError when git fails.
+    """
     with tempfile.TemporaryDirectory(prefix="golden-reuse-", ignore_cleanup_errors=True) as tmp:
         tree_dir = Path(tmp) / "tree"
         _git("worktree", "add", "--detach", str(tree_dir), commit, cwd=repo_dir)

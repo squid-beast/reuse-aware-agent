@@ -16,7 +16,7 @@ A research harness. For each selected SWE-bench Verified task, a coding agent ge
 integrations/  env check (PR 1); LLM adapter: timing, tokens, cost, retries, spend cap, cache (PR 2)
 index/         function index and top-5 retrieval (PR 4)
 eval/          make report (PR 1); golden reuse sets (PR 3); metrics (PR 6)
-data/          selected tasks and golden sets (PR 3); variant datasets (PR 5), written to data/datasets/, not committed
+data/          selected tasks and golden sets (PR 3); top-5 blocks per retriever in data/blocks/ (PR 5); variant datasets (PR 5), written to data/datasets/, not committed
 runs/          one folder per run id (calls.jsonl and the run files); runs/*/raw/ is not committed
 results/       runs.csv (17 columns, one row per task per run), reuse.csv (PR 6), LOG.md
 reports/       test-status.json (committed); junit*.xml (generated, not committed)
@@ -25,7 +25,7 @@ paper/         PAPER.md, claims.md
 tests/         unit/ (run by CI), integration/ (marked, never run by CI)
 .claude/       settings.json, commands/
 .github/       CI workflow, PR template
-.cache/        repos/ (blobless partial clones of the task repos), golden/ (per-task golden sets, stamped); not committed
+.cache/        repos/ (blobless partial clones of the task repos), golden/ (per-task golden sets, stamped), emb/ (function embedding vectors); not committed
 ```
 
 ## Flow
@@ -34,7 +34,7 @@ select → index → retrieve → datasets → [later, on the x86_64 host] run �
 1. **select** (PR 3): the golden reuse set of each task, from the human patch: functions called on added lines that were defined before the patch and are not newly defined by it. Left out: builtins called by bare name, calls through a name imported from the standard library or a third-party package, dunder names, and builtin-type method names (`str`, `list`, `dict`, ...) unless called on `self`, `cls`, `super()` or a name imported from the repo (such as a repo module). A stricter variant (per file, calls added minus calls removed) is kept alongside as `reuse_strict`, and the set without the builtin-type method rule as `reuse_unfiltered`, for audit. An audit, `data/golden_audit.json`, removes per task each name whose call in the patch does not resolve to a function or method defined in the repository, with the call site as the reason; `golden` and `golden_strict` are `reuse` and `reuse_strict` minus those names. The selection applies the audit after the `.cache/golden` cache, so a change to the audit needs no `EXTRACTOR_VERSION` bump. A seeded selection keeps the first 30 tasks whose `golden` set is not empty, marks a kept task the audit does not list `audited: false`, and writes `data/tasks.json`.
 2. **index** (PR 4): every function and method of the task repository at `base_commit`, with file, line and signature, minus test code, docs, examples, benchmarks, vendored third-party copies (the path rule is `index.build_index.indexed`) and dunder methods; private helpers stay.
 3. **retrieve** (PR 4): the top 5 functions for the issue text, by TF-IDF and by CodeRankEmbed ([ADR 0002](docs/adr/0002-embedding-model.md)).
-4. **datasets** (PR 5): one task file per variant. Only `problem_statement` changes, by an appended block.
+4. **datasets** (PR 5): `make blocks` saves each task's top 5 per retriever, with the golden names among them, to `data/blocks/tfidf.json` and `data/blocks/embeddings.json` (committed). The task files, `data/datasets/{baseline,tfidf,embeddings}/test.parquet`, come only from those blocks and the pinned rows; `make datasets` rebuilds them with no clone and no model. Only `problem_statement` changes, by an appended block.
 5. **run** (later, x86_64 host): mini-swe-agent on each variant; every model call goes through the adapter.
 6. **grade** (later, x86_64 host): `swebench eval verified -p <preds> --run-id <id> -j 2`.
 7. **eval** (PR 6): run folders become `results/runs.csv` and `results/reuse.csv` (reuse recall, near-duplicates and new functions, keyed by `run_id` and `task_id`).
@@ -57,8 +57,10 @@ select → index → retrieve → datasets → [later, on the x86_64 host] run �
 | `make smoke` | placeholder that exits 1 until the x86_64 host is set up (PR 7) | 1 |
 | `make report` | rebuilds the generated blocks offline | 1, extended in 6 |
 | `make tasks` | seeded task selection into `data/tasks.json`, written only when all 30 are found (an early stop exits non-zero and leaves the file as it was); needs GitHub and Hugging Face; resumes from `.cache/golden` | 3 |
+| `make blocks` | indexes each task at `base_commit`, saves the top 5 of both retrievers to `data/blocks/` (only once every task is done), then writes the datasets as `make datasets` does; needs GitHub, Hugging Face and the `embeddings` group; caches vectors in `.cache/emb` | 5 |
+| `make datasets` | writes the three variant datasets to `data/datasets/` from the committed blocks and the pinned rows; no clone, no model, so the run host cannot change a top 5 | 5 |
 
-PR 5 (datasets) adds the target for its step. The run and grade targets arrive with the x86_64 host, from PR 7.
+The run and grade targets arrive with the x86_64 host, from PR 7.
 
 ## Gotchas
 - Never pull SWE-bench images on the Mac. They are x86_64 images and large; agent runs and grading happen on the x86_64 Linux host, which needs at least 120 GB free.

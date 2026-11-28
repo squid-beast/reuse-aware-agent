@@ -1,4 +1,4 @@
-.PHONY: setup lint fmt test test-integration smoke report tasks
+.PHONY: setup lint fmt test test-integration smoke report tasks blocks datasets
 
 setup:
 	uv sync
@@ -34,3 +34,13 @@ report:
 # Needs network (GitHub, Hugging Face); resumable through .cache/golden.
 tasks:
 	uv run python -m eval.select_tasks --n 30 --seed 0 --out data/tasks.json
+
+# Top 5 per task for both retrievers into data/blocks/, then the datasets. Needs network
+# (GitHub, Hugging Face) and the embeddings group; vectors are cached in .cache/emb.
+blocks:
+	uv run python -m data.make_dataset --tasks data/tasks.json
+
+# The datasets from the committed blocks and the pinned rows: no clone, no model. The run host
+# uses this, so its hardware cannot change a top 5.
+datasets:
+	uv run python -m data.make_dataset --tasks data/tasks.json --datasets-only
