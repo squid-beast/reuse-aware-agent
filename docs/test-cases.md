@@ -14,7 +14,7 @@ The T rows are pytest tests for this repo's own code. The E rows are the experim
 | T04 | Indexer | Package file with 2 functions and 1 class method, plus `tests/test_x.py` and an `__init__` method | 3 entries, each with file, line, qualname and signature; test code and dunder methods left out | Count = 3; file, qualname and signature non-empty, line > 0 | pass |
 | T05 | Retriever | Issue text "strip and lowercase whitespace"; fixture has `normalize_whitespace` | The obvious helper ranks first | Rank 1 | pass |
 | T06 | Dataset writer | One original task record | Only `problem_statement` changes, by an appended block | Every other field byte-equal | pass |
-| T07 | Duplicate detector | New function = an existing one with renamed variables, plus one unrelated function | First is flagged, second is not | 1 flag, 0 false flags | not run |
+| T07 | Duplicate detector | New function = an existing one with renamed variables, plus one unrelated function | First is flagged, second is not | 1 flag, 0 false flags | pass |
 | T08 | Cost reader | `.traj.json` with and without `info.model_stats.instance_cost` | Reads the value; a missing value raises an error | Never returns 0 silently | not run |
 | T09 | Semgrep wrapper | Semgrep JSON with 1 finding, and a clean one | Counts 1 and 0 | Exact counts | not run |
 | T10 | Env check | `ANTHROPIC_API_KEY` empty, `MODEL` absent, `SPEND_CAP_USD` whitespace only; one key set | The run stops at start | `MissingEnv` names every missing, empty or whitespace-only key; set keys pass | pass |

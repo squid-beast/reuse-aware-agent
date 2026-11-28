@@ -69,7 +69,7 @@ The golden reuse set of a task holds the functions that the human patch calls on
 
 <!-- tests:start -->
 
-14 pass, 0 fail, 0 skip, 19 not run.
+15 pass, 0 fail, 0 skip, 18 not run.
 
 | ID | Group | Expected behaviour | Status |
 | --- | --- | --- | --- |
@@ -79,7 +79,7 @@ The golden reuse set of a task holds the functions that the human patch calls on
 | T04 | Indexer | 3 entries, each with file, line, qualname and signature; test code and dunder methods left out | pass |
 | T05 | Retriever | The obvious helper ranks first | pass |
 | T06 | Dataset writer | Only `problem_statement` changes, by an appended block | pass |
-| T07 | Duplicate detector | First is flagged, second is not | not run |
+| T07 | Duplicate detector | First is flagged, second is not | pass |
 | T08 | Cost reader | Reads the value; a missing value raises an error | not run |
 | T09 | Semgrep wrapper | Counts 1 and 0 | not run |
 | T10 | Env check | The run stops at start | pass |
