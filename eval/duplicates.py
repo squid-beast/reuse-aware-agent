@@ -1,0 +1,116 @@
+import ast
+import difflib
+import re
+import textwrap
+
+# Fixed before any run (never tuned on results): flag a pair at or above this ratio.
+THRESHOLD = 0.9
+MIN_STATEMENTS = 3
+# Code tokens: identifiers/numbers, or one punctuation character each.
+_TOKEN = re.compile(r"\w+|[^\w\s]")
+
+
+def _drop_docstring(node: ast.AST) -> None:
+    body = node.body  # type: ignore[attr-defined]
+    if body and isinstance(body[0], ast.Expr):
+        v = body[0].value
+        if isinstance(v, ast.Constant) and isinstance(v.value, str):
+            del body[0]
+            if not body:
+                body.append(ast.Pass())
+
+
+class _Normalizer(ast.NodeTransformer):
+    def __init__(self) -> None:
+        self.depth = 0
+
+    def _scope(self, node: ast.AST) -> ast.AST:
+        _drop_docstring(node)
+        if self.depth == 0:
+            order: dict[str, str] = {}
+
+            def add(name: str) -> None:
+                order.setdefault(name, f"v{len(order)}")
+
+            # ast.walk is breadth-first; this ordered visit gives first appearance in source.
+            def visit(n: ast.AST) -> None:
+                if isinstance(n, ast.arg):
+                    add(n.arg)
+                elif isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store):
+                    add(n.id)
+                for c in ast.iter_child_nodes(n):
+                    visit(c)
+
+            visit(node.args)  # type: ignore[attr-defined]
+            for stmt in node.body:  # type: ignore[attr-defined]
+                visit(stmt)
+            for n in ast.walk(node):
+                if isinstance(n, ast.arg) and n.arg in order:
+                    n.arg = order[n.arg]
+                elif isinstance(n, ast.Name) and n.id in order:
+                    n.id = order[n.id]
+        self.depth += 1
+        self.generic_visit(node)
+        self.depth -= 1
+        return node
+
+    visit_FunctionDef = visit_AsyncFunctionDef = _scope  # noqa: N815
+
+    def visit_ClassDef(self, node: ast.ClassDef) -> ast.AST:  # noqa: N802
+        _drop_docstring(node)
+        self.generic_visit(node)
+        return node
+
+    def visit_Module(self, node: ast.Module) -> ast.AST:  # noqa: N802
+        _drop_docstring(node)
+        self.generic_visit(node)
+        return node
+
+
+def normalize(src: str) -> str:
+    """Docstring-free source with each function's arguments and locals renamed v0, v1, ...
+
+    Raises SyntaxError on source that does not parse. Source is dedented first, so a method
+    cut out of a class parses.
+    """
+    tree = _Normalizer().visit(ast.parse(textwrap.dedent(src)))
+    return ast.unparse(ast.fix_missing_locations(tree))
+
+
+def _statements(src: str) -> int:
+    """Top-level body statements of the first function, docstring excluded (nested ones do not)."""
+    tree = ast.parse(textwrap.dedent(src))
+    fn = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef))
+    _drop_docstring(fn)
+    return len(fn.body)
+
+
+def near_duplicates(
+    new: dict[str, str], existing: dict[str, str], threshold: float = THRESHOLD
+) -> list[tuple[str, str, float]]:
+    """Pairs (new_id, existing_id, ratio) whose normalized token streams are >= threshold similar.
+
+    Similarity is difflib.SequenceMatcher(None, a, b, autojunk=False).ratio() over the regex
+    tokens of normalize(); functions under 3 statements are skipped so tiny getters never match.
+    """
+
+    def prep(funcs: dict[str, str]) -> dict[str, list[str]]:
+        return {
+            k: _TOKEN.findall(normalize(s))
+            for k, s in funcs.items()
+            if _statements(s) >= MIN_STATEMENTS
+        }
+
+    old = prep(existing)
+    out: list[tuple[str, str, float]] = []
+    for nid, a in prep(new).items():
+        for eid, b in old.items():
+            if not (0.7 <= len(a) / len(b) <= 1 / 0.7):  # token counts within 30 %
+                continue
+            m = difflib.SequenceMatcher(None, a, b, autojunk=False)
+            if m.real_quick_ratio() < threshold or m.quick_ratio() < threshold:
+                continue
+            r = m.ratio()
+            if r >= threshold:
+                out.append((nid, eid, round(r, 3)))
+    return sorted(out, key=lambda t: (-t[2], t[0], t[1]))

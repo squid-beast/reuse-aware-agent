@@ -1,14 +1,39 @@
+import csv
 import json
+import math
 import re
+import statistics
 import sys
 import xml.etree.ElementTree as ET
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 STATUS_FILE = Path("reports/test-status.json")
 JUNIT = {"unit": Path("reports/junit.xml"), "integration": Path("reports/junit-integration.xml")}
+RUNS_CSV = Path("results/runs.csv")
+REUSE_CSV = Path("results/reuse.csv")
+NO_RUNS = "No runs yet."
+RESULTS_NOTE = (
+    "One row per run and variant. Reuse recall, steps and tokens are means per task; strict "
+    "recall averages the tasks with a strict set; near-duplicates and cost are totals; latency "
+    "is the median of the per-task p50."
+)
+RESULTS_HEADER = (
+    "Run",
+    "Variant",
+    "Tasks",
+    "Resolved %",
+    "Reuse recall",
+    "Strict recall",
+    "Near-duplicates",
+    "Steps",
+    "Tokens in",
+    "Tokens out",
+    "Cost (USD)",
+    "Latency p50 (ms)",
+)
 TEST_ID = re.compile(r"test_(T\d\d)(?!\d)")
 NOT_RUN = "not run"
 # Precedence when several results meet: one failure fails the id, else one pass passes it.
@@ -311,10 +336,78 @@ def replace_block(text: str, name: str, body: str) -> str:
     return f"{text[:i]}{start}\n\n{body.strip()}\n\n{text[j:]}"
 
 
-def build(root: Path) -> None:
-    """Write the generated blocks of README.md and docs/test-cases.md under `root`.
+def results_table(root: Path) -> str:
+    """Return the results block: one row per (run_id, variant) of results/runs.csv.
 
-    Reads reports/test-status.json; if it is missing, every id is `not run`. Raises ValueError
+    results/reuse.csv adds the reuse columns, joined by (run_id, task_id). Per run and variant:
+    tasks, resolved % (outcome `resolved`; "not graded" when a task is not_graded), mean reuse
+    recall, mean strict recall (tasks with a strict set), near-duplicates, mean steps, mean
+    tokens in and out, total cost in USD and the median of the per-task latency p50; means and
+    totals skip empty cells, and a column with no value reads "n/a". Returns "No runs yet."
+    when runs.csv has no data row. Raises ValueError when a (run_id, task_id) repeats in a file
+    or the two files do not list the same (run_id, task_id) rows with the same variant.
+    """
+    runs = _keyed(root / RUNS_CSV)
+    reuse = _keyed(root / REUSE_CSV)
+    if runs.keys() != reuse.keys() or any(
+        reuse[k]["variant"] != r["variant"] for k, r in runs.items()
+    ):
+        raise ValueError(
+            f"{RUNS_CSV} and {REUSE_CSV} do not list the same (run_id, task_id, variant) rows"
+        )
+    if not runs:
+        return NO_RUNS
+    groups: dict[tuple[str, str], list[dict[str, str]]] = {}
+    for key, row in runs.items():
+        groups.setdefault((row["run_id"], row["variant"]), []).append({**row, **reuse[key]})
+    rows = [_summary(run_id, variant, tasks) for (run_id, variant), tasks in sorted(groups.items())]
+    return f"{RESULTS_NOTE}\n\n{_table(RESULTS_HEADER, rows)}"
+
+
+def _keyed(path: Path) -> dict[tuple[str, str], dict[str, str]]:
+    with path.open(newline="", encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    keyed = {(r["run_id"], r["task_id"]): r for r in rows}
+    if len(keyed) != len(rows):
+        raise ValueError(f"{path}: a (run_id, task_id) appears more than once")
+    return keyed
+
+
+def _summary(run_id: str, variant: str, tasks: list[dict[str, str]]) -> tuple[str, ...]:
+    outcomes = [t["outcome"] for t in tasks]
+    # Without a harness report the share is unknown, not 0.
+    if "not_graded" in outcomes:
+        resolved = "not graded"
+    else:
+        resolved = f"{100 * outcomes.count('resolved') / len(tasks):.1f}"
+    return (
+        run_id,
+        variant,
+        str(len(tasks)),
+        resolved,
+        _agg(tasks, "reuse_recall", statistics.fmean, ".2f"),
+        _agg(tasks, "reuse_recall_strict", statistics.fmean, ".2f"),
+        _agg(tasks, "near_duplicates", math.fsum, ".0f"),
+        _agg(tasks, "steps", statistics.fmean, ".1f"),
+        _agg(tasks, "tokens_in", statistics.fmean, ",.0f"),
+        _agg(tasks, "tokens_out", statistics.fmean, ",.0f"),
+        _agg(tasks, "cost_usd", math.fsum, ".2f"),
+        _agg(tasks, "latency_p50_ms", statistics.median, ".0f"),
+    )
+
+
+def _agg(
+    tasks: list[dict[str, str]], column: str, fn: Callable[[list[float]], float], spec: str
+) -> str:
+    values = [float(t[column]) for t in tasks if t[column] != ""]
+    return format(fn(values), spec) if values else "n/a"
+
+
+def build(root: Path) -> None:
+    """Write the generated blocks of README.md, docs/test-cases.md and paper/PAPER.md.
+
+    Reads reports/test-status.json under `root`; if it is missing, every id is `not run`.
+    README.md and paper/PAPER.md get results_table in their results block. Raises ValueError
     for a status id with no row in TEST_CASES. Writes no times, durations or dates, so a
     second run gives identical bytes.
     """
@@ -323,6 +416,7 @@ def build(root: Path) -> None:
     unknown = sorted(set(status) - {case[0] for case in TEST_CASES})
     if unknown:
         raise ValueError(f"test ids with no row in TEST_CASES: {', '.join(unknown)}")
+    results = results_table(root)
     rows = [(*case, combined_status(status.get(case[0], {}).values())) for case in TEST_CASES]
     counts = Counter(row[-1] for row in rows)
     summary = ", ".join(f"{counts[s]} {s}" for s in ("pass", "fail", "skip", NOT_RUN)) + "."
@@ -330,9 +424,10 @@ def build(root: Path) -> None:
         ("ID", "Group", "Expected behaviour", "Status"), [(r[0], r[1], r[3], r[5]) for r in rows]
     )
     tests = f"{summary}\n\n{readme_table}"
-    _rewrite(root / "README.md", {"results": "No runs yet.", "tests": tests})
+    _rewrite(root / "README.md", {"results": results, "tests": tests})
     header = ("ID", "Group", "Setup / input", "Expected behaviour", "Pass when", "Status")
     _rewrite(root / "docs" / "test-cases.md", {"status": _table(header, rows)})
+    _rewrite(root / "paper" / "PAPER.md", {"results": results})
 
 
 def _read_status(root: Path) -> dict[str, dict[str, str]]:

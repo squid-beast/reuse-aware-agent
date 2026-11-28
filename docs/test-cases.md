@@ -14,9 +14,9 @@ The T rows are pytest tests for this repo's own code. The E rows are the experim
 | T04 | Indexer | Package file with 2 functions and 1 class method, plus `tests/test_x.py` and an `__init__` method | 3 entries, each with file, line, qualname and signature; test code and dunder methods left out | Count = 3; file, qualname and signature non-empty, line > 0 | pass |
 | T05 | Retriever | Issue text "strip and lowercase whitespace"; fixture has `normalize_whitespace` | The obvious helper ranks first | Rank 1 | pass |
 | T06 | Dataset writer | One original task record | Only `problem_statement` changes, by an appended block | Every other field byte-equal | pass |
-| T07 | Duplicate detector | New function = an existing one with renamed variables, plus one unrelated function | First is flagged, second is not | 1 flag, 0 false flags | not run |
-| T08 | Cost reader | `.traj.json` with and without `info.model_stats.instance_cost` | Reads the value; a missing value raises an error | Never returns 0 silently | not run |
-| T09 | Semgrep wrapper | Semgrep JSON with 1 finding, and a clean one | Counts 1 and 0 | Exact counts | not run |
+| T07 | Duplicate detector | New function = an existing one with renamed variables, plus one unrelated function | First is flagged, second is not | 1 flag, 0 false flags | pass |
+| T08 | Cost reader | `.traj.json` with and without `info.model_stats.instance_cost` | Reads the value; a missing value raises an error | Never returns 0 silently | pass |
+| T09 | Semgrep wrapper | Semgrep JSON with 1 finding, and a clean one | Counts 1 and 0 | Exact counts | pass |
 | T10 | Env check | `ANTHROPIC_API_KEY` empty, `MODEL` absent, `SPEND_CAP_USD` whitespace only; one key set | The run stops at start | `MissingEnv` names every missing, empty or whitespace-only key; set keys pass | pass |
 | T11 | LLM adapter | Fake model calls with known usage and cost | Every call records timing, tokens and cost | One log row per call with latency, tokens in and out, and cost | pass |
 | T12 | LLM adapter | A fake model call that always fails | Retries stop at the cap | At most 3 attempts, then the error is raised | pass |
@@ -25,7 +25,7 @@ The T rows are pytest tests for this repo's own code. The E rows are the experim
 | T15 | LLM adapter | A response without token usage | Missing usage stops the call | Error raised; tokens never recorded as 0 | pass |
 | T16 | LLM adapter | A call whose cost LiteLLM cannot work out | Unknown cost stops the call | Error raised; cost never recorded as 0 | pass |
 | T17 | Report | Fixture repo with marked README and test-case files and junit files | `make report` fills the blocks offline; a second run changes nothing | Expected rows; text outside the markers kept; identical bytes; no junit times | pass |
-| T18 | Report | A 2-row sample `results/runs.csv` | `make report` on a 2-row sample `runs.csv` produces the expected results table | Table equals the expected one | not run |
+| T18 | Report | A 2-row sample `results/runs.csv` | `make report` on a 2-row sample `runs.csv` produces the expected results table | Table equals the expected one | pass |
 | E01 | CS1 reuse | 30 tasks, baseline and reuse-aware, same model | Both resolved rates reported | Reuse-aware resolves at least baseline minus 1 | not run |
 | E02 | CS1 reuse | Same runs | Reuse-aware calls more of the audited golden set | Mean reuse recall higher, shown per task | not run |
 | E03 | CS1 reuse | Same runs | Fewer near-duplicate new functions | Count lower than baseline | not run |

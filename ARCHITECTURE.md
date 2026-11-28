@@ -37,8 +37,8 @@ select → index → retrieve → datasets → [later, on the x86_64 host] run �
 4. **datasets** (PR 5): `make blocks` saves each task's top 5 per retriever, with the golden names among them, to `data/blocks/tfidf.json` and `data/blocks/embeddings.json` (committed). The task files, `data/datasets/{baseline,tfidf,embeddings}/test.parquet`, come only from those blocks and the pinned rows; `make datasets` rebuilds them with no clone and no model. Only `problem_statement` changes, by an appended block.
 5. **run** (later, x86_64 host): mini-swe-agent on each variant; every model call goes through the adapter.
 6. **grade** (later, x86_64 host): `swebench eval verified -p <preds> --run-id <id> -j 2`.
-7. **eval** (PR 6): run folders become `results/runs.csv` and `results/reuse.csv` (reuse recall, near-duplicates and new functions, keyed by `run_id` and `task_id`).
-8. **report** (PR 1, extended in PR 6): `make report` rebuilds the generated blocks of README.md and `docs/test-cases.md` offline.
+7. **eval** (PR 6): `eval/metrics.py` turns run folders (layout in its docstring) into rows of `results/runs.csv` and `results/reuse.csv` (reuse recall, near-duplicates and new functions, keyed by `run_id` and `task_id`).
+8. **report** (PR 1, extended in PR 6): `make report` rebuilds the generated blocks of README.md, `docs/test-cases.md` and `paper/PAPER.md` offline; the results table has one row per run and variant.
 
 ## External services
 - Hugging Face Hub: the dataset and the embedding model, each at its pinned revision.
