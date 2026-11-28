@@ -378,6 +378,37 @@ def test_hunk_header_whose_starts_disagree_raises_patch_error(tmp_path: Path) ->
     assert golden.golden_reuse(repo, base, tail).reuse_strict == {"normalize"}
 
 
+def test_T01_crlf_checkout_gives_the_same_golden_set(tmp_path: Path) -> None:
+    # With eol=crlf, git checks the .py files out with \r\n line ends while the patch keeps \n.
+    repo, base = _repo(tmp_path, {".gitattributes": "*.py text eol=crlf\n"})
+    result = golden.golden_reuse(repo, base, _patch("t01_normalize.patch"))
+    assert result.reuse == result.reuse_strict == {"normalize"}
+
+
+def test_added_line_off_its_place_raises_patch_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, base = _repo(tmp_path)
+    # A stale pure insertion: git applies it 4 lines above its header. Were the offset report of
+    # `git apply -v` lost, its added line would be read on where()'s def; the text check stops it.
+    patch = (
+        "--- a/app.py\n+++ b/app.py\n@@ -10,6 +10,7 @@\n \n \n def shout(text: str) -> str:\n"
+        "+    normalize(text)\n     return text.upper()\n \n \n"
+    )
+    assert golden.golden_reuse(repo, base, patch).reuse == {"normalize"}
+    real = subprocess.run
+
+    def no_offsets(*args: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        done = real(*args, **kwargs)
+        if done.stderr:
+            done.stderr = done.stderr.replace("Hunk #", "hunk ")
+        return done
+
+    monkeypatch.setattr(subprocess, "run", no_offsets)
+    with pytest.raises(golden.PatchError, match="where git applied its hunk"):
+        golden.golden_reuse(repo, base, patch)
+
+
 def test_git_ignores_repository_location_variables(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -391,25 +422,62 @@ def test_git_ignores_repository_location_variables(
     monkeypatch.setenv("GIT_INDEX_FILE", str(other / ".git" / "index"))
     monkeypatch.setenv("GIT_WORK_TREE", str(other))
     assert golden.golden_reuse(repo, base, _patch("t01_normalize.patch")).reuse == {"normalize"}
+    # Nothing landed in `other`: no index written there, no file checked out into it.
+    assert not (other / ".git" / "index").exists()
+    assert [p.name for p in other.iterdir()] == [".git"]
+    # Whatever the command, git() uses the repository, index and work tree of its cwd; with
+    # GIT_WORK_TREE kept, `git apply --index` in metrics would write into `other`.
+    assert Path(golden.git("rev-parse", "--show-toplevel", cwd=repo).strip()) == repo.resolve()
+    assert golden.git("rev-parse", "--git-path", "index", cwd=repo).strip() == ".git/index"
 
 
+def test_changed_line_text_rules() -> None:
+    # Line ends: \r\n and \n read the same, on either side.
+    assert golden._holds(b"a = 1\r\nb = 2\r\n", {2: "b = 2"})
+    assert golden._holds(b"a = 1\nb = 2\n", {2: "b = 2\r"})
+    # A form feed inside a line does not end it, as for the parser.
+    assert golden._holds(b"a = 1\x0cb\nc = 3\n", {2: "c = 3"})
+    # A last line without a newline is a line; the empty string after a final newline is not.
+    assert golden._holds(b"a\nb", {2: "b"})
+    assert not golden._holds(b"a\n", {2: ""})
+    assert not golden._holds(b"a\nb\n", {0: "a"})
+    assert not golden._holds(b"a\nb\n", {2: "c"})
+
+
+def test_two_hunks_changing_one_line_raise_patch_error(tmp_path: Path) -> None:
+    repo, base = _repo(tmp_path)
+    t01 = _patch("t01_normalize.patch")
+    # The same hunk twice: each header claims the lines of the other, so the second hunk's
+    # text would replace the first's and one of them would go unchecked.
+    twice = t01 + t01[t01.index("@@") :]
+    with pytest.raises(ValueError, match="two hunks change line"):
+        golden.added_lines(twice)
+    with pytest.raises(golden.PatchError, match="does not parse: two hunks change line"):
+        golden.golden_reuse(repo, base, twice)
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [golden.GitError("git worktree remove failed", 1), OSError(12, "Cannot allocate memory")],
+)
 def test_failed_worktree_removal_never_hides_the_error(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: Exception
 ) -> None:
     repo, base = _repo(tmp_path, {"app.py": "def shout(text: str) -> str:\n    return text\n"})
     real_git = golden.git
 
     def no_removal(*args: str, **kw: Any) -> str:
+        # git fails, or cannot start at all (no memory to fork).
         if args[:2] == ("worktree", "remove"):
-            raise golden.GitError("git worktree remove failed", 1)
+            raise failure
         return real_git(*args, **kw)
 
     monkeypatch.setattr(golden, "git", no_removal)
-    # The patch does not apply: its PatchError comes out, not the removal's GitError.
+    # The patch does not apply: its PatchError comes out, not the removal's error.
     with pytest.raises(golden.PatchError, match="does not apply"):
         golden.golden_reuse(repo, base, _patch("t01_normalize.patch"))
     # When the body raised nothing, the failed removal is the error.
-    with pytest.raises(golden.GitError, match="worktree remove"), golden.worktree(repo, base):
+    with pytest.raises(type(failure)), golden.worktree(repo, base):
         pass
 
 

@@ -1345,7 +1345,10 @@ dev = [
 ]
 embeddings = [
     { name = "einops" },
+    { name = "huggingface-hub" },
+    { name = "safetensors" },
     { name = "sentence-transformers" },
+    { name = "torch" },
 ]
 
 [package.metadata]
@@ -1366,7 +1369,10 @@ dev = [
 ]
 embeddings = [
     { name = "einops", specifier = "==0.8.2" },
+    { name = "huggingface-hub", specifier = "==1.33.0" },
+    { name = "safetensors", specifier = "==0.8.0" },
     { name = "sentence-transformers", specifier = "==6.3.0" },
+    { name = "torch", specifier = "==2.15.0" },
 ]
 
 [[package]]

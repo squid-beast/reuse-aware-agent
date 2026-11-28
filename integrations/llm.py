@@ -12,16 +12,19 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-# The two settings below act only while LiteLLM loads: in 1.109.1 its import applies the process
-# defaults (the .env load) and builds model_cost. A module that imported it first has done both
-# with whatever was set then, so setting them now would come too late.
+# The two settings below must be in place before LiteLLM loads: in 1.109.1 its import applies
+# the process defaults (the .env load) and builds model_cost. A module that imported it first
+# has done both with whatever was set then, and setting them now cannot undo that. LiteLLM keeps
+# the mode it loaded in as litellm_mode (__init__.py line 86), and reads offline mode as
+# offline_mode() does (litellm_core_utils/offline_mode.py), any case, around any whitespace.
 if "litellm" in sys.modules and (
-    os.environ.get("LITELLM_OFFLINE_MODE") != "true"
-    or os.environ.get("LITELLM_MODE") != "PRODUCTION"
+    getattr(sys.modules["litellm"], "litellm_mode", None) != "PRODUCTION"
+    or os.environ.get("LITELLM_OFFLINE_MODE", "").strip().lower() != "true"
 ):
     raise RuntimeError(
         "litellm was imported before integrations.llm without LITELLM_OFFLINE_MODE=true and "
-        "LITELLM_MODE=PRODUCTION: import integrations.llm first, or set both"
+        "LITELLM_MODE=PRODUCTION: import integrations.llm first, or set both before anything "
+        "imports litellm"
     )
 # Before LiteLLM loads: by default its import fetches the price map from GitHub `main`, which is
 # a network call in unit tests and prices that drift between runs. Offline, it uses the map
@@ -31,10 +34,21 @@ os.environ.setdefault("LITELLM_OFFLINE_MODE", "true")
 # up from site-packages, this repo's real one, into every process, tests included. Outside the
 # proxy nothing else reads LITELLM_MODE. Runs still get the .env: require_env loads it.
 os.environ.setdefault("LITELLM_MODE", "PRODUCTION")
+# setdefault keeps a value exported before (a shell, CI). One that LiteLLM reads as online, or a
+# mode other than PRODUCTION (DEV loads the .env: _process_defaults.py line 23), is refused
+# before the import below acts on it.
+if (
+    os.environ["LITELLM_OFFLINE_MODE"].strip().lower() != "true"
+    or os.environ["LITELLM_MODE"] != "PRODUCTION"
+):
+    raise RuntimeError(
+        "LITELLM_OFFLINE_MODE and LITELLM_MODE are set to other values than true and PRODUCTION: "
+        "unset them, or set those values"
+    )
 
-import litellm  # noqa: E402
+import litellm
 
-from integrations.env import ROOT, require_env  # noqa: E402
+from integrations.env import ROOT, require_env
 
 # Every run of this checkout lives under runs/, at any depth, so the cap counts all of it.
 RUNS_ROOT = ROOT / "runs"
@@ -52,6 +66,8 @@ _RETRYABLE = (
 # went out, so either may be billed. A rate limit or a server error rejected the request.
 _MAYBE_BILLED = (litellm.Timeout, litellm.APIConnectionError)
 _BACKOFF_S = 2.0
+# The files under runs/ that record spend, and the field that holds it.
+_SPEND_FILES = (("calls.jsonl", "cost_usd"), ("unpriced.jsonl", "estimate_usd"))
 # Attributes every LogRecord has; anything else on a record came from `extra=`.
 _RECORD_FIELDS = set(vars(logging.makeLogRecord({}))) | {"message", "asctime"}
 
@@ -102,17 +118,32 @@ def spent_usd(runs_root: Path) -> float:
 
     That is every `cost_usd` in a `calls.jsonl` (completed, priced calls) plus every
     `estimate_usd` in an `unpriced.jsonl` (calls that may have been billed but could not be
-    priced, at their worst case). Raises FileNotFoundError if `runs_root` is not a directory,
-    and ValueError naming the file and line of a row without a finite, non-negative value: a
-    skipped row would let spend past the cap.
+    priced, at their worst case). Raises FileNotFoundError if `runs_root` is not a directory;
+    OSError for a folder under it that cannot be read and ValueError for a linked folder under
+    it, as either could hide spend; and ValueError naming the file and line of a row without a
+    finite, non-negative value: a skipped row would let spend past the cap.
     """
     if not runs_root.is_dir():
         raise FileNotFoundError(f"runs root not found: {runs_root}")
+    found: dict[str, list[Path]] = {name: [] for name, _ in _SPEND_FILES}
+
+    def fail(err: OSError) -> None:
+        raise err
+
+    # os.walk, not rglob: rglob passes over a folder it cannot read and never enters a linked
+    # one, without a word, and either would keep spend out of the count.
+    for folder, dirs, files in os.walk(runs_root, onerror=fail):
+        for name in dirs:
+            if (Path(folder) / name).is_symlink():
+                link = Path(folder) / name
+                raise ValueError(f"{link} is a link: the spend cap does not follow it")
+        for name in found.keys() & set(files):
+            found[name].append(Path(folder) / name)
     total = 0.0
     # ponytail: rereads every file on each call; keep per-file totals by mtime if runs/ grows
     # past ~1e5 rows.
-    for name, field in (("calls.jsonl", "cost_usd"), ("unpriced.jsonl", "estimate_usd")):
-        for path in sorted(runs_root.rglob(name)):
+    for name, field in _SPEND_FILES:
+        for path in sorted(found[name]):
             for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
                 try:
                     usd = float(json.loads(line)[field])
@@ -149,8 +180,9 @@ def complete(
     timeouts, rate limits and server errors and the cap checked again before each retry; each
     failed attempt logs a JSON warning line, not a row. A response without token counts raises
     MissingUsage, one LiteLLM could not price raises CostUnknown. Such a response, and an attempt
-    that timed out or lost its connection, may have been billed: each appends its worst case to
-    `run_dir/unpriced.jsonl`, which the cap counts, instead of a row.
+    that timed out, lost its connection or was interrupted (KeyboardInterrupt, SystemExit), may
+    have been billed: each appends its worst case to `run_dir/unpriced.jsonl`, which the cap
+    counts, instead of a row, and logs a JSON warning line.
     """
     if max_retries < 1:
         raise ValueError(f"max_retries must be at least 1, got {max_retries}")
@@ -211,8 +243,9 @@ def complete(
             )
             break
         except Exception as err:
-            # calls.jsonl has rows only for completed calls, so this line is the one record of a
-            # failed attempt: the last one and a non-retryable one too.
+            # calls.jsonl has rows only for completed calls, so this line records every failed
+            # attempt, the last one and a non-retryable one too; one that may have been billed
+            # also leaves its worst case in unpriced.jsonl.
             failed = {"task_id": task_id, "step": step, "model": model, "attempt": attempt}
             log.warning("llm attempt failed", extra={**failed, "error": type(err).__name__})
             if isinstance(err, _MAYBE_BILLED):
@@ -223,6 +256,11 @@ def complete(
             # The spend may have grown since the last check, by this attempt's estimate or by
             # other runs.
             _check_spend(cap, worst)
+        except BaseException as err:
+            # An interrupt (Ctrl-C, a stop signal) can come after the request went out, so the
+            # attempt may have been billed.
+            _record_unpriced(run_dir, task_id, step, started_at, err, worst)
+            raise
     latency_ms = (time.perf_counter() - t0) * 1000
 
     where = f"{model}, task {task_id} step {step}"
@@ -256,8 +294,17 @@ def complete(
             dir=cache_file.parent, prefix=f"{cache_file.name}.", suffix=".tmp"
         )
         os.close(fd)
-        Path(tmp).write_text(json.dumps(entry), encoding="utf-8")
-        os.replace(tmp, cache_file)
+        try:
+            with open(tmp, "w", encoding="utf-8") as f:
+                f.write(json.dumps(entry))
+                # On disk before the rename, so a power loss cannot leave an empty entry.
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, cache_file)
+        except BaseException:
+            # A failed write (a full disk) leaves no stray temporary file in the cache folder.
+            Path(tmp).unlink(missing_ok=True)
+            raise
     return response
 
 
@@ -341,3 +388,4 @@ def _record_unpriced(
     }
     with (run_dir / "unpriced.jsonl").open("a", encoding="utf-8") as f:
         f.write(json.dumps(row) + "\n")
+    log.warning("llm call unpriced", extra=row)

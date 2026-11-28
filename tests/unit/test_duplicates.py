@@ -1,7 +1,10 @@
+import difflib
 import json
+from typing import Any
 
 import pytest
 
+from eval import duplicates
 from eval.duplicates import near_duplicates, normalize
 
 EXISTING = {
@@ -152,3 +155,24 @@ def test_near_duplicates_skips_a_function_too_deep_to_normalize(
 def test_near_duplicates_names_a_function_without_def() -> None:
     with pytest.raises(ValueError, match="x.py::broken"):
         near_duplicates({"x.py::broken": "x = 1\ny = 2\nz = 3\n"}, {})
+
+
+def test_near_duplicates_builds_no_matcher_for_a_length_mismatch(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    built: list[int] = []
+    real = difflib.SequenceMatcher
+
+    def counted(*args: Any, **kwargs: Any) -> difflib.SequenceMatcher[str]:
+        built.append(1)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(duplicates.difflib, "SequenceMatcher", counted)
+    small = "def f(a):\n    x = a\n    y = x\n    return y\n"
+    big = "def g(a):\n" + "".join(f"    v{i} = a + {i}\n" for i in range(50)) + "    return a\n"
+    # The token counts alone bound the ratio below 0.9, so the pair needs no matcher.
+    assert near_duplicates({"n.py::f": small}, {"e.py::g": big}) == []
+    assert built == []
+    # A pair of equal length still gets one.
+    assert near_duplicates({"n.py::f": small}, {"e.py::f": small}) == [("n.py::f", "e.py::f", 1.0)]
+    assert built == [1]

@@ -45,7 +45,7 @@ class FakeCompletion:
     def __call__(self, **kwargs: Any) -> Any:
         self.calls.append(kwargs)
         outcome = self.outcomes.pop(0)
-        if isinstance(outcome, Exception):
+        if isinstance(outcome, BaseException):
             raise outcome
         return outcome
 
@@ -136,13 +136,15 @@ def test_litellm_loads_offline() -> None:
     assert litellm.litellm_mode == "PRODUCTION"
 
 
-def test_litellm_imported_first_is_refused() -> None:
-    # A module that imports LiteLLM before the adapter fixes its settings first, so setdefault
-    # would change nothing. The price map stays bundled and the .env unread here, but offline
-    # mode is unset.
-    env = {k: v for k, v in os.environ.items() if k != "LITELLM_OFFLINE_MODE"}
-    env |= {"LITELLM_LOCAL_MODEL_COST_MAP": "True", "LITELLM_MODE": "PRODUCTION"}
-    proc = subprocess.run(
+def _import_after_litellm(offline: str | None, mode: str) -> subprocess.CompletedProcess[str]:
+    # A module that imports LiteLLM before the adapter has its settings fixed first, so
+    # setdefault would change nothing. The price map stays bundled and the .env unread here
+    # (LITELLM_MODE is never DEV).
+    env = {k: v for k, v in os.environ.items() if k not in ("LITELLM_OFFLINE_MODE", "LITELLM_MODE")}
+    env |= {"LITELLM_LOCAL_MODEL_COST_MAP": "True", "LITELLM_MODE": mode}
+    if offline is not None:
+        env["LITELLM_OFFLINE_MODE"] = offline
+    return subprocess.run(
         [sys.executable, "-c", "import litellm; import integrations.llm"],
         cwd=ROOT,
         env=env,
@@ -150,10 +152,63 @@ def test_litellm_imported_first_is_refused() -> None:
         text=True,
         timeout=120,
     )
+
+
+@pytest.mark.parametrize(("offline", "mode"), [(None, "PRODUCTION"), ("true", "TEST")])
+def test_litellm_imported_first_is_refused(offline: str | None, mode: str) -> None:
+    # Either setting missing is refused: offline mode unset, or a mode other than PRODUCTION.
+    proc = _import_after_litellm(offline, mode)
     assert proc.returncode == 1, proc.stderr
     last = proc.stderr.strip().splitlines()[-1]
     assert last.startswith("RuntimeError: ")
     assert "LITELLM_OFFLINE_MODE=true" in last and "LITELLM_MODE=PRODUCTION" in last
+
+
+@pytest.mark.parametrize("offline", ["true", "True", " TRUE "])
+def test_litellm_imported_first_with_both_settings_loads(offline: str) -> None:
+    # The way out for an entry point that imports LiteLLM first (mini-swe-agent, PR 7): export
+    # both settings before anything loads. Offline mode is read as LiteLLM reads it.
+    proc = _import_after_litellm(offline, "PRODUCTION")
+    assert proc.returncode == 0, proc.stderr
+
+
+@pytest.mark.parametrize(
+    ("variable", "value"), [("LITELLM_MODE", "DEV"), ("LITELLM_OFFLINE_MODE", "false")]
+)
+def test_preset_online_or_dev_settings_are_refused(variable: str, value: str) -> None:
+    # Exported before the adapter loads (a shell, CI), so setdefault would keep them and
+    # LiteLLM's import would load the .env or fetch prices online. The .env stays unread: the
+    # stand-in load_dotenv stops the process before it reads a file, and the price map is local.
+    code = (
+        "import dotenv\n"
+        "def stop(*args, **kwargs):\n"
+        "    raise SystemExit('litellm called load_dotenv')\n"
+        "dotenv.load_dotenv = stop\n"
+        "import integrations.llm\n"
+    )
+    env = {k: v for k, v in os.environ.items() if k not in ("LITELLM_OFFLINE_MODE", "LITELLM_MODE")}
+    env |= {"LITELLM_LOCAL_MODEL_COST_MAP": "True", variable: value}
+    proc = subprocess.run(
+        [sys.executable, "-c", code], cwd=ROOT, env=env, capture_output=True, text=True, timeout=120
+    )
+    assert proc.returncode == 1, proc.stderr
+    assert proc.stderr.strip().splitlines()[-1].startswith("RuntimeError: ")
+    assert "load_dotenv" not in proc.stderr
+
+
+def test_litellm_loaded_in_dev_mode_is_refused_whatever_is_set_after() -> None:
+    # LiteLLM keeps the mode it loaded in: a DEV-mode load has read the .env already, and
+    # setting the variables afterwards cannot undo that. A stand-in module keeps the .env unread.
+    code = (
+        "import sys, types; fake = types.ModuleType('litellm'); fake.litellm_mode = 'DEV'; "
+        "sys.modules['litellm'] = fake; import integrations.llm"
+    )
+    env = {**os.environ, "LITELLM_OFFLINE_MODE": "true", "LITELLM_MODE": "PRODUCTION"}
+    proc = subprocess.run(
+        [sys.executable, "-c", code], cwd=ROOT, env=env, capture_output=True, text=True, timeout=120
+    )
+    assert proc.returncode == 1, proc.stderr
+    assert proc.stderr.strip().splitlines()[-1].startswith("RuntimeError: ")
 
 
 def test_T11_records_timing_tokens_cost(run_dir: Path, caplog: pytest.LogCaptureFixture) -> None:
@@ -209,7 +264,7 @@ def test_T12_retry_cap_three(
         return [(line["level"], line["task_id"], line["attempt"], line["error"]) for line in lines]
 
     always_fails = FakeCompletion(
-        err(litellm.Timeout), err(litellm.RateLimitError), err(litellm.InternalServerError)
+        err(litellm.Timeout), err(litellm.Timeout), err(litellm.InternalServerError)
     )
     sleeps: list[float] = []
     with pytest.raises(litellm.InternalServerError):
@@ -222,19 +277,17 @@ def test_T12_retry_cap_three(
     # failed attempt: every one of them, the last included.
     assert failed_attempts() == [
         ("WARNING", "t-1", 1, "Timeout"),
-        ("WARNING", "t-1", 2, "RateLimitError"),
+        ("WARNING", "t-1", 2, "Timeout"),
         ("WARNING", "t-1", 3, "InternalServerError"),
     ]
-    # A timed-out request may still have been processed and billed, so it leaves its worst case
-    # for the cap; the rate limit and the server error rejected theirs and leave nothing.
-    [row] = _rows(run_dir / "unpriced.jsonl")
-    assert set(row) == UNPRICED_KEYS
-    assert (row["task_id"], row["step"], row["error"], row["estimate_usd"]) == (
-        "t-1",
-        1,
-        "Timeout",
-        _worst(),
-    )
+    # A timed-out request may still have been processed and billed, so each timed-out attempt
+    # leaves its worst case for the cap; the server error rejected its request and leaves nothing.
+    rows = _rows(run_dir / "unpriced.jsonl")
+    assert [set(row) for row in rows] == [UNPRICED_KEYS, UNPRICED_KEYS]
+    assert [(r["task_id"], r["step"], r["error"], r["estimate_usd"]) for r in rows] == [
+        ("t-1", 1, "Timeout", _worst()),
+        ("t-1", 1, "Timeout", _worst()),
+    ]
 
     # Every retryable error gets another attempt; a bad request does not.
     for cls in (
@@ -248,8 +301,10 @@ def test_T12_retry_cap_three(
         recovers = FakeCompletion(err(cls), _response())
         _call(run_dir, recovers, sleep=sleeps.append)
         assert len(recovers.calls) == 2, cls
-    # Of those, only the timeout and the lost connection may have been billed.
+    # Of those, only the timeout and the lost connection may have been billed; a rate limit
+    # rejected its request and adds nothing.
     assert [r["error"] for r in _rows(run_dir / "unpriced.jsonl")] == [
+        "Timeout",
         "Timeout",
         "Timeout",
         "APIConnectionError",
@@ -268,6 +323,19 @@ def test_T12_retry_cap_three(
     with pytest.raises(llm.SpendCapExceeded):
         _call(run_dir, refused, sleep=sleeps.append)
     assert len(refused.calls) == 1
+
+
+def test_T12_last_attempt_timeout_is_counted(run_dir: Path) -> None:
+    # The last attempt's timeout or lost connection is raised at once, and it may still have been
+    # billed.
+    for cls in (litellm.Timeout, litellm.APIConnectionError):
+        failing = FakeCompletion(cls(message="boom", model=MODEL, llm_provider="anthropic"))
+        with pytest.raises(cls):
+            _call(run_dir, failing, max_retries=1)
+    assert [(r["error"], r["estimate_usd"]) for r in _rows(run_dir / "unpriced.jsonl")] == [
+        ("Timeout", _worst()),
+        ("APIConnectionError", _worst()),
+    ]
 
 
 def test_T13_spend_cap_refuses_next_call(run_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -308,6 +376,32 @@ def test_T13_spend_cap_refuses_next_call(run_dir: Path, monkeypatch: pytest.Monk
         (other / "unpriced.jsonl").write_text('{"estimate_usd": 0.5}\n' + bad + "\n", "utf-8")
         with pytest.raises(ValueError, match=r"r/unpriced\.jsonl:2: estimate_usd"):
             llm.spent_usd(other.parent)
+
+
+def test_T13_spend_cap_refuses_spend_it_cannot_see(
+    run_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runs = run_dir.parent
+    _write_costs(runs / "r1" / "calls.jsonl", [4.0])
+    elsewhere = tmp_path / "elsewhere"
+    _write_costs(elsewhere / "calls.jsonl", [5.0])
+    # A linked run folder: os.walk would list it but not enter it, so its spend would be lost.
+    (runs / "linked").symlink_to(elsewhere, target_is_directory=True)
+    with pytest.raises(ValueError, match="linked is a link"):
+        llm.spent_usd(runs)
+    (runs / "linked").unlink()
+    assert llm.spent_usd(runs) == 4.0
+    # A folder that cannot be read is an error, never a folder with nothing in it.
+    real = os.scandir
+
+    def refuse(path: Any) -> Any:
+        if Path(path).name == "r1":
+            raise PermissionError(13, "Permission denied", str(path))
+        return real(path)
+
+    monkeypatch.setattr(os, "scandir", refuse)
+    with pytest.raises(PermissionError):
+        llm.spent_usd(runs)
 
 
 def test_T13_nested_run_counts_the_runs_beside_it(
@@ -365,21 +459,39 @@ def test_T14_cache_hit_skips_call(
     _call(run_dir, FakeCompletion(), step=5, cache_dir=cache)
 
 
+def test_interrupted_call_counts_its_worst_case(
+    run_dir: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    # Ctrl-C or a stop signal can come after the request went out, so the call may be billed.
+    interrupted = FakeCompletion(KeyboardInterrupt())
+    with pytest.raises(KeyboardInterrupt):
+        _call(run_dir, interrupted)
+    assert len(interrupted.calls) == 1
+    assert not (run_dir / "calls.jsonl").exists()
+    # The unpriced row has its JSON log line, as a calls.jsonl row has.
+    assert [r.getMessage() for r in caplog.records].count("llm call unpriced") == 1
+    _counted_at_worst_case(run_dir, "KeyboardInterrupt", 1, monkeypatch)
+
+
 def test_cache_write_is_atomic(
     run_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     cache = tmp_path / "cache"
+    renamed: list[Path] = []
 
-    def torn(self: Path, data: str, *args: Any, **kwargs: Any) -> NoReturn:
-        with self.open("w", encoding="utf-8") as f:
-            f.write(data[: len(data) // 2])
+    def disk_full(src: Any, dst: Any) -> NoReturn:
+        renamed.append(Path(src))
         raise OSError("disk full")
 
-    # The entry write stops halfway, as in a crash or a full disk.
+    # The entry is written to a file of its own, and the rename into place fails.
     with monkeypatch.context() as m:
-        m.setattr(Path, "write_text", torn)
+        m.setattr(os, "replace", disk_full)
         with pytest.raises(OSError, match="disk full"):
             _call(run_dir, FakeCompletion(_response()), cache_dir=cache)
+    # That file was a temporary one in the cache folder, and it is gone.
+    [tmp] = renamed
+    assert tmp.parent == cache and tmp.name.endswith(".tmp")
+    assert list(cache.iterdir()) == []
     # Only a whole entry may take the name a hit reads, so the same request is a miss.
     again = FakeCompletion(_response(content="fresh"))
     assert _call(run_dir, again, cache_dir=cache).choices[0].message.content == "fresh"

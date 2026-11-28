@@ -4,7 +4,7 @@ Draft. No experiment has run yet; sections marked "planned" describe work still 
 
 ## Abstract
 
-<!-- The [...] blanks are filled by make report from results/ once the runs exist (PR 8); nobody types them by hand. At most 250 words. -->
+<!-- At most 250 words. make report will fill the number blanks from results/ once the runs exist (PR 8), so no result is typed by hand; the CS2 to CS4 sentence and the repo link are written by hand. -->
 
 Coding agents fix issues fast but may rewrite code that already exists. We ran [model] on [30] SWE-bench Verified tasks with and without a list of existing functions taken from the repository. Reuse recall went from [x] to [y] and near-duplicates from [a] to [b], while the resolved rate went from [c] to [d], at [e] extra tokens and [f] USD per task. [One sentence on CS2 to CS4.] Code, runs and scripts: [repo link].
 
@@ -74,7 +74,7 @@ Planned: written from the results.
 
 ## Data and code availability
 
-Code and scripts: https://github.com/squid-beast/reuse-aware-agent. A licence has not been chosen yet. SWE-bench Verified rows are not redistributed, because the dataset card declares no licence; the pipeline reads them from the pinned revision (PR 5). Run folders and the rows of `results/runs.csv` are added with the results, and `make report` rebuilds every table from them without network access.
+Code and scripts: https://github.com/squid-beast/reuse-aware-agent. A licence has not been chosen yet. SWE-bench Verified rows are not redistributed, because the dataset card declares no licence; the pipeline reads them from the pinned revision (PR 5). Run folders and the rows of `results/runs.csv` are added with the results, and `make report` rebuilds every table from them without network access. Trajectories and the agent's run log stay out of the repository, as they hold the issue text and host paths; `results/runs.csv` keeps each task's steps and cost.
 
 ## AI use
 

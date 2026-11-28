@@ -95,8 +95,8 @@ def added_lines(patch: str) -> dict[str, set[int]]:
 
     Paths lose their first component (`b/`), as with `git apply`. Files that are not `.py`
     files or gain no line are left out. Raises ValueError for a path without that component,
-    for any path that is absolute or has a `..` component after it, and for a path git
-    C-quoted (non-ASCII or special characters).
+    for any path that is absolute or has a `..` component after it, for a path git C-quoted
+    (non-ASCII or special characters), and when two hunks of a file change the same line.
     """
     return {path: set(lines) for path, lines in _changed_lines(patch)[0].items()}
 
@@ -106,8 +106,8 @@ def removed_lines(patch: str) -> dict[str, set[int]]:
 
     Paths lose their first component (`a/`), as with `git apply`. Files that are not `.py`
     files or lose no line are left out. Raises ValueError for a path without that component,
-    for any path that is absolute or has a `..` component after it, and for a path git
-    C-quoted (non-ASCII or special characters).
+    for any path that is absolute or has a `..` component after it, for a path git C-quoted
+    (non-ASCII or special characters), and when two hunks of a file change the same line.
     """
     return {path: set(lines) for path, lines in _changed_lines(patch)[1].items()}
 
@@ -147,7 +147,8 @@ def golden_reuse(repo_dir: Path, base_commit: str, patch: str) -> GoldenResult:
 
     Raises ValueError when base_commit is not a full lowercase commit id (40 hex digits).
     Raises PatchError when the patch cannot be parsed (a C-quoted path, a path without an a/ or
-    b/ prefix, an absolute path or one with a `..` component), when `git apply --check` rejects
+    b/ prefix, an absolute path or one with a `..` component, two hunks that change the same
+    line of a file), when `git apply --check` rejects
     it at base_commit (an error exit status), when `git apply --numstat` names other `.py`
     files with added or deleted lines than the parser, or when a changed line of a file read
     here does not hold the text the patch gives it where git applied its hunk, after the patch
@@ -195,7 +196,10 @@ def golden_reuse(repo_dir: Path, base_commit: str, patch: str) -> GoldenResult:
         # reports each hunk git applied off its +start, in English in the C locale.
         applied = _run_git(("apply", "-v", "--whitespace=nowarn"), tree_dir, patch, {"LC_ALL": "C"})
         if moved := _moved_hunks(applied.stderr):
-            added, removed = _changed_lines(patch, moved)
+            try:
+                added, removed = _changed_lines(patch, moved)
+            except ValueError as err:
+                raise PatchError(f"{where} does not parse where git applied it: {err}") from err
 
         at_base = set(paths)
         for path in sorted(touched):
@@ -293,6 +297,15 @@ def _changed_lines(patch: str, moved: _Moved | None = None) -> tuple[_Lines, _Li
     removed: _Lines = {}
     old_path = new_path = old_name = file = None
     old_no = new_no = old_left = new_left = nth = 0
+
+    def put(lines: _Lines, path: str, n: int, text: str) -> None:
+        # Two hunks of one file never change the same line. If their headers say so, one
+        # hunk's text would replace the other's and that hunk would go unchecked.
+        numbered = lines.setdefault(path, {})
+        if n in numbered:
+            raise ValueError(f"two hunks change line {n} of {path}")
+        numbered[n] = text
+
     # split, not splitlines: splitlines also breaks at a form feed inside a source line.
     for line in patch.split("\n"):
         if old_left > 0 or new_left > 0:
@@ -300,11 +313,11 @@ def _changed_lines(patch: str, moved: _Moved | None = None) -> tuple[_Lines, _Li
             tag = line[:1]
             if tag == "+":
                 if new_path:
-                    added.setdefault(new_path, {})[new_no] = line[1:]
+                    put(added, new_path, new_no, line[1:])
                 new_no, new_left = new_no + 1, new_left - 1
             elif tag == "-":
                 if old_path:
-                    removed.setdefault(old_path, {})[old_no] = line[1:]
+                    put(removed, old_path, old_no, line[1:])
                 old_no, old_left = old_no + 1, old_left - 1
             elif tag != "\\":  # "\ No newline at end of file" is a line of neither file
                 old_no, old_left = old_no + 1, old_left - 1
@@ -564,7 +577,8 @@ def worktree(repo_dir: Path, commit: str) -> Iterator[Path]:
         except BaseException:
             # The body's error (a PatchError) is the one to see; a failed removal must not
             # replace it.
-            with suppress(GitError):
+            # GitError, or an OSError when git cannot start (no memory to fork).
+            with suppress(Exception):
                 git(*remove, cwd=repo_dir)
             raise
         git(*remove, cwd=repo_dir)

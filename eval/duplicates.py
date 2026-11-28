@@ -105,14 +105,17 @@ def _statements(src: str, func_id: str) -> int:
 
 
 def near_duplicates(
-    new: dict[str, str], existing: dict[str, str], threshold: float = THRESHOLD
+    new: dict[str, str],
+    existing: dict[str, str],
+    threshold: float = THRESHOLD,
+    skipped: list[str] | None = None,
 ) -> list[tuple[str, str, float]]:
     """Pairs (new_id, existing_id, ratio) whose normalized token streams are >= threshold similar.
 
     Similarity is difflib.SequenceMatcher(None, a, b, autojunk=False).ratio() over the regex
     tokens of normalize(); functions under 3 statements are skipped so tiny getters never match.
     A function that normalize cannot walk within the recursion limit is skipped with a JSON log
-    line on stderr.
+    line on stderr, and its id is appended to `skipped` when given.
     """
 
     def prep(funcs: dict[str, str]) -> dict[str, list[str]]:
@@ -125,15 +128,21 @@ def near_duplicates(
             # Agent-written code can nest deeper than the visitor recurses (a 600-term sum).
             except RecursionError as err:
                 _log(function=k, error=f"RecursionError: {err}")
+                if skipped is not None:
+                    skipped.append(k)
         return tokens
 
     old = prep(existing)
     out: list[tuple[str, str, float]] = []
     for nid, a in prep(new).items():
         for eid, b in old.items():
+            # real_quick_ratio()'s bound, from the two lengths: no matcher is built below it, as
+            # building one indexes every token of b.
+            if 2.0 * min(len(a), len(b)) / (len(a) + len(b)) < threshold:
+                continue
             m = difflib.SequenceMatcher(None, a, b, autojunk=False)
-            # Each quick ratio is an upper bound of ratio(), cheapest first.
-            if m.real_quick_ratio() < threshold or m.quick_ratio() < threshold:
+            # The next, tighter upper bound of ratio().
+            if m.quick_ratio() < threshold:
                 continue
             r = m.ratio()
             if r >= threshold:

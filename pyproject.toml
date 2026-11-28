@@ -20,7 +20,10 @@ dev = [
 ]
 embeddings = [
     "einops==0.8.2",
+    "huggingface-hub==1.33.0",
+    "safetensors==0.8.0",
     "sentence-transformers==6.3.0",
+    "torch==2.15.0",
 ]
 
 [tool.uv]

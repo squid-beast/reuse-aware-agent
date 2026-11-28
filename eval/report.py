@@ -109,7 +109,7 @@ TEST_CASES: list[tuple[str, str, str, str, str]] = [
         "T09",
         "Semgrep wrapper",
         "Semgrep JSON with findings, a clean one, and scan errors or no `errors` key",
-        "Counts per severity; an error or warn level scan error, or a missing key, raises",
+        "Counts per severity; a scan error above info level, or a missing key, raises",
         "Exact counts, no silent 0",
     ),
     (
@@ -129,20 +129,22 @@ TEST_CASES: list[tuple[str, str, str, str, str]] = [
     (
         "T12",
         "LLM adapter",
-        "A fake model call that always fails (timeout, rate limit, server error); a spend cap "
-        "with room for one attempt",
+        "A fake model call that always fails (two timeouts, then a server error); each "
+        "retryable error once; a spend cap with room for one attempt",
         "Retries stop at the cap",
-        "At most 3 attempts, then the error is raised; each timeout adds its worst case to "
-        "`unpriced.jsonl`, a rate limit nothing; a retry past `SPEND_CAP_USD` is refused",
+        "At most 3 attempts, then the error is raised; each timeout or dropped connection adds "
+        "its worst case to `unpriced.jsonl`, a rate limit nothing; a retry past `SPEND_CAP_USD` "
+        "is refused",
     ),
     (
         "T13",
         "LLM adapter",
         "Earlier `runs/**/calls.jsonl` costs close to `SPEND_CAP_USD`, also beside a nested run "
-        "folder; a run folder outside `runs/`",
+        "folder; a run folder outside `runs/`; a linked or unreadable folder under it",
         "The spend cap counts every run",
         "A call whose worst-case cost would pass the cap is refused before the model is called; "
-        "a run folder outside `runs/` is refused; a bad cost or estimate row raises",
+        "a run folder outside `runs/` is refused; a bad cost or estimate row, a linked folder or "
+        "one that cannot be read raises",
     ),
     (
         "T14",

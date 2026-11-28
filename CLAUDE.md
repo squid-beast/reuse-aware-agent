@@ -13,6 +13,7 @@ POC A: do coding agents reuse existing repository functions? On SWE-bench Verifi
 ## Pins
 Checked at source on 2026-11-26. Add a dependency only when a task needs it; pin it exactly and justify it in the PR.
 - litellm 1.109.1 (never 1.82.7 or 1.82.8) · datasets 5.2.0 · scikit-learn 1.9.1 · sentence-transformers 6.3.0 · einops 0.8.2 · python-dotenv 1.2.4
+- Imported directly, pinned at the versions uv.lock resolved: numpy 2.4.6 · pyarrow 26.0.1 · torch 2.15.0, huggingface-hub 1.33.0, safetensors 0.8.0 (embeddings group)
 - pytest 9.2.0 · ruff 0.17.5 · pre-commit 4.7.0 · actions/checkout v7.0.1 · astral-sh/setup-uv v10.3.3 · gitleaks v8.30.1 (pre-commit hook `gitleaks`)
 - `nomic-ai/CodeRankEmbed` at revision `3c4b60807d71f79b43f3c4363786d9493691f8b1` (MIT). Query prefix: "Represent this query for searching relevant code: ". `trust_remote_code=True` only with that revision.
 

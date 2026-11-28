@@ -114,9 +114,9 @@ def combine(a, b):
     return merge(a, b)
 """,
 }
-# Library files an agent could write that no Python reads: a coding line that names a codec
-# that is not a text encoding, and a default argument nested past the recursion limit, which
-# ast.unparse reaches when the function listing writes the signature.
+# Library files an agent could write that our parse and function listing cannot read: a coding
+# line that names a codec that is not a text encoding, and a default argument nested past the
+# recursion limit, which ast.unparse reaches when the function listing writes the signature.
 UNREADABLE = {
     "pkg/rot.py": "# coding: rot13\ndef rot():\n    pass\n",
     "pkg/deep.py": f"def deep(x={'-' * 600}1):\n    return x\n",
@@ -253,6 +253,11 @@ def _measure(run: Path, repo: Path, base: str, task_id: str, patch: str, strict:
     )
 
 
+def _submitted(run: Path, patch: str) -> None:
+    # t1's trajectory as a run that submitted `patch`: preds.json and the trajectory agree.
+    _traj(run, "t1", 0.88, 3, "Submitted", submission=patch)
+
+
 def test_task_metrics_from_run_folder(tmp_path: Path) -> None:
     repo, base, patch = _repo(tmp_path)
     run = _run(tmp_path, patch)
@@ -321,6 +326,7 @@ def test_task_metrics_counts_library_files_only(tmp_path: Path) -> None:
 
     # Scratch files alone: a patch with nothing to measure reuses nothing; no patch_error.
     scratch = _git(repo, "diff", "--cached", "--", "reproduce_issue.py", "tests", "out.png")
+    _submitted(run, scratch)
     got = metrics.task_metrics(
         run,
         golden,
@@ -367,6 +373,7 @@ def test_task_metrics_outcomes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     bad = patch.replace(" def greet(name):", " def greeting(name):")
     # The harness report grades t1 as resolved and wins over our strict PatchError; the reuse
     # cells stay empty and the error keeps the text.
+    _submitted(run, bad)
     graded = _measure(run, repo, base, "t1", bad, {"normalize_whitespace"})
     assert (graded["outcome"], graded["resolved"]) == ("resolved", True)
     assert graded["reuse_recall"] is None
@@ -398,16 +405,17 @@ def test_task_metrics_outcomes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setenv("HOME", "/")
     t1 = _measure(run, repo, base, "t1", bad, {"normalize_whitespace"})
     assert "pkg/app.py" in t1["error"] and "~" not in t1["error"]
-    _traj(run, "t1", 0.88, 3, "Submitted")
     # A patch git does not read file by file as its diff --git lines say is not measured, so a
     # file's diff never goes out with a test file's: here a test file's diff without a diff
     # --git line, and a test file's hunk that claims one line more than it has.
     plain = "--- a/tests/test_text.py\n+++ b/tests/test_text.py\n@@ -1 +1 @@\n-x\n+y\n"
     for bad in (patch + plain, patch.replace("@@ -2,3 +2,9 @@", "@@ -2,3 +2,10 @@")):
+        _submitted(run, bad)
         t1 = _measure(run, repo, base, "t1", bad, {"normalize_whitespace"})
         assert (t1["outcome"], t1["reuse_recall"]) == ("patch_error", None)
 
     # No harness report: resolved stays empty and the outcome is not_graded, never unresolved.
+    _submitted(run, patch)
     t1 = _measure(run, repo, base, "t1", patch, {"normalize_whitespace"})
     assert (t1["outcome"], t1["resolved"], t1["reuse_recall"]) == ("not_graded", None, 0.5)
 
@@ -447,10 +455,10 @@ def test_task_metrics_raises(tmp_path: Path) -> None:
         _measure(run, tmp_path / "no-repo", base, "t1", patch, set())
 
     # mini-swe-agent's own cost, 0.9, is 2.9 % above the 0.875 the calls cost.
-    _traj(run, "t1", 0.9, 3, "Submitted")
+    _traj(run, "t1", 0.9, 3, "Submitted", submission=patch)
     with pytest.raises(ValueError, match="1 %"):
         _measure(run, repo, base, "t1", patch, set())
-    _traj(run, "t1", 0.875, 3, "Submitted")
+    _traj(run, "t1", 0.875, 3, "Submitted", submission=patch)
 
     (run / "grades" / "second.json").write_text("{}", encoding="utf-8")
     with pytest.raises(ValueError, match="more than one harness report"):
@@ -484,9 +492,15 @@ def test_task_metrics_refuses_runs_it_cannot_explain(tmp_path: Path) -> None:
     (run / "preds.json").write_text(json.dumps(preds), encoding="utf-8")
     with pytest.raises(ValueError, match="t3: no trajectory .*rerun it"):
         _measure(run, repo, base, "t3", metrics.agent_patch(run, "t3"), {"shout"})
-    # The trajectory submitted a patch that preds.json does not hold.
+    # The trajectory submitted a patch that preds.json does not hold, or another one, or none
+    # while preds.json holds one: the two files come from different runs.
     with pytest.raises(ValueError, match="t1: .*preds.json"):
         _measure(run, repo, base, "t1", "", {"normalize_whitespace"})
+    for submission in (patch.replace("greet", "great"), ""):
+        _submitted(run, submission)
+        with pytest.raises(ValueError, match="t1: .*preds.json"):
+            _measure(run, repo, base, "t1", patch, {"normalize_whitespace"})
+    _submitted(run, patch)
 
     # Experiment runs leave the response cache off, so a call served from it is an error.
     rows = [json.loads(line) for line in (run / "calls.jsonl").read_text().splitlines()]
@@ -509,10 +523,43 @@ def test_task_metrics_takes_each_grade(tmp_path: Path) -> None:
     # accepts has none.
     _report(run, incomplete_ids=["t1"])
     bad = patch.replace(" def greet(name):", " def greeting(name):")
+    _submitted(run, bad)
     t1 = _measure(run, repo, base, "t1", bad, {"normalize_whitespace"})
     assert (t1["outcome"], t1["reuse_recall"]) == ("patch_error", None)
+    _submitted(run, patch)
     with pytest.raises(ValueError, match="does not grade t1"):
         _measure(run, repo, base, "t1", patch, {"normalize_whitespace"})
+
+    # A patch our check rejects takes whatever grade the report gives it, reuse cells empty.
+    _submitted(run, bad)
+    for ids, outcome in (("unresolved_ids", "unresolved"), ("error_ids", "harness_error")):
+        _report(run, submitted_ids=["t1"], **{ids: ["t1"]})
+        t1 = _measure(run, repo, base, "t1", bad, {"normalize_whitespace"})
+        assert (t1["outcome"], t1["resolved"], t1["reuse_recall"]) == (outcome, False, None)
+        assert t1["error"].startswith("PatchError: ")
+
+
+def test_task_metrics_no_patch_under_every_report(tmp_path: Path) -> None:
+    repo, base, patch = _repo(tmp_path)
+    run = _run(tmp_path, patch)
+    # SWE-bench lists an empty patch under empty_patch_ids; a whitespace-only one it may try and
+    # fail to apply (error_ids). Either way the agent submitted nothing: no_patch, recall 0.
+    for ids in ("empty_patch_ids", "unresolved_ids", "error_ids"):
+        _report(run, **{ids: ["t2"]})
+        t2 = _measure(run, repo, base, "t2", "", {"shout"})
+        assert (t2["outcome"], t2["resolved"], t2["reuse_recall"]) == ("no_patch", False, 0.0)
+    # It can never resolve one, so such a report comes from other predictions.
+    _report(run, resolved_ids=["t2"])
+    with pytest.raises(ValueError, match="t2: .*resolves it, yet preds.json holds no patch"):
+        _measure(run, repo, base, "t2", "", {"shout"})
+    # Without a report, resolved stays empty.
+    (run / "grades" / REPORT).unlink()
+    t2 = _measure(run, repo, base, "t2", "", {"shout"})
+    assert (t2["outcome"], t2["resolved"], t2["reuse_recall"]) == ("no_patch", None, 0.0)
+    # A run that submitted an empty patch is no_patch too, with no exit status in the error.
+    _traj(run, "t2", 0.0625, 1, "Submitted")
+    t2 = _measure(run, repo, base, "t2", "", {"shout"})
+    assert (t2["outcome"], t2["error"], t2["reuse_recall"]) == ("no_patch", "", 0.0)
 
 
 @pytest.mark.parametrize("failure", ["timeout", "signal"])
@@ -593,3 +640,62 @@ def test_append_rows(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="header"):
         metrics.append_rows(tmp_path, run, [{**task, "task_id": "t2"}])
     assert (tmp_path / "runs.csv").read_bytes() == before[0]
+
+
+def test_task_metrics_refuses_a_folder_with_two_attempts(tmp_path: Path) -> None:
+    repo, base, patch = _repo(tmp_path)
+    run = _run(tmp_path, patch)
+    # A rerun into the same folder: calls.jsonl is append-only, so a call of the first attempt
+    # stays beside the three the rerun's trajectory made.
+    rows = (run / "calls.jsonl").read_text(encoding="utf-8").splitlines()
+    (run / "calls.jsonl").write_text("\n".join([rows[0], *rows]) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="t1: 4 calls.jsonl rows, but the trajectory made 3"):
+        _measure(run, repo, base, "t1", patch, {"normalize_whitespace"})
+
+
+def test_task_metrics_notes_unpriced_attempts(tmp_path: Path) -> None:
+    repo, base, patch = _repo(tmp_path)
+    run = _run(tmp_path, patch)
+    # Two of t1's attempts timed out and may have been billed; the third row is t2's.
+    rows = [
+        {"task_id": t, "step": 1, "started_at": "x", "error": "Timeout", "estimate_usd": 0.01}
+        for t in ("t1", "t1", "t2")
+    ]
+    (run / "unpriced.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), "utf-8")
+    t1 = _measure(run, repo, base, "t1", patch, {"normalize_whitespace"})
+    assert (t1["outcome"], t1["error"], t1["cost_usd"]) == (
+        "resolved",
+        "2 unpriced attempts",
+        0.875,
+    )
+
+
+def test_task_metrics_notes_a_changed_file_unread_at_base(tmp_path: Path) -> None:
+    # pkg/cr.py holds a bare carriage return, so golden_reuse cannot read the file the patch
+    # changes at base_commit: its calls go unmeasured, and the CSV says so.
+    after = {**AFTER, "pkg/cr.py": b"x = 1\ry = 3\n"}
+    repo, base, _ = _repo(tmp_path, after, extra_base={"pkg/cr.py": b"x = 1\ry = 2\n"})
+    # Read as bytes: text mode's universal newlines would turn the patch's \r into a line end.
+    diff = subprocess.run(["git", "diff", "--cached"], cwd=repo, check=True, capture_output=True)
+    patch = diff.stdout.decode("utf-8")
+    assert "x = 1\ry = 3" in patch
+    run = _run(tmp_path, patch)
+    t1 = _measure(run, repo, base, "t1", patch, {"normalize_whitespace"})
+    assert (t1["outcome"], t1["error"]) == ("resolved", "skipped 1 files")
+
+
+def test_task_metrics_notes_functions_near_duplicates_skipped(tmp_path: Path) -> None:
+    # A new function nested past the recursion limit, which normalize cannot walk.
+    deep = "def total(a):\n    x = " + " + ".join(["a"] * 600) + "\n    y = x\n    return y\n"
+    repo, base, patch = _repo(tmp_path, {**AFTER, "pkg/deep_sum.py": deep})
+    run = _run(tmp_path, patch)
+    t1 = _measure(run, repo, base, "t1", patch, {"normalize_whitespace"})
+    assert (t1["outcome"], t1["error"]) == ("resolved", "near-duplicates skipped 1 functions")
+
+
+def test_scrub_keeps_the_text_for_a_repo_dir_without_a_name() -> None:
+    # "." and "/" have no name to write in their place; replacing them would eat every dot or
+    # slash of the message.
+    text = "patch for . at abc: a.py/b.py failed"
+    assert metrics._scrub(text, Path(".")) == text
+    assert metrics._scrub("x/y.py", Path("/")) == "x/y.py"

@@ -1,3 +1,4 @@
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -6,9 +7,23 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def _ignored(path: str) -> bool:
+@pytest.fixture(scope="module")
+def repo(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    # A fresh repository holding only the project's .gitignore: the test needs no .git in the
+    # checkout (a release archive), and no local or global exclude file can flip a case.
+    folder = tmp_path_factory.mktemp("gitignore")
+    subprocess.run(["git", "init", "-q"], cwd=folder, check=True)
+    shutil.copy(ROOT / ".gitignore", folder / ".gitignore")
+    return folder
+
+
+def _ignored(repo: Path, path: str) -> bool:
     # --no-index: the path need not exist or be tracked; exit 0 = ignored, 1 = not.
-    proc = subprocess.run(["git", "check-ignore", "-q", "--no-index", path], cwd=ROOT, check=False)
+    proc = subprocess.run(
+        ["git", "-c", "core.excludesFile=/dev/null", "check-ignore", "-q", "--no-index", path],
+        cwd=repo,
+        check=False,
+    )
     assert proc.returncode in (0, 1), proc.returncode
     return proc.returncode == 0
 
@@ -21,10 +36,12 @@ def _ignored(path: str) -> bool:
         "runs/batch/run-older/i1/i1.traj.json",
         "runs/r1/raw/x",
         "runs/r2/baseline/raw/x",
+        "runs/r1/minisweagent.log",
+        "runs/r2/baseline/minisweagent.log",
     ],
 )
-def test_run_trajectories_and_raw_are_ignored(path: str) -> None:
-    assert _ignored(path)
+def test_run_trajectories_raw_output_and_logs_are_ignored(repo: Path, path: str) -> None:
+    assert _ignored(repo, path)
 
 
 @pytest.mark.parametrize(
@@ -38,5 +55,5 @@ def test_run_trajectories_and_raw_are_ignored(path: str) -> None:
         "runs/r2/baseline/unpriced.jsonl",
     ],
 )
-def test_run_logs_and_predictions_are_not_ignored(path: str) -> None:
-    assert not _ignored(path)
+def test_run_records_and_predictions_are_not_ignored(repo: Path, path: str) -> None:
+    assert not _ignored(repo, path)

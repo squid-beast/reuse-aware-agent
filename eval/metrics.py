@@ -2,9 +2,10 @@
 
 Run folder layout (PR 7 writes it):
 
-- `run_dir/calls.jsonl`: one row per completed model call, cache hits included, as
-  `integrations.llm.complete` writes it (PR 2): task_id, step, started_at, latency_ms, tokens_in,
-  tokens_out, cost_usd, cached, model.
+- `run_dir/calls.jsonl`: one row per completed model call, as `integrations.llm.complete`
+  writes it (PR 2): task_id, step, started_at, latency_ms, tokens_in, tokens_out, cost_usd,
+  cached, model. A row served from the response cache (`cached: true`) makes task_metrics
+  raise: experiment runs leave the cache off.
 - `run_dir/preds.json`: `{instance_id: {"model_name_or_path", "instance_id", "model_patch"}}`, as
   mini-swe-agent 2.4.6 writes it (`update_preds_file`, src/minisweagent/run/benchmarks/swebench.py
   lines 97-108, called for every instance at line 176, with "" when the agent fails). The patch
@@ -45,10 +46,12 @@ from eval.golden_reuse import (
     PARSE_ERRORS,
     GitError,
     PatchError,
+    added_lines,
     fetch_missing,
     functions,
     git,
     golden_reuse,
+    removed_lines,
     worktree,
 )
 from index.build_index import indexed
@@ -93,9 +96,11 @@ OUTCOMES = frozenset({"no_patch", "patch_error", "not_graded", *(name for name, 
 # (src/minisweagent/agents/default.py): Submitted, which the environment raises on the submit
 # line (environments/docker.py lines 140-151); LimitsExceeded and its subclass TimeExceeded,
 # the step, cost and wall-clock limits (lines 130-147); RepeatedFormatError, after too many
-# malformed replies in a row (lines 100-112). Any other exception, the adapter's or the
-# environment's, ends the run with its class name as the status (lines 117-119 and 74-86;
-# process_instance, run/benchmarks/swebench.py lines 157-160).
+# malformed replies in a row (lines 100-112). Any other exception ends the run with its class
+# name as the status (lines 117-119 and 74-86; process_instance, run/benchmarks/swebench.py
+# lines 157-160): one the adapter raises, or a failure to start the environment. A command that
+# fails inside a running container is not one: it comes back to the model as an observation
+# (environments/docker.py lines 126-136), so such a run still ends with an agent outcome.
 AGENT_OUTCOMES = frozenset({"Submitted", "LimitsExceeded", "TimeExceeded", "RepeatedFormatError"})
 # Above this share of the calls.jsonl cost, mini-swe-agent's own count disagrees.
 COST_TOLERANCE = 0.01
@@ -141,8 +146,9 @@ def task_metrics(
 
     From the task's calls.jsonl rows: llm_calls, tokens_in, tokens_out, cost_usd, the p50 and p95
     of latency_ms, and resolve_time_s, from the start of the first call to the end of the last,
-    left empty with no patch. steps is the trajectory's info.model_stats.api_calls; its
-    instance_cost must be within 1 % of cost_usd. The trajectory's exit status must be one of
+    left empty with no patch. steps is the trajectory's info.model_stats.api_calls, which must
+    equal the number of the task's calls.jsonl rows, one per model call; its instance_cost must be
+    within 1 % of cost_usd. The trajectory's exit status must be one of
     AGENT_OUTCOMES, the ways the agent ends a run itself: any other names an exception of the
     adapter or the environment (a spend cap hit, an unpriced call, retries used up), which
     says nothing of the agent, so the task must be rerun.
@@ -159,23 +165,30 @@ def task_metrics(
     files that exist only after the library part; near_duplicates counts those that
     `near_duplicates` pairs with a base_commit function of those files that it leaves as it was.
 
-    outcome is no_patch for an empty patch (reuse 0); else resolved, unresolved or harness_error
+    outcome is no_patch for an empty patch (reuse 0; resolved False under a report); else
+    resolved, unresolved or harness_error
     (the report's error_ids) from the harness report in grades/ when it grades the task, even
     when the library part gave a PatchError (reuse and function counts stay empty, the error in
     `error`: the harness applies patches more laxly); else patch_error when golden_reuse raises
     PatchError on the library part, or when git does not read the patch file by file as its
     diff --git lines say; else not_graded when there is no report, with `resolved` empty, never
     false. `error` holds the exit status when it is not Submitted; then, after "; ", the
-    PatchError text, and "skipped N files" when golden_reuse could not read N library files
-    after the patch, so the CSV shows a partial measure. In `error`, repo_dir is written as its
+    PatchError text; "skipped N files" when golden_reuse could not read N files the library part
+    changes, at base_commit or after it; "near-duplicates skipped N functions" when normalize
+    could not walk N of the functions compared; and "N unpriced attempts" when unpriced.jsonl
+    holds N attempts of the task that may have been billed without a price, as cost_usd counts
+    priced calls only. So the CSV shows a partial measure. In `error`, repo_dir is written as its
     name, a temporary worktree as "<worktree>" and the home directory as "~".
 
     Raises ValueError for an empty golden set, a calls.jsonl row served from the response
-    cache (experiment runs leave it off), no trajectory (the agent never started), an exit
-    status that is not an agent outcome, a Submitted trajectory with a submission while `patch`
-    is empty, a cost gap above 1 %, a patch with no call, more than one report in grades/, or a
-    report that does not grade the patch; FileNotFoundError without calls.jsonl; MissingCost
-    for a trajectory without its numbers; GitError when git fails.
+    cache (experiment runs leave it off), no trajectory (the agent never started, or the
+    trajectories, which are not committed, were not copied here), an exit status that is not an
+    agent outcome, a Submitted trajectory whose submission is not `patch`, a number of
+    calls.jsonl rows other than the trajectory's model calls (the folder holds another attempt
+    too), a cost gap above 1 %, a patch with no call, a report that resolves a task with no
+    patch, more than one report in grades/, or a report that does not grade the patch;
+    FileNotFoundError without calls.jsonl; MissingCost for a trajectory without its numbers;
+    GitError when git fails. Each refused run is rerun in a new run folder.
     """
     if not golden:
         raise ValueError(f"{task_id}: the golden set is empty")
@@ -196,20 +209,30 @@ def task_metrics(
     # 161-176), so a preds.json entry without one is a run that failed before the agent
     # existed: the environment did not start.
     if not traj.exists():
-        raise ValueError(f"{task_id}: no trajectory {traj}, so the agent never started; rerun it")
+        raise ValueError(
+            f"{task_id}: no trajectory {traj}: the agent never started, so rerun it in a new run "
+            "folder; or the trajectories, which are not committed, were not copied here"
+        )
     info = json.loads(traj.read_text(encoding="utf-8"))["info"]
     status = info["exit_status"]
     if status not in AGENT_OUTCOMES:
         raise ValueError(
             f"{task_id}: exit status {status!r} is no agent outcome but a failure of the run "
-            f"({info.get('exception_str')}); rerun it"
+            f"({info.get('exception_str')}); rerun it in a new run folder"
         )
-    # preds.json holds the submission (process_instance, line 176); an empty one means the two
-    # files come from different runs.
-    if status == "Submitted" and (info.get("submission") or "").strip() and not has_patch:
-        raise ValueError(f"{task_id}: the trajectory submitted a patch that preds.json lacks")
+    # preds.json holds the submission (process_instance, line 176), so another patch there means
+    # the two files come from different runs.
+    if status == "Submitted" and (info.get("submission") or "").strip() != patch.strip():
+        raise ValueError(f"{task_id}: the trajectory submitted another patch than preds.json holds")
     error = "" if status == "Submitted" else status
     steps = api_calls(traj)
+    # One calls.jsonl row per model call of the run: more rows mean the folder also holds an
+    # earlier attempt of the task (calls.jsonl is append-only), whose calls would mix in.
+    if len(calls) != steps:
+        raise ValueError(
+            f"{task_id}: {len(calls)} calls.jsonl rows, but the trajectory made {steps} model "
+            "calls: the run folder holds another attempt too; rerun the task in a new run folder"
+        )
     traj_cost = instance_cost(traj)
     if abs(traj_cost - cost) > COST_TOLERANCE * cost:
         raise ValueError(
@@ -241,22 +264,44 @@ def task_metrics(
         except PatchError as err:
             patch_error = err
             hits = recall = strict = new = near = None
-            # The exit status stays, first: a patch that fails here may come from a crashed run.
+            # The exit status stays, first: a run the agent ended at a limit may leave a patch
+            # it never finished.
             error = _one_line("; ".join(filter(None, [error, f"PatchError: {err}"])))
     if result is not None:
         if result.skipped:
             _log(task_id=task_id, skipped=result.skipped)
-        # The CSV must show that the measure is partial: files the patch left unreadable. A
-        # file that never parsed at base_commit is missing from the golden set as well.
-        if broken := [s for s in result.skipped if " after the patch: " in s]:
+        # The CSV must show that the measure is partial: a file the library part changes that
+        # golden_reuse could not read, at base_commit or after the patch, has its calls unread.
+        # A file the patch leaves alone that never parsed is missing from the golden set too.
+        touched = added_lines(library).keys() | removed_lines(library).keys()
+        if broken := [s for s in result.skipped if any(s.startswith(f"{p} ") for p in touched)]:
             error = "; ".join(filter(None, [error, f"skipped {len(broken)} files"]))
         hits = len(result.reuse & golden)
         recall = hits / len(golden)
         if strict_size:
             strict = len(result.reuse_strict & golden_strict) / strict_size
-        new, near = _new_and_near(repo_dir, base_commit, library, task_id)
+        new, near, unwalked = _new_and_near(repo_dir, base_commit, library, task_id)
+        if unwalked:
+            skips = f"near-duplicates skipped {unwalked} functions"
+            error = "; ".join(filter(None, [error, skips]))
 
     resolved = None if report is None else task_id in report["resolved_ids"]
+    # SWE-bench lists an empty patch under empty_patch_ids and cannot resolve one.
+    if resolved and not has_patch:
+        raise ValueError(
+            f"{task_id}: the harness report in {run_dir / 'grades'} resolves it, yet preds.json "
+            "holds no patch: the report comes from other predictions"
+        )
+    # Attempts that may have been billed but have no price (integrations.llm): cost_usd counts
+    # the priced calls only.
+    unpriced_file = run_dir / "unpriced.jsonl"
+    unpriced = (
+        [r for r in _read_jsonl(unpriced_file) if r["task_id"] == task_id]
+        if unpriced_file.exists()
+        else []
+    )
+    if unpriced:
+        error = "; ".join(filter(None, [error, f"{len(unpriced)} unpriced attempts"]))
     # The harness has its own, laxer patch application (--3way, --reject, patch --fuzz), so a
     # patch our strict check rejects can still be graded; its grade then wins, and the
     # PatchError stays in `error` with the reuse cells empty.
@@ -389,8 +434,11 @@ def _library(path: str, base: set[str]) -> bool:
     return path.endswith(".py") and indexed(path) and (path in base or init in base)
 
 
-def _new_and_near(repo_dir: Path, base_commit: str, patch: str, task_id: str) -> tuple[int, int]:
-    # (new functions, those flagged as near-duplicates), both by (path, qualname).
+def _new_and_near(
+    repo_dir: Path, base_commit: str, patch: str, task_id: str
+) -> tuple[int, int, int]:
+    # (new functions, those flagged as near-duplicates, both by (path, qualname); functions
+    # near_duplicates could not walk).
     with worktree(repo_dir, base_commit) as tree_dir:
         before = _sources(tree_dir, task_id, "at base_commit")
         # --index: git ls-files then lists the files the patch adds. golden_reuse has already
@@ -406,8 +454,10 @@ def _new_and_near(repo_dir: Path, base_commit: str, patch: str, task_id: str) ->
         for i, src in enumerate(srcs)
     }
     # No new function, no pairs: skip normalizing every function of the pool.
-    pairs = near_duplicates(new, pool) if new else []
-    return len(added), len({new_id.rpartition("#")[0] for new_id, _, _ in pairs})
+    unwalked: list[str] = []
+    pairs = near_duplicates(new, pool, skipped=unwalked) if new else []
+    flagged = {new_id.rpartition("#")[0] for new_id, _, _ in pairs}
+    return len(added), len(flagged), len(unwalked)
 
 
 def _sources(tree_dir: Path, task_id: str, stage: str) -> dict[tuple[str, str], list[str]]:
@@ -466,7 +516,9 @@ def _scrub(text: str, repo_dir: Path) -> str:
     # makes its folder with mkdtemp, which returns the abspath of a name in gettempdir().
     tmp = re.escape(os.path.abspath(tempfile.gettempdir()))
     text = re.sub(rf"{tmp}/golden-reuse-\w+/tree", "<worktree>", text)
-    text = text.replace(str(repo_dir), repo_dir.name)
+    # A repo_dir of "." or "/" has no name to write instead, and a bare name is already one.
+    if repo_dir.name and str(repo_dir) != repo_dir.name:
+        text = text.replace(str(repo_dir), repo_dir.name)
     home = str(Path.home())
     # With HOME=/ every "/" would become "~".
     return text.replace(home, "~") if len(home) > len("/") else text
