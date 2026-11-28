@@ -205,6 +205,7 @@ def main(
     args = ap.parse_args(argv)
     tasks = json.loads(args.tasks.read_text(encoding="utf-8"))["tasks"]
     rows = _task_rows(tasks, loader())
+    saved: dict[str, str] = {}
     if not args.datasets_only:
         blocks = build_blocks(tasks, rows, args.repos, make_encoder(), args.emb_cache)
         # Only after every task: a failed run leaves the saved blocks as they were.
@@ -212,8 +213,15 @@ def main(
         for name, block in blocks.items():
             text = json.dumps(block, indent=1, sort_keys=True) + "\n"
             (args.blocks / f"{name}.json").write_text(text, encoding="utf-8")
+        saved["blocks"] = str(args.blocks)
     write_datasets(rows, args.blocks, args.out)
-    _log(event="saved", blocks=str(args.blocks), datasets=str(args.out), tasks=len(rows))
+    _log(
+        event="saved",
+        datasets_only=args.datasets_only,
+        **saved,
+        datasets=str(args.out),
+        tasks=len(rows),
+    )
 
 
 if __name__ == "__main__":

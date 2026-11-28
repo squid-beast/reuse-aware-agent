@@ -348,13 +348,14 @@ def results_table(root: Path) -> str:
     """Return the results block: one row per (run_id, variant) of results/runs.csv.
 
     results/reuse.csv adds the reuse columns, joined by (run_id, task_id). Per run and variant:
-    tasks, resolved % (outcome `resolved`; "not graded" when a task is not_graded), mean reuse
-    recall, mean strict recall (tasks with a strict set), near-duplicates, mean steps, mean
-    tokens in and out, total cost in USD and the median of the per-task latency p50; means and
-    totals skip empty cells, and a column with no value reads "n/a". Returns "No runs yet."
-    when runs.csv has no data row. Raises ValueError when an outcome is not one of
-    eval.metrics.OUTCOMES, or when a (run_id, task_id) repeats in a file
-    or the two files do not list the same (run_id, task_id) rows with the same variant.
+    tasks, resolved % (outcome `resolved`; "not graded" when a task is not_graded or
+    patch_error, the outcomes of a task with no harness grade), mean reuse recall, mean strict
+    recall (tasks with a strict set), near-duplicates, mean steps, mean tokens in and out, total
+    cost in USD and the median of the per-task latency p50; means and totals skip empty cells,
+    and a column with no value reads "n/a". Returns "No runs yet." when runs.csv has no data
+    row. Raises ValueError when an outcome is not one of eval.metrics.OUTCOMES, or when a
+    (run_id, task_id) repeats in a file or the two files do not list the same (run_id, task_id)
+    rows with the same variant.
     """
     runs = _keyed(root / RUNS_CSV)
     reuse = _keyed(root / REUSE_CSV)
@@ -389,8 +390,8 @@ def _summary(run_id: str, variant: str, tasks: list[dict[str, str]]) -> tuple[st
         raise ValueError(
             f"run {run_id} {variant}: unknown outcome {unknown}; known: {sorted(OUTCOMES)}"
         )
-    # Without a harness report the share is unknown, not 0.
-    if "not_graded" in outcomes:
+    # A task without a harness grade makes the share unknown, not lower.
+    if {"not_graded", "patch_error"} & set(outcomes):
         resolved = "not graded"
     else:
         resolved = f"{100 * outcomes.count('resolved') / len(tasks):.1f}"

@@ -263,3 +263,29 @@ def test_embedding_cache_encodes_each_document_once(tmp_path: Path) -> None:
     other = BagOfWords()
     EmbeddingRetriever(funcs, encoder=other, revision="other", cache_dir=tmp_path)
     assert other.seen == [doc_text(f) for f in funcs]
+
+
+def test_embedding_cache_recovers_from_a_torn_write(tmp_path: Path) -> None:
+    # The rows file is replaced before the keys file. A crash between the two leaves the rows
+    # of B's build with A's keys: rows that no key names, which must never be read for a later
+    # key. Each set holds one function, with a vector of its own.
+    a, b, c = (
+        [Func(name, name, "m.py", line, f"{name}()", doc)]
+        for line, (name, doc) in enumerate(
+            [
+                ("strip_text", "Strip text."),
+                ("split_words", "Split words."),
+                ("comments_keys", "Comments and keys."),
+            ],
+            1,
+        )
+    )
+    EmbeddingRetriever(a, encoder=BagOfWords(), cache_dir=tmp_path)
+    [keys_file] = tmp_path.glob("*.json")
+    keys_a = keys_file.read_bytes()
+    EmbeddingRetriever(b, encoder=BagOfWords(), cache_dir=tmp_path)
+    keys_file.write_bytes(keys_a)
+    for funcs in (b, c + a):
+        cached = EmbeddingRetriever(funcs, encoder=BagOfWords(), cache_dir=tmp_path).matrix
+        uncached = EmbeddingRetriever(funcs, encoder=BagOfWords()).matrix
+        np.testing.assert_array_equal(cached, uncached)

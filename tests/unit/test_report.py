@@ -238,9 +238,10 @@ def test_results_table_per_run_and_variant(tmp_path: Path) -> None:
     _csv(
         runs,
         [
-            # r2 has one task, whose patch did not apply: it has no reuse values at all.
+            # r2's t1 patch did not apply and has no harness grade, so it has no reuse values
+            # and r2's resolved share is unknown, although its t2 is resolved.
             row("r2", "tfidf", "t1", outcome="patch_error", **paid),
-            # r1 was not graded; its t2 never started, so it has no steps and no latency.
+            # r1 was not graded; its t2 row has no steps and no latency, which the means skip.
             row(
                 "r1",
                 "baseline",
@@ -251,18 +252,20 @@ def test_results_table_per_run_and_variant(tmp_path: Path) -> None:
                 **paid,
             ),
             row("r1", "baseline", "t2", outcome="no_patch", **paid),
+            row("r2", "tfidf", "t2", outcome="resolved", **paid),
         ],
     )
     reuse_rows = [
         row("r2", "tfidf", "t1"),
         row("r1", "baseline", "t1", reuse_recall="0.5", near_duplicates="2"),
         row("r1", "baseline", "t2", reuse_recall="0", reuse_recall_strict="0", near_duplicates="0"),
+        row("r2", "tfidf", "t2"),
     ]
     _csv(reuse, reuse_rows)
     assert report.results_table(tmp_path).split("\n")[2:] == [
         *RESULTS_HEADER.split("\n"),
         "| r1 | baseline | 2 | not graded | 0.25 | 0.00 | 2 | 4.0 | 100 | 10 | 1.00 | 500 |",
-        "| r2 | tfidf | 1 | 0.0 | n/a | n/a | n/a | n/a | 100 | 10 | 0.50 | n/a |",
+        "| r2 | tfidf | 2 | not graded | n/a | n/a | n/a | n/a | 100 | 10 | 1.00 | n/a |",
     ]
 
     # The two files must list the same (run_id, task_id) rows, with the same variant.

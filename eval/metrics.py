@@ -27,10 +27,12 @@ import ast
 import csv
 import json
 import math
+import os
 import posixpath
 import re
 import statistics
 import sys
+import tempfile
 from datetime import datetime, timedelta
 from importlib.util import decode_source
 from pathlib import Path
@@ -78,7 +80,8 @@ REUSE_COLUMNS = (
     "new_functions",
     "near_duplicates",
 )
-# The report's id list per outcome, for a patch golden_reuse accepted.
+# The report's id list per outcome. A grade decides the outcome of a patch even when our check
+# rejected it (task_metrics).
 _GRADES = (
     ("resolved", "resolved_ids"),
     ("unresolved", "unresolved_ids"),
@@ -86,6 +89,14 @@ _GRADES = (
 )
 # Every outcome task_metrics returns; eval.report rejects any other.
 OUTCOMES = frozenset({"no_patch", "patch_error", "not_graded", *(name for name, _ in _GRADES)})
+# The exit statuses with which mini-swe-agent 2.4.6 ends a run itself
+# (src/minisweagent/agents/default.py): Submitted, which the environment raises on the submit
+# line (environments/docker.py lines 140-151); LimitsExceeded and its subclass TimeExceeded,
+# the step, cost and wall-clock limits (lines 130-147); RepeatedFormatError, after too many
+# malformed replies in a row (lines 100-112). Any other exception, the adapter's or the
+# environment's, ends the run with its class name as the status (lines 117-119 and 74-86;
+# process_instance, run/benchmarks/swebench.py lines 157-160).
+AGENT_OUTCOMES = frozenset({"Submitted", "LimitsExceeded", "TimeExceeded", "RepeatedFormatError"})
 # Above this share of the calls.jsonl cost, mini-swe-agent's own count disagrees.
 COST_TOLERANCE = 0.01
 # Each file of a git diff starts on such a line. A hunk line starts with " ", "+", "-" or "\",
@@ -96,11 +107,15 @@ _FILE_DIFF = re.compile(r"^(?=diff --git )", re.MULTILINE)
 def agent_patch(run_dir: Path, task_id: str) -> str:
     """Return the agent's patch for `task_id` from run_dir/preds.json, "" when there is none.
 
-    No patch covers a task missing from the file and a null `model_patch`. Raises
-    FileNotFoundError when preds.json is missing, and TypeError for a patch that is not text.
+    A null `model_patch` is no patch. Raises KeyError for a task missing from the file:
+    mini-swe-agent writes an entry for every task it processes, so that task never ran.
+    Raises FileNotFoundError when preds.json is missing, and TypeError for a patch that is not
+    text.
     """
     preds = json.loads((run_dir / "preds.json").read_text(encoding="utf-8"))
-    patch = preds.get(task_id, {}).get("model_patch")
+    if task_id not in preds:
+        raise KeyError(f"{run_dir / 'preds.json'} has no entry for {task_id}: it never ran")
+    patch = preds[task_id].get("model_patch")
     if patch is None:
         return ""
     if not isinstance(patch, str):
@@ -127,7 +142,10 @@ def task_metrics(
     From the task's calls.jsonl rows: llm_calls, tokens_in, tokens_out, cost_usd, the p50 and p95
     of latency_ms, and resolve_time_s, from the start of the first call to the end of the last,
     left empty with no patch. steps is the trajectory's info.model_stats.api_calls; its
-    instance_cost must be within 1 % of cost_usd.
+    instance_cost must be within 1 % of cost_usd. The trajectory's exit status must be one of
+    AGENT_OUTCOMES, the ways the agent ends a run itself: any other names an exception of the
+    adapter or the environment (a spend cap hit, an unpriced call, retries used up), which
+    says nothing of the agent, so the task must be rerun.
 
     Reuse and functions are measured on the patch's library part: the diffs of the .py files
     that `index.build_index.indexed` keeps and that existed at base_commit or are new in a
@@ -147,45 +165,57 @@ def task_metrics(
     `error`: the harness applies patches more laxly); else patch_error when golden_reuse raises
     PatchError on the library part, or when git does not read the patch file by file as its
     diff --git lines say; else not_graded when there is no report, with `resolved` empty, never
-    false. `error` holds
-    the trajectory's exit status when it is not Submitted, or "no trajectory"; then, after "; ",
-    the PatchError text and "skipped N files" when golden_reuse skipped files, so the CSV shows a
-    partial measure. repo_dir is written as its name and the home directory as "~".
+    false. `error` holds the exit status when it is not Submitted; then, after "; ", the
+    PatchError text, and "skipped N files" when golden_reuse could not read N library files
+    after the patch, so the CSV shows a partial measure. In `error`, repo_dir is written as its
+    name, a temporary worktree as "<worktree>" and the home directory as "~".
 
-    Raises ValueError for an empty golden set, a cost gap above 1 %, a trajectory missing
-    although the task has calls or a patch, a patch with no call, more than one report in
-    grades/, or a report that does not grade the patch; FileNotFoundError without calls.jsonl;
-    MissingCost for a trajectory without its numbers; GitError when git fails.
+    Raises ValueError for an empty golden set, a calls.jsonl row served from the response
+    cache (experiment runs leave it off), no trajectory (the agent never started), an exit
+    status that is not an agent outcome, a Submitted trajectory with a submission while `patch`
+    is empty, a cost gap above 1 %, a patch with no call, more than one report in grades/, or a
+    report that does not grade the patch; FileNotFoundError without calls.jsonl; MissingCost
+    for a trajectory without its numbers; GitError when git fails.
     """
     if not golden:
         raise ValueError(f"{task_id}: the golden set is empty")
     report = _harness_report(run_dir)
     calls = [r for r in _read_jsonl(run_dir / "calls.jsonl") if r["task_id"] == task_id]
+    if cached := [r["step"] for r in calls if r["cached"]]:
+        raise ValueError(
+            f"{task_id}: calls.jsonl steps {cached} came from the response cache, which "
+            "experiment runs leave off (LLM_CACHE_DIR unset)"
+        )
     cost = math.fsum(r["cost_usd"] for r in calls)
     latency = [r["latency_ms"] for r in calls]
     p50, p95 = _p50_p95(latency) if latency else (None, None)
     has_patch = bool(patch.strip())
 
     traj = run_dir / task_id / f"{task_id}.traj.json"
-    if traj.exists():
-        steps = api_calls(traj)
-        traj_cost = instance_cost(traj)
-        if abs(traj_cost - cost) > COST_TOLERANCE * cost:
-            raise ValueError(
-                f"{traj}: instance_cost {traj_cost} differs from the {cost} of the task's "
-                f"calls.jsonl rows by more than {COST_TOLERANCE * 100:g} %"
-            )
-        info = json.loads(traj.read_text(encoding="utf-8"))["info"]
-        status, detail = info["exit_status"], info.get("exception_str")
-        if status == "Submitted":
-            error = ""
-        else:
-            # A crash adds the exception's text (process_instance, swebench.py lines 157-160).
-            error = _one_line(f"{status}: {detail}" if detail else str(status))
-    elif calls or has_patch:
-        raise ValueError(f"{task_id}: no trajectory, yet {len(calls)} calls or a patch")
-    else:
-        steps, error = None, "no trajectory"
+    # process_instance saves a trajectory whenever it created the agent (swebench.py lines
+    # 161-176), so a preds.json entry without one is a run that failed before the agent
+    # existed: the environment did not start.
+    if not traj.exists():
+        raise ValueError(f"{task_id}: no trajectory {traj}, so the agent never started; rerun it")
+    info = json.loads(traj.read_text(encoding="utf-8"))["info"]
+    status = info["exit_status"]
+    if status not in AGENT_OUTCOMES:
+        raise ValueError(
+            f"{task_id}: exit status {status!r} is no agent outcome but a failure of the run "
+            f"({info.get('exception_str')}); rerun it"
+        )
+    # preds.json holds the submission (process_instance, line 176); an empty one means the two
+    # files come from different runs.
+    if status == "Submitted" and (info.get("submission") or "").strip() and not has_patch:
+        raise ValueError(f"{task_id}: the trajectory submitted a patch that preds.json lacks")
+    error = "" if status == "Submitted" else status
+    steps = api_calls(traj)
+    traj_cost = instance_cost(traj)
+    if abs(traj_cost - cost) > COST_TOLERANCE * cost:
+        raise ValueError(
+            f"{traj}: instance_cost {traj_cost} differs from the {cost} of the task's "
+            f"calls.jsonl rows by more than {COST_TOLERANCE * 100:g} %"
+        )
 
     resolve_time_s = None
     if has_patch:
@@ -216,8 +246,10 @@ def task_metrics(
     if result is not None:
         if result.skipped:
             _log(task_id=task_id, skipped=result.skipped)
-            # The CSV must show that the measure is partial.
-            error = "; ".join(filter(None, [error, f"skipped {len(result.skipped)} files"]))
+        # The CSV must show that the measure is partial: files the patch left unreadable. A
+        # file that never parsed at base_commit is missing from the golden set as well.
+        if broken := [s for s in result.skipped if " after the patch: " in s]:
+            error = "; ".join(filter(None, [error, f"skipped {len(broken)} files"]))
         hits = len(result.reuse & golden)
         recall = hits / len(golden)
         if strict_size:
@@ -256,8 +288,7 @@ def task_metrics(
         "cost_usd": cost,
         "latency_p50_ms": p50,
         "latency_p95_ms": p95,
-        # runs.csv is committed: a repo path or home directory would name the machine and user.
-        "error": error.replace(str(repo_dir), repo_dir.name).replace(str(Path.home()), "~"),
+        "error": _scrub(error, repo_dir),
         "golden_size": len(golden),
         "reuse_hits": hits,
         "reuse_recall": recall,
@@ -397,7 +428,11 @@ def _sources(tree_dir: Path, task_id: str, stage: str) -> dict[tuple[str, str], 
             # decode_source honours a PEP 263 coding line, as parsing the bytes would.
             text = decode_source(file.read_bytes())
             tree = ast.parse(text, filename=path)
-        except PARSE_ERRORS as err:
+            funcs = functions(tree, path)
+        # The agent wrote some of these files. A coding line can name a codec that is not a
+        # text encoding (LookupError), and functions() unparses each signature, which a deep
+        # default argument takes past the recursion limit (RecursionError, in PARSE_ERRORS).
+        except (*PARSE_ERRORS, LookupError) as err:
             _log(task_id=task_id, path=path, stage=stage, error=f"{type(err).__name__}: {err}")
             continue
         # A def is a compound statement, so no two start on the same line.
@@ -409,7 +444,7 @@ def _sources(tree_dir: Path, task_id: str, stage: str) -> dict[tuple[str, str], 
         # Split once per file: ast.get_source_segment splits the whole file again for each
         # function, which takes minutes on sympy's generated rule files.
         lines = text.split("\n")
-        for func in functions(tree, path):
+        for func in funcs:
             node = nodes[func.line]
             # From the def on: only indentation comes before it, so the byte offset col_offset
             # counts characters, and a string line indented less than the def cannot stop
@@ -423,6 +458,18 @@ def _sources(tree_dir: Path, task_id: str, stage: str) -> dict[tuple[str, str], 
 def _one_line(text: str) -> str:
     # A git error or an exception text spans lines; a CSV row should not.
     return " ".join(text.split())
+
+
+def _scrub(text: str, repo_dir: Path) -> str:
+    # runs.csv is committed: a repo path, a temporary worktree or the home directory would name
+    # the machine and the user. The worktree goes first, as it may sit under the home; worktree()
+    # makes its folder with mkdtemp, which returns the abspath of a name in gettempdir().
+    tmp = re.escape(os.path.abspath(tempfile.gettempdir()))
+    text = re.sub(rf"{tmp}/golden-reuse-\w+/tree", "<worktree>", text)
+    text = text.replace(str(repo_dir), repo_dir.name)
+    home = str(Path.home())
+    # With HOME=/ every "/" would become "~".
+    return text.replace(home, "~") if len(home) > len("/") else text
 
 
 def _log(**fields: Any) -> None:

@@ -1,6 +1,8 @@
 import ast
 import difflib
+import json
 import re
+import sys
 import textwrap
 
 # Fixed before any run (never tuned on results): flag a pair at or above this ratio.
@@ -29,13 +31,9 @@ class _Normalizer(ast.NodeTransformer):
         if self.depth == 0:
             order: dict[str, str] = {}
 
-            # A name declared global or nonlocal is shared with another scope, so it stays.
-            kept = {
-                name
-                for n in ast.walk(node)
-                if isinstance(n, ast.Global | ast.Nonlocal)
-                for name in n.names
-            }
+            # A name declared global is the module's, so it stays. A nonlocal one is a local of
+            # an enclosing function, which this one map renames.
+            kept = {name for n in ast.walk(node) if isinstance(n, ast.Global) for name in n.names}
 
             def add(name: str) -> None:
                 if name not in kept:
@@ -62,19 +60,21 @@ class _Normalizer(ast.NodeTransformer):
                     n.id = order[n.id]
                 elif isinstance(n, ast.ExceptHandler) and n.name in order:
                     n.name = order[n.name]
+                elif isinstance(n, ast.Nonlocal):
+                    n.names = [order.get(name, name) for name in n.names]
         self.depth += 1
         self.generic_visit(node)
         self.depth -= 1
         return node
 
-    visit_FunctionDef = visit_AsyncFunctionDef = _scope  # noqa: N815
+    visit_FunctionDef = visit_AsyncFunctionDef = _scope
 
-    def visit_ClassDef(self, node: ast.ClassDef) -> ast.AST:  # noqa: N802
+    def visit_ClassDef(self, node: ast.ClassDef) -> ast.AST:
         _drop_docstring(node)
         self.generic_visit(node)
         return node
 
-    def visit_Module(self, node: ast.Module) -> ast.AST:  # noqa: N802
+    def visit_Module(self, node: ast.Module) -> ast.AST:
         _drop_docstring(node)
         self.generic_visit(node)
         return node
@@ -85,14 +85,15 @@ def normalize(src: str) -> str:
 
     Raises SyntaxError on source that does not parse. Source is dedented first, which lets a
     method cut out of a class parse, unless a column-0 line sits inside a triple-quoted string
-    (IndentationError). Names declared global or nonlocal, and nested def names, are kept.
+    (IndentationError). Names declared global, and nested def names, are kept; a name declared
+    nonlocal is renamed like the enclosing function's local it refers to.
     """
     tree = _Normalizer().visit(ast.parse(textwrap.dedent(src)))
     return ast.unparse(ast.fix_missing_locations(tree))
 
 
+# Top-level body statements of the first function, docstring excluded (nested ones do not).
 def _statements(src: str, func_id: str) -> int:
-    """Top-level body statements of the first function, docstring excluded (nested ones do not)."""
     tree = ast.parse(textwrap.dedent(src))
     fn = next(
         (n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef)), None
@@ -110,25 +111,35 @@ def near_duplicates(
 
     Similarity is difflib.SequenceMatcher(None, a, b, autojunk=False).ratio() over the regex
     tokens of normalize(); functions under 3 statements are skipped so tiny getters never match.
+    A function that normalize cannot walk within the recursion limit is skipped with a JSON log
+    line on stderr.
     """
 
     def prep(funcs: dict[str, str]) -> dict[str, list[str]]:
-        return {
-            k: _TOKEN.findall(normalize(s))
-            for k, s in funcs.items()
-            if _statements(s, k) >= MIN_STATEMENTS
-        }
+        tokens: dict[str, list[str]] = {}
+        for k, s in funcs.items():
+            if _statements(s, k) < MIN_STATEMENTS:
+                continue
+            try:
+                tokens[k] = _TOKEN.findall(normalize(s))
+            # Agent-written code can nest deeper than the visitor recurses (a 600-term sum).
+            except RecursionError as err:
+                _log(function=k, error=f"RecursionError: {err}")
+        return tokens
 
     old = prep(existing)
     out: list[tuple[str, str, float]] = []
     for nid, a in prep(new).items():
         for eid, b in old.items():
-            if not (0.7 <= len(a) / len(b) <= 1 / 0.7):  # token counts within 30 %
-                continue
             m = difflib.SequenceMatcher(None, a, b, autojunk=False)
+            # Each quick ratio is an upper bound of ratio(), cheapest first.
             if m.real_quick_ratio() < threshold or m.quick_ratio() < threshold:
                 continue
             r = m.ratio()
             if r >= threshold:
                 out.append((nid, eid, round(r, 3)))
     return sorted(out, key=lambda t: (-t[2], t[0], t[1]))
+
+
+def _log(**fields: str) -> None:
+    print(json.dumps(fields, sort_keys=True), file=sys.stderr, flush=True)
