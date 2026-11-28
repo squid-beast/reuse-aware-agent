@@ -1,12 +1,22 @@
 import json
+import re
 import subprocess
+from dataclasses import replace
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from eval.golden_reuse import Func, list_functions
 from index.build_index import build_index, indexed
-from index.retrieve import TfidfRetriever, doc_text
+from index.retrieve import (
+    MODEL,
+    QUERY_PREFIX,
+    EmbeddingRetriever,
+    SentenceTransformerEncoder,
+    TfidfRetriever,
+    doc_text,
+)
 
 PACKAGE_FILE = (
     "def first(a, b):\n"
@@ -26,29 +36,8 @@ PACKAGE_FILE = (
     "        return len(self.value)\n"
 )
 
-# Each distractor shares one or two words with the T05 query; "whitespace" reaches
-# normalize_whitespace only through its name, split into words.
-TEXT_FILE = (
-    "def normalize_whitespace(text: str) -> str:\n"
-    '    """Strip the ends, collapse inner runs of spaces to one and lowercase the text."""\n'
-    '    return " ".join(text.split()).lower()\n'
-    "\n"
-    "\n"
-    "def strip_comments(source: str) -> str:\n"
-    '    """Strip comments and blank lines from source."""\n'
-    "    return source\n"
-    "\n"
-    "\n"
-    "def lowercase_keys(mapping: dict) -> dict:\n"
-    '    """Return a copy of mapping with lowercase keys."""\n'
-    "    return mapping\n"
-    "\n"
-    "\n"
-    "class Tokenizer:\n"
-    "    def split_words(self, text: str) -> list:\n"
-    '        """Split text on whitespace."""\n'
-    "        return text.split()\n"
-)
+# Shared with the integration test, which ranks the same functions with the real model.
+TEXT_FILE = (Path(__file__).parent / "fixtures" / "index" / "text.py").read_text(encoding="utf-8")
 
 
 def _write(root: Path, files: dict[str, str | bytes]) -> None:
@@ -63,6 +52,19 @@ def _write(root: Path, files: dict[str, str | bytes]) -> None:
 
 def _git(cwd: Path, *args: str) -> None:
     subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True)
+
+
+class BagOfWords:
+    # A fake encoder: one count per vocabulary word, and a record of every text it encodes.
+    vocab = ("strip", "lowercase", "whitespace", "text", "comments", "keys", "split", "words")
+
+    def __init__(self) -> None:
+        self.seen: list[str] = []
+
+    def encode(self, texts: list[str]) -> np.ndarray:
+        self.seen += texts
+        words = [re.findall(r"[a-z]+", text.lower()) for text in texts]
+        return np.array([[w.count(v) for v in self.vocab] for w in words], dtype=float)
 
 
 def test_T04_index_entries(tmp_path: Path) -> None:
@@ -204,3 +206,60 @@ def test_top_k_bounds_and_ties() -> None:
         retriever.top_k("zzz qqq")
     with pytest.raises(ValueError, match="no function"):
         TfidfRetriever([])
+
+
+def test_T05_embeddings_rank_helper_first() -> None:
+    funcs = list_functions(TEXT_FILE, "text.py")
+    encoder = BagOfWords()
+    ranked = EmbeddingRetriever(funcs, encoder=encoder).top_k("strip and lowercase whitespace")
+    assert ranked[0].name == "normalize_whitespace"
+    # Documents reach the encoder as doc_text, and the query with the prefix exactly once.
+    assert encoder.seen == [doc_text(f) for f in funcs] + [
+        QUERY_PREFIX + "strip and lowercase whitespace"
+    ]
+
+
+def test_embedding_top_k_bounds_and_ties() -> None:
+    # Three functions with the same text, out of order: ties go by (path, line).
+    same = [
+        Func("parse", "parse", "b.py", 1, "parse(text)", "Parse text."),
+        Func("parse", "parse", "a.py", 9, "parse(text)", "Parse text."),
+        Func("parse", "parse", "a.py", 2, "parse(text)", "Parse text."),
+    ]
+    retriever = EmbeddingRetriever(same, encoder=BagOfWords())
+    ranked = retriever.top_k("parse text", k=5)
+    assert [(f.path, f.line) for f in ranked] == [("a.py", 2), ("a.py", 9), ("b.py", 1)]
+    assert retriever.top_k("parse text", k=1) == ranked[:1]
+    for k in (0, -1):
+        with pytest.raises(ValueError, match="k must be at least 1"):
+            retriever.top_k("parse text", k=k)
+    # A zero vector has no direction, so its cosine with anything is undefined.
+    with pytest.raises(ValueError, match="zero"):
+        retriever.top_k("zzz")
+    with pytest.raises(ValueError, match="no function"):
+        EmbeddingRetriever([], encoder=BagOfWords())
+    # Remote code runs only from the reviewed commit; the check comes before any model import.
+    with pytest.raises(ValueError, match="trusted only"):
+        SentenceTransformerEncoder(MODEL, "0" * 40)
+
+
+def test_embedding_cache_encodes_each_document_once(tmp_path: Path) -> None:
+    funcs = list_functions(TEXT_FILE, "text.py")
+    first = BagOfWords()
+    ranked = EmbeddingRetriever(funcs, encoder=first, cache_dir=tmp_path).top_k("strip text")
+    assert len(first.seen) == len(funcs) + 1
+    assert sorted(p.suffix for p in tmp_path.iterdir()) == [".json", ".npy"]
+    # A second retriever over the same functions reads every document vector from the cache.
+    second = BagOfWords()
+    again = EmbeddingRetriever(funcs, encoder=second, cache_dir=tmp_path).top_k("strip text")
+    assert again == ranked
+    assert second.seen == [QUERY_PREFIX + "strip text"]
+    # Only a function whose text changed is encoded again.
+    changed = [replace(funcs[0], doc="Collapse runs of whitespace."), *funcs[1:]]
+    third = BagOfWords()
+    EmbeddingRetriever(changed, encoder=third, cache_dir=tmp_path)
+    assert third.seen == [doc_text(changed[0])]
+    # Another revision is another model: nothing is shared.
+    other = BagOfWords()
+    EmbeddingRetriever(funcs, encoder=other, revision="other", cache_dir=tmp_path)
+    assert other.seen == [doc_text(f) for f in funcs]
