@@ -1,5 +1,6 @@
 import json
 import subprocess
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -298,7 +299,7 @@ def test_task_metrics_counts_library_files_only(tmp_path: Path) -> None:
     assert [got[k] for k in (*keys, "near_duplicates")] == ["resolved", 0, 0.0, 0.0, 0, 0]
 
 
-def test_task_metrics_outcomes(tmp_path: Path) -> None:
+def test_task_metrics_outcomes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo, base, patch = _repo(tmp_path)
     run = _run(tmp_path, patch)
 
@@ -352,6 +353,13 @@ def test_task_metrics_outcomes(tmp_path: Path) -> None:
 
     # A patch that does not apply at base_commit: the reuse and function counts stay empty.
     bad = patch.replace(" def greet(name):", " def greeting(name):")
+    # The harness report grades t1 as resolved and wins over our strict PatchError; the reuse
+    # cells stay empty and the error keeps the text.
+    graded = _measure(run, repo, base, "t1", bad, {"normalize_whitespace"})
+    assert (graded["outcome"], graded["resolved"]) == ("resolved", True)
+    assert graded["reuse_recall"] is None
+    assert graded["error"].startswith("PatchError: ")
+    (run / "grades").rename(tmp_path / "grades-elsewhere")
     t1 = _measure(run, repo, base, "t1", bad, {"normalize_whitespace"})
     assert t1["outcome"] == "patch_error"
     assert t1["error"].startswith("PatchError: ") and "\n" not in t1["error"]
@@ -359,6 +367,18 @@ def test_task_metrics_outcomes(tmp_path: Path) -> None:
         assert t1[key] is None, key
     assert t1["near_duplicates"] is None
     assert (t1["golden_size"], t1["steps"], t1["resolve_time_s"]) == (2, 3, 20.4)
+    # The exit status of a run that did not submit stays, first; no repo path or home directory
+    # reaches the CSV. TMPDIR and HOME are moved so the worktree path sits under the home.
+    (tmp_path / "tmp").mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path / "tmp"))
+    monkeypatch.setenv("HOME", str(tmp_path))
+    _traj(run, "t1", 0.88, 3, "LimitsExceeded")
+    t1 = _measure(run, repo, base, "t1", bad, {"normalize_whitespace"})
+    assert t1["outcome"] == "patch_error"
+    assert t1["error"].startswith("LimitsExceeded; PatchError: ")
+    assert str(repo) not in t1["error"] and repo.name in t1["error"]
+    assert "~/tmp/golden-reuse-" in t1["error"] and str(tmp_path) not in t1["error"]
+    _traj(run, "t1", 0.88, 3, "Submitted")
     # A patch git does not read file by file as its diff --git lines say is not measured, so a
     # file's diff never goes out with a test file's: here a test file's diff without a diff
     # --git line, and a test file's hunk that claims one line more than it has.
@@ -368,9 +388,18 @@ def test_task_metrics_outcomes(tmp_path: Path) -> None:
         assert (t1["outcome"], t1["reuse_recall"]) == ("patch_error", None)
 
     # No harness report: resolved stays empty and the outcome is not_graded, never unresolved.
-    (run / "grades").rename(tmp_path / "grades-elsewhere")
     t1 = _measure(run, repo, base, "t1", patch, {"normalize_whitespace"})
     assert (t1["outcome"], t1["resolved"], t1["reuse_recall"]) == ("not_graded", None, 0.5)
+
+
+def test_task_metrics_notes_skipped_files(tmp_path: Path) -> None:
+    # A library file the patch leaves unparsable is skipped by golden_reuse: the measure is
+    # partial, and the CSV's error says so.
+    repo, base, patch = _repo(tmp_path, {**AFTER, "pkg/app.py": "def broken(:\n"})
+    run = _run(tmp_path, patch)
+    t1 = _measure(run, repo, base, "t1", patch, {"normalize_whitespace"})
+    assert t1["outcome"] == "resolved"
+    assert t1["error"] == "skipped 1 files"
 
 
 def test_task_metrics_raises(tmp_path: Path) -> None:

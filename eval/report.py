@@ -9,6 +9,8 @@ from collections import Counter
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
+from eval.metrics import OUTCOMES
+
 ROOT = Path(__file__).resolve().parent.parent
 STATUS_FILE = Path("reports/test-status.json")
 JUNIT = {"unit": Path("reports/junit.xml"), "integration": Path("reports/junit-integration.xml")}
@@ -92,23 +94,23 @@ TEST_CASES: list[tuple[str, str, str, str, str]] = [
     (
         "T07",
         "Duplicate detector",
-        "New function = an existing one with renamed variables, plus one unrelated function",
-        "First is flagged, second is not",
+        "A renamed copy of a function; copies of getters under 3 statements; an unrelated one",
+        "The renamed copy is flagged; the getters and the unrelated function are not",
         "1 flag, 0 false flags",
     ),
     (
         "T08",
         "Cost reader",
-        "`.traj.json` with and without `info.model_stats.instance_cost`",
-        "Reads the value; a missing value raises an error",
+        "`.traj.json` with cost and calls, or one missing, non-numeric, NaN, infinite, negative",
+        "Reads the value; any bad value raises an error",
         "Never returns 0 silently",
     ),
     (
         "T09",
         "Semgrep wrapper",
-        "Semgrep JSON with 1 finding, and a clean one",
-        "Counts 1 and 0",
-        "Exact counts",
+        "Semgrep JSON with findings, a clean one, and scan errors or no `errors` key",
+        "Counts per severity; an error or warn level scan error, or a missing key, raises",
+        "Exact counts, no silent 0",
     ),
     (
         "T10",
@@ -344,7 +346,8 @@ def results_table(root: Path) -> str:
     recall, mean strict recall (tasks with a strict set), near-duplicates, mean steps, mean
     tokens in and out, total cost in USD and the median of the per-task latency p50; means and
     totals skip empty cells, and a column with no value reads "n/a". Returns "No runs yet."
-    when runs.csv has no data row. Raises ValueError when a (run_id, task_id) repeats in a file
+    when runs.csv has no data row. Raises ValueError when an outcome is not one of
+    eval.metrics.OUTCOMES, or when a (run_id, task_id) repeats in a file
     or the two files do not list the same (run_id, task_id) rows with the same variant.
     """
     runs = _keyed(root / RUNS_CSV)
@@ -375,6 +378,11 @@ def _keyed(path: Path) -> dict[tuple[str, str], dict[str, str]]:
 
 def _summary(run_id: str, variant: str, tasks: list[dict[str, str]]) -> tuple[str, ...]:
     outcomes = [t["outcome"] for t in tasks]
+    # A misspelt outcome would otherwise count as not resolved and lower the rate silently.
+    if unknown := sorted(set(outcomes) - OUTCOMES):
+        raise ValueError(
+            f"run {run_id} {variant}: unknown outcome {unknown}; known: {sorted(OUTCOMES)}"
+        )
     # Without a harness report the share is unknown, not 0.
     if "not_graded" in outcomes:
         resolved = "not graded"

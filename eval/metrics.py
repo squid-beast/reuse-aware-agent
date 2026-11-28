@@ -84,6 +84,8 @@ _GRADES = (
     ("unresolved", "unresolved_ids"),
     ("harness_error", "error_ids"),
 )
+# Every outcome task_metrics returns; eval.report rejects any other.
+OUTCOMES = frozenset({"no_patch", "patch_error", "not_graded", *(name for name, _ in _GRADES)})
 # Above this share of the calls.jsonl cost, mini-swe-agent's own count disagrees.
 COST_TOLERANCE = 0.01
 # Each file of a git diff starts on such a line. A hunk line starts with " ", "+", "-" or "\",
@@ -139,12 +141,16 @@ def task_metrics(
     files that exist only after the library part; near_duplicates counts those that
     `near_duplicates` pairs with a base_commit function of those files that it leaves as it was.
 
-    outcome is no_patch for an empty patch (reuse 0); patch_error when golden_reuse raises
+    outcome is no_patch for an empty patch (reuse 0); else resolved, unresolved or harness_error
+    (the report's error_ids) from the harness report in grades/ when it grades the task, even
+    when the library part gave a PatchError (reuse and function counts stay empty, the error in
+    `error`: the harness applies patches more laxly); else patch_error when golden_reuse raises
     PatchError on the library part, or when git does not read the patch file by file as its
-    diff --git lines say (reuse and function counts empty, the error in `error`); else
-    resolved, unresolved or harness_error (the report's error_ids) from the harness report in
-    grades/, or not_graded when there is none, with `resolved` empty, never false. `error` also
-    holds the trajectory's exit status when it is not Submitted, or "no trajectory".
+    diff --git lines say; else not_graded when there is no report, with `resolved` empty, never
+    false. `error` holds
+    the trajectory's exit status when it is not Submitted, or "no trajectory"; then, after "; ",
+    the PatchError text and "skipped N files" when golden_reuse skipped files, so the CSV shows a
+    partial measure. repo_dir is written as its name and the home directory as "~".
 
     Raises ValueError for an empty golden set, a cost gap above 1 %, a trajectory missing
     although the task has calls or a patch, a patch with no call, more than one report in
@@ -205,10 +211,13 @@ def task_metrics(
         except PatchError as err:
             patch_error = err
             hits = recall = strict = new = near = None
-            error = _one_line(f"PatchError: {err}")
+            # The exit status stays, first: a patch that fails here may come from a crashed run.
+            error = _one_line("; ".join(filter(None, [error, f"PatchError: {err}"])))
     if result is not None:
         if result.skipped:
             _log(task_id=task_id, skipped=result.skipped)
+            # The CSV must show that the measure is partial.
+            error = "; ".join(filter(None, [error, f"skipped {len(result.skipped)} files"]))
         hits = len(result.reuse & golden)
         recall = hits / len(golden)
         if strict_size:
@@ -216,16 +225,24 @@ def task_metrics(
         new, near = _new_and_near(repo_dir, base_commit, library, task_id)
 
     resolved = None if report is None else task_id in report["resolved_ids"]
+    # The harness has its own, laxer patch application (--3way, --reject, patch --fuzz), so a
+    # patch our strict check rejects can still be graded; its grade then wins, and the
+    # PatchError stays in `error` with the reuse cells empty.
+    grade = (
+        None
+        if report is None
+        else next((name for name, ids in _GRADES if task_id in report[ids]), None)
+    )
     if not has_patch:
         outcome = "no_patch"
+    elif grade is not None:
+        outcome = grade
     elif patch_error is not None:
         outcome = "patch_error"
     elif report is None:
         outcome = "not_graded"
     else:
-        outcome = next((name for name, ids in _GRADES if task_id in report[ids]), None)
-        if outcome is None:
-            raise ValueError(f"the harness report in {run_dir / 'grades'} does not grade {task_id}")
+        raise ValueError(f"the harness report in {run_dir / 'grades'} does not grade {task_id}")
 
     return {
         "task_id": task_id,
@@ -239,7 +256,8 @@ def task_metrics(
         "cost_usd": cost,
         "latency_p50_ms": p50,
         "latency_p95_ms": p95,
-        "error": error,
+        # runs.csv is committed: a repo path or home directory would name the machine and user.
+        "error": error.replace(str(repo_dir), repo_dir.name).replace(str(Path.home()), "~"),
         "golden_size": len(golden),
         "reuse_hits": hits,
         "reuse_recall": recall,

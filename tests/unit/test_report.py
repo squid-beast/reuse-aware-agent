@@ -274,3 +274,9 @@ def test_results_table_per_run_and_variant(tmp_path: Path) -> None:
         _csv(reuse, broken)
         with pytest.raises(ValueError, match="reuse.csv"):
             report.results_table(tmp_path)
+
+    # A misspelt outcome is an error, not a silent "not resolved".
+    _csv(reuse, reuse_rows[:1])
+    _csv(runs, [row("r2", "tfidf", "t1", outcome="resolvd", **paid)])
+    with pytest.raises(ValueError, match="resolvd"):
+        report.results_table(tmp_path)

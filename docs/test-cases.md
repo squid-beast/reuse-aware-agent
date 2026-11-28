@@ -14,9 +14,9 @@ The T rows are pytest tests for this repo's own code. The E rows are the experim
 | T04 | Indexer | Package file with 2 functions and 1 class method, plus `tests/test_x.py` and an `__init__` method | 3 entries, each with file, line, qualname and signature; test code and dunder methods left out | Count = 3; file, qualname and signature non-empty, line > 0 | pass |
 | T05 | Retriever | Issue text "strip and lowercase whitespace"; fixture has `normalize_whitespace` | The obvious helper ranks first | Rank 1 | pass |
 | T06 | Dataset writer | One original task record | Only `problem_statement` changes, by an appended block | Every other field byte-equal | pass |
-| T07 | Duplicate detector | New function = an existing one with renamed variables, plus one unrelated function | First is flagged, second is not | 1 flag, 0 false flags | pass |
-| T08 | Cost reader | `.traj.json` with and without `info.model_stats.instance_cost` | Reads the value; a missing value raises an error | Never returns 0 silently | pass |
-| T09 | Semgrep wrapper | Semgrep JSON with 1 finding, and a clean one | Counts 1 and 0 | Exact counts | pass |
+| T07 | Duplicate detector | A renamed copy of a function; copies of getters under 3 statements; an unrelated one | The renamed copy is flagged; the getters and the unrelated function are not | 1 flag, 0 false flags | pass |
+| T08 | Cost reader | `.traj.json` with cost and calls, or one missing, non-numeric, NaN, infinite, negative | Reads the value; any bad value raises an error | Never returns 0 silently | pass |
+| T09 | Semgrep wrapper | Semgrep JSON with findings, a clean one, and scan errors or no `errors` key | Counts per severity; an error or warn level scan error, or a missing key, raises | Exact counts, no silent 0 | pass |
 | T10 | Env check | `ANTHROPIC_API_KEY` empty, `MODEL` absent, `SPEND_CAP_USD` whitespace only; one key set | The run stops at start | `MissingEnv` names every missing, empty or whitespace-only key; set keys pass | pass |
 | T11 | LLM adapter | Fake model calls with known usage and cost | Every call records timing, tokens and cost | One log row per call with latency, tokens in and out, and cost | pass |
 | T12 | LLM adapter | A fake model call that always fails | Retries stop at the cap | At most 3 attempts, then the error is raised | pass |

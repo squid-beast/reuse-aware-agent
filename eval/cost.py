@@ -5,6 +5,7 @@ The agent writes `info.model_stats.instance_cost` and `info.model_stats.api_call
 """
 
 import json
+import math
 from pathlib import Path
 
 
@@ -18,9 +19,10 @@ def _stat(traj_path: Path, key: str) -> int | float:
         v = data["info"]["model_stats"][key]
     except (KeyError, TypeError) as e:
         raise MissingCost(f"{traj_path}: info.model_stats.{key} is missing") from e
-    # bool is an int subclass; a flag is not a cost.
-    if isinstance(v, bool) or not isinstance(v, int | float):
-        raise MissingCost(f"{traj_path}: info.model_stats.{key} is not a number: {v!r}")
+    # bool is an int subclass; a flag is not a cost. json.loads accepts NaN and Infinity, and a
+    # NaN would slip past every comparison downstream.
+    if isinstance(v, bool) or not isinstance(v, int | float) or not math.isfinite(v) or v < 0:
+        raise MissingCost(f"{traj_path}: info.model_stats.{key} is not a finite number >= 0: {v!r}")
     return v
 
 

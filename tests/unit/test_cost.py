@@ -28,3 +28,13 @@ def test_T08_cost_present_and_missing(tmp_path: Path) -> None:
     (tmp_path / "no-info.json").write_text("{}")
     with pytest.raises(MissingCost):
         instance_cost(tmp_path / "no-info.json")
+
+
+def test_T08_not_finite_negative_or_flag_raises(tmp_path: Path) -> None:
+    # json.loads accepts NaN and Infinity; a NaN cost would also slip past a 1 % comparison.
+    for cost in (float("nan"), float("inf"), -1.5, True):
+        with pytest.raises(MissingCost):
+            instance_cost(_traj(tmp_path, {"instance_cost": cost, "api_calls": 1}))
+    for calls in (float("nan"), float("inf"), -3, True):
+        with pytest.raises(MissingCost):
+            api_calls(_traj(tmp_path, {"instance_cost": 0.1, "api_calls": calls}))
