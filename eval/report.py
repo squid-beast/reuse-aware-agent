@@ -44,9 +44,11 @@ TEST_CASES: list[tuple[str, str, str, str, str]] = [
     (
         "T04",
         "Indexer",
-        "Fixture with 2 functions and 1 class method",
-        "3 entries, each with file, line and signature",
-        "Count = 3, no empty fields",
+        "Package file with 2 functions and 1 class method, plus `tests/test_x.py` and an "
+        "`__init__` method",
+        "3 entries, each with file, line, qualname and signature; test code and dunder methods "
+        "left out",
+        "Count = 3; file, qualname and signature non-empty, line > 0",
     ),
     (
         "T05",

@@ -71,7 +71,7 @@ class GoldenResult:
     skipped: list[str]
 
 
-def list_functions(source: str, path: str) -> list[Func]:
+def list_functions(source: str | bytes, path: str) -> list[Func]:
     """Return every function and method defined in `source`, nested ones too, in source order.
 
     `qualname` follows Python's `__qualname__` (`Cls.method`, `outer.<locals>.inner`), so

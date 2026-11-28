@@ -11,6 +11,14 @@
     "integration": "not run",
     "unit": "pass"
   },
+  "T04": {
+    "integration": "not run",
+    "unit": "pass"
+  },
+  "T05": {
+    "integration": "not run",
+    "unit": "pass"
+  },
   "T10": {
     "integration": "not run",
     "unit": "pass"

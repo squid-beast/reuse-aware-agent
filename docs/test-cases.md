@@ -11,8 +11,8 @@ The T rows are pytest tests for this repo's own code. The E rows are the experim
 | T01 | Reuse extractor | Fixture repo with `utils.normalize()`; patch adds a call `normalize(x)` | Golden reuse set = {normalize} | Exact set match | pass |
 | T02 | Reuse extractor | Patch calls only `len()` and `os.path.join()`; a second patch calls `", ".join(x)`, `items.append(y)`, `kwargs.get("k")`, `s.lower()`, `self.get()` and `utils.get()`, names the repo also defines | Built-ins, standard library and builtin-type methods are excluded, unless called on `self`, `cls`, `super()` or a repo import | Reuse set empty for the first patch; {get} for the second | pass |
 | T03 | Reuse extractor | Patch defines `helper()` and calls it | `helper` counts as a new function, not reuse | Reuse set empty; new functions = 1 | pass |
-| T04 | Indexer | Fixture with 2 functions and 1 class method | 3 entries, each with file, line and signature | Count = 3, no empty fields | not run |
-| T05 | Retriever | Issue text "strip and lowercase whitespace"; fixture has `normalize_whitespace` | The obvious helper ranks first | Rank 1 | not run |
+| T04 | Indexer | Package file with 2 functions and 1 class method, plus `tests/test_x.py` and an `__init__` method | 3 entries, each with file, line, qualname and signature; test code and dunder methods left out | Count = 3; file, qualname and signature non-empty, line > 0 | pass |
+| T05 | Retriever | Issue text "strip and lowercase whitespace"; fixture has `normalize_whitespace` | The obvious helper ranks first | Rank 1 | pass |
 | T06 | Dataset writer | One original task record | Only `problem_statement` changes, by an appended block | Every other field byte-equal | not run |
 | T07 | Duplicate detector | New function = an existing one with renamed variables, plus one unrelated function | First is flagged, second is not | 1 flag, 0 false flags | not run |
 | T08 | Cost reader | `.traj.json` with and without `info.model_stats.instance_cost` | Reads the value; a missing value raises an error | Never returns 0 silently | not run |
