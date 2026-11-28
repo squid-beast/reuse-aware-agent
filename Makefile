@@ -1,4 +1,4 @@
-.PHONY: setup lint fmt test test-integration smoke report
+.PHONY: setup lint fmt test test-integration smoke report tasks
 
 setup:
 	uv sync
@@ -30,3 +30,7 @@ smoke:
 
 report:
 	uv run python -m eval.report
+
+# Needs network (GitHub, Hugging Face); resumable through .cache/golden.
+tasks:
+	uv run python -m eval.select_tasks --n 30 --seed 0 --out data/tasks.json

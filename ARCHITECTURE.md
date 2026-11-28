@@ -25,12 +25,13 @@ paper/         PAPER.md, claims.md
 tests/         unit/ (run by CI), integration/ (marked, never run by CI)
 .claude/       settings.json, commands/
 .github/       CI workflow, PR template
+.cache/        repos/ (blobless partial clones of the task repos), golden/ (per-task golden sets, stamped); not committed
 ```
 
 ## Flow
 select → index → retrieve → datasets → [later, on the x86_64 host] run → grade → eval → report
 
-1. **select** (PR 3): the golden reuse set of each task, from the human patch: functions called on added lines that were defined before the patch and are not newly defined by it, minus builtins and the standard library. A stricter variant (per file, calls added minus calls removed) is kept alongside as `reuse_strict`. A seeded selection writes `data/tasks.json`.
+1. **select** (PR 3): the golden reuse set of each task, from the human patch: functions called on added lines that were defined before the patch and are not newly defined by it. Left out: builtins called by bare name, calls through a name imported from the standard library or a third-party package, dunder names, and builtin-type method names (`str`, `list`, `dict`, ...) unless called on `self`, `cls`, `super()` or a name imported from the repo (such as a repo module). A stricter variant (per file, calls added minus calls removed) is kept alongside as `reuse_strict`, and the set without the builtin-type method rule as `reuse_unfiltered`, for audit. An audit, `data/golden_audit.json`, removes per task each name whose call in the patch does not resolve to a function or method defined in the repository, with the call site as the reason; `golden` and `golden_strict` are `reuse` and `reuse_strict` minus those names. The selection applies the audit after the `.cache/golden` cache, so a change to the audit needs no `EXTRACTOR_VERSION` bump. A seeded selection keeps the first 30 tasks whose `golden` set is not empty, marks a kept task the audit does not list `audited: false`, and writes `data/tasks.json`.
 2. **index** (PR 4): every function of the task repository at `base_commit`, with file, line and signature.
 3. **retrieve** (PR 4): the top 5 functions for the issue text, by TF-IDF and by CodeRankEmbed.
 4. **datasets** (PR 5): one task file per variant. Only `problem_statement` changes, by an appended block.
@@ -41,7 +42,7 @@ select → index → retrieve → datasets → [later, on the x86_64 host] run �
 
 ## External services
 - Hugging Face Hub: the dataset and the embedding model, each at its pinned revision.
-- GitHub: the task repositories at `base_commit`, for the function index.
+- GitHub: the task repositories at `base_commit`, for the golden sets (PR 3) and the function index (PR 4).
 - Anthropic, through LiteLLM: every model call, metered by the adapter. Needs `ANTHROPIC_API_KEY` in `.env`.
 - Docker Hub: the SWE-bench task images, pulled only on the x86_64 host.
 
@@ -55,8 +56,9 @@ select → index → retrieve → datasets → [later, on the x86_64 host] run �
 | `make test-integration` | the `@pytest.mark.integration` tests | 1 |
 | `make smoke` | placeholder that exits 1 until the x86_64 host is set up (PR 7) | 1 |
 | `make report` | rebuilds the generated blocks offline | 1, extended in 6 |
+| `make tasks` | seeded task selection into `data/tasks.json`, written only when all 30 are found (an early stop exits non-zero and leaves the file as it was); needs GitHub and Hugging Face; resumes from `.cache/golden` | 3 |
 
-PR 3 (task selection) and PR 5 (datasets) each add the target for their step. The run and grade targets arrive with the x86_64 host, from PR 7.
+PR 5 (datasets) adds the target for its step. The run and grade targets arrive with the x86_64 host, from PR 7.
 
 ## Gotchas
 - Never pull SWE-bench images on the Mac. They are x86_64 images and large; agent runs and grading happen on the x86_64 Linux host, which needs at least 120 GB free.
@@ -64,3 +66,4 @@ PR 3 (task selection) and PR 5 (datasets) each add the target for their step. Th
 - mini-swe-agent's `--filter` uses `re.match`, which anchors only at the start. Anchor both ends: `^(id1|id2)$`.
 - Unknown mini-swe-agent config keys are ignored without an error; check config keys in code.
 - Claude 5.5 models reject sampling parameters: a non-default `temperature`, `top_p` or `top_k` returns HTTP 400. Never set them.
+- Bump `EXTRACTOR_VERSION` in `eval/golden_reuse.py` on any change to the golden rule: `make tasks` then recomputes every task cached in `.cache/golden`. Never delete `.cache/golden` to force that.

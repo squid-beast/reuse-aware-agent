@@ -1,0 +1,26 @@
+diff --git a/app.py b/app.py
+index a9af1ab..3bca089 100644
+--- a/app.py
++++ b/app.py
+@@ -1,3 +1,6 @@
++import numpy as np
++from numpy import asarray
++
+ from utils import Bag, normalize
+ 
+ 
+@@ -10,12 +13,12 @@ def shout(text: str) -> str:
+ 
+ 
+ def where(parts: list[str]) -> str:
+-    return "/".join(parts)
++    return str(np.asarray(parts))
+ 
+ 
+ class Box(Bag):
+     def __init__(self, items: list[str]) -> None:
+-        self.items = items
++        super().__init__(asarray(items))
+ 
+     def helper(self) -> list[str]:
+         # Same name as the top-level helper the T03 patch adds to this file.

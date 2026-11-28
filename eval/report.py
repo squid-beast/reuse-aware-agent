@@ -27,9 +27,12 @@ TEST_CASES: list[tuple[str, str, str, str, str]] = [
     (
         "T02",
         "Reuse extractor",
-        "Patch calls only `len()` and `os.path.join()`",
-        "Built-ins and standard library are excluded",
-        "Reuse set is empty",
+        'Patch calls only `len()` and `os.path.join()`; a second patch calls `", ".join(x)`, '
+        '`items.append(y)`, `kwargs.get("k")`, `s.lower()`, `self.get()` and `utils.get()`, '
+        "names the repo also defines",
+        "Built-ins, standard library and builtin-type methods are excluded, unless called on "
+        "`self`, `cls`, `super()` or a repo import",
+        "Reuse set empty for the first patch; {get} for the second",
     ),
     (
         "T03",
@@ -154,7 +157,7 @@ TEST_CASES: list[tuple[str, str, str, str, str]] = [
         "E02",
         "CS1 reuse",
         "Same runs",
-        "Reuse-aware calls more of the golden reuse set",
+        "Reuse-aware calls more of the audited golden set",
         "Mean reuse recall higher, shown per task",
     ),
     (

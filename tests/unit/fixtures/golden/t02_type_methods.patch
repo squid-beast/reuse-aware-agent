@@ -1,0 +1,12 @@
+diff --git a/store.py b/store.py
+index 426cfd2..77f2881 100644
+--- a/store.py
++++ b/store.py
+@@ -16,4 +16,6 @@ class Store:
+         return [utils.normalize(item) for item in self.items]
+ 
+     def describe(self, s: str, x: list[str], y: str, **kwargs: str) -> str:
+-        return kwargs.get("s", s) + kwargs.get("y", y)
++        items = [s.lower(), self.get(), utils.get(), kwargs.get("k")]
++        items.append(y)
++        return ", ".join(x + items)

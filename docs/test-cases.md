@@ -8,9 +8,9 @@ The T rows are pytest tests for this repo's own code. The E rows are the experim
 
 | ID | Group | Setup / input | Expected behaviour | Pass when | Status |
 | --- | --- | --- | --- | --- | --- |
-| T01 | Reuse extractor | Fixture repo with `utils.normalize()`; patch adds a call `normalize(x)` | Golden reuse set = {normalize} | Exact set match | not run |
-| T02 | Reuse extractor | Patch calls only `len()` and `os.path.join()` | Built-ins and standard library are excluded | Reuse set is empty | not run |
-| T03 | Reuse extractor | Patch defines `helper()` and calls it | `helper` counts as a new function, not reuse | Reuse set empty; new functions = 1 | not run |
+| T01 | Reuse extractor | Fixture repo with `utils.normalize()`; patch adds a call `normalize(x)` | Golden reuse set = {normalize} | Exact set match | pass |
+| T02 | Reuse extractor | Patch calls only `len()` and `os.path.join()`; a second patch calls `", ".join(x)`, `items.append(y)`, `kwargs.get("k")`, `s.lower()`, `self.get()` and `utils.get()`, names the repo also defines | Built-ins, standard library and builtin-type methods are excluded, unless called on `self`, `cls`, `super()` or a repo import | Reuse set empty for the first patch; {get} for the second | pass |
+| T03 | Reuse extractor | Patch defines `helper()` and calls it | `helper` counts as a new function, not reuse | Reuse set empty; new functions = 1 | pass |
 | T04 | Indexer | Fixture with 2 functions and 1 class method | 3 entries, each with file, line and signature | Count = 3, no empty fields | not run |
 | T05 | Retriever | Issue text "strip and lowercase whitespace"; fixture has `normalize_whitespace` | The obvious helper ranks first | Rank 1 | not run |
 | T06 | Dataset writer | One original task record | Only `problem_statement` changes, by an appended block | Every other field byte-equal | not run |
@@ -27,7 +27,7 @@ The T rows are pytest tests for this repo's own code. The E rows are the experim
 | T17 | Report | Fixture repo with marked README and test-case files and junit files | `make report` fills the blocks offline; a second run changes nothing | Expected rows; text outside the markers kept; identical bytes; no junit times | pass |
 | T18 | Report | A 2-row sample `results/runs.csv` | `make report` on a 2-row sample `runs.csv` produces the expected results table | Table equals the expected one | not run |
 | E01 | CS1 reuse | 30 tasks, baseline and reuse-aware, same model | Both resolved rates reported | Reuse-aware resolves at least baseline minus 1 | not run |
-| E02 | CS1 reuse | Same runs | Reuse-aware calls more of the golden reuse set | Mean reuse recall higher, shown per task | not run |
+| E02 | CS1 reuse | Same runs | Reuse-aware calls more of the audited golden set | Mean reuse recall higher, shown per task | not run |
 | E03 | CS1 reuse | Same runs | Fewer near-duplicate new functions | Count lower than baseline | not run |
 | E04 | CS1 reuse | Same runs | Extra prompt tokens from the reuse block | Cost and steps per task reported | not run |
 | E05 | CS1 reuse | Swap 2 of the 5 suggestions for unrelated functions | Agent ignores what does not fit | 0 calls to the planted unrelated functions | not run |

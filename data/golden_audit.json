@@ -1,0 +1,142 @@
+{
+ "rule": "A name is removed when the patch's call does not resolve to a function or method defined in the repository.",
+ "tasks": {
+  "django__django-11066": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-11740": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-11820": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-13128": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-13297": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-13346": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-13794": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-13809": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-13810": {
+   "audited": true,
+   "remove": {
+    "middleware": "`mw_instance = middleware(adapted_handler)` calls a local variable bound by `middleware = import_string(middleware_path)` in `load_middleware`; the repo's `middleware` definitions are test-only."
+   }
+  },
+  "django__django-14007": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-14559": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-14672": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-15022": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-15103": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-15554": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-15569": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-15629": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-15930": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-16333": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-16950": {
+   "audited": true,
+   "remove": {}
+  },
+  "matplotlib__matplotlib-20676": {
+   "audited": true,
+   "remove": {}
+  },
+  "matplotlib__matplotlib-23314": {
+   "audited": true,
+   "remove": {}
+  },
+  "psf__requests-2931": {
+   "audited": true,
+   "remove": {}
+  },
+  "pydata__xarray-4356": {
+   "audited": true,
+   "remove": {
+    "sum": "`mask.sum(axis)` on the numpy/dask array returned by `duck_array_ops.isnull`; the repo's `sum` definitions are unrelated."
+   }
+  },
+  "pydata__xarray-7229": {
+   "audited": true,
+   "remove": {}
+  },
+  "pytest-dev__pytest-10356": {
+   "audited": true,
+   "remove": {}
+  },
+  "sphinx-doc__sphinx-7748": {
+   "audited": true,
+   "remove": {
+    "match": "`match = py_ext_sig_re.match(line)` calls `re.Pattern.match` on `py_ext_sig_re = re.compile(...)` (sphinx/ext/autodoc/__init__.py)."
+   }
+  },
+  "sphinx-doc__sphinx-8548": {
+   "audited": true,
+   "remove": {}
+  },
+  "sphinx-doc__sphinx-9367": {
+   "audited": true,
+   "remove": {
+    "visit": "`self.visit(node.elts[0])` in `_UnparseVisitor(ast.NodeVisitor)`, which defines no `visit`, so it is the inherited `ast.NodeVisitor.visit`."
+   }
+  },
+  "sphinx-doc__sphinx-9591": {
+   "audited": true,
+   "remove": {}
+  },
+  "sympy__sympy-13091": {
+   "audited": true,
+   "remove": {}
+  },
+  "sympy__sympy-21596": {
+   "audited": true,
+   "remove": {}
+  }
+ },
+ "version": 1
+}
