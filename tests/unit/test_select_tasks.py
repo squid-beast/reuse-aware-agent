@@ -234,7 +234,7 @@ def test_select_apply_failing_after_its_check_stops_and_caches_nothing(
 
     def disk_full(args: list[str], **kw: Any) -> subprocess.CompletedProcess[str]:
         # `git apply --check` passes, so the patch is fine; the real apply then fails to write.
-        if args == ["git", "apply", "--whitespace=nowarn"]:
+        if args == ["git", "apply", "-v", "--whitespace=nowarn"]:
             error = "error: unable to write file 'app.py': No space left on device"
             return subprocess.CompletedProcess(args, 1, "", error)
         return real_run(args, **kw)

@@ -28,6 +28,11 @@ _GENERIC = frozenset(
 )
 _OWN_RECEIVERS = frozenset({"self", "cls", "super()"})
 _HUNK = re.compile(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+# What `git apply -v` writes in the C locale (apply.c, git 2.54.0): "Checking patch <file>..."
+# opens each file ("<old> => <new>" for a rename), and a hunk git applied elsewhere than at its
+# +start adds "Hunk #<n> succeeded at <line> (offset <k> lines)." to it.
+_CHECKING = re.compile(r"Checking patch (.+)\.\.\.")
+_MOVED = re.compile(r"Hunk #(\d+) succeeded at \d+ \(offset (-?\d+) lines?\)\.")
 _GITHUB = re.compile(r"[\w-]+/[\w.-]+")
 COMMIT_ID = re.compile(r"[0-9a-f]{40}")
 _BARE_CR = re.compile(rb"\r(?!\n)")
@@ -41,6 +46,9 @@ PARSE_ERRORS = (OSError, SyntaxError, ValueError, RecursionError, MemoryError)
 _EMPTY = ast.Module(body=[], type_ignores=[])
 # Per .py file of a patch, the text of each changed line by its line number.
 _Lines = dict[str, dict[int, str]]
+# By (file as `git apply -v` names it, hunk number in that file from 1), the lines git applied
+# the hunk off its header's +start.
+_Moved = dict[tuple[str, int], int]
 
 
 class GitError(RuntimeError):
@@ -132,20 +140,23 @@ def golden_reuse(repo_dir: Path, base_commit: str, patch: str) -> GoldenResult:
     touches, when it has a carriage return not followed by a newline.
 
     The patch is applied with `git apply` in a temporary detached worktree, removed afterwards.
-    A base_commit missing from the clone is fetched from origin first.
+    A base_commit missing from the clone is fetched from origin first. git places a hunk at its
+    header's +start or, when its context does not match there, at the nearest line where it
+    does (a header made before the file gained or lost lines above the hunk), so each hunk is
+    read at its header's -start and +start moved by the offset `git apply -v` reports.
 
     Raises ValueError when base_commit is not a full lowercase commit id (40 hex digits).
     Raises PatchError when the patch cannot be parsed (a C-quoted path, a path without an a/ or
     b/ prefix, an absolute path or one with a `..` component), when `git apply --check` rejects
     it at base_commit (an error exit status), when `git apply --numstat` names other `.py`
-    files with added or deleted lines than the parser, or when git applied a hunk of a file read
-    here at another position than its header says (git puts a hunk where its context matches):
-    a line numbered from the header does not hold the text the patch gives it, after the patch
-    for an added line, at base_commit for a removed one. That is a property of the task, so
-    every run gives the same error. Raises GitError, which can be transient, when repo_dir has no
-    .git, when a git command times out or is ended by a signal (an OOM kill), `git apply`
-    included, when the real `git apply` fails after a passing check (a full disk), or when
-    another git command (cat-file and fetch, worktree, ls-files) fails.
+    files with added or deleted lines than the parser, or when a changed line of a file read
+    here does not hold the text the patch gives it where git applied its hunk, after the patch
+    for an added line, at base_commit for a removed one (a header whose -start and +start
+    disagree). That is a property of the task, so every run gives the same error. Raises
+    GitError, which can be transient, when repo_dir has no .git, when a git command times out
+    or is ended by a signal (an OOM kill), `git apply` included, when the real `git apply` fails
+    after a passing check (a full disk), or when another git command (cat-file and fetch,
+    worktree, ls-files) fails.
     """
     if not COMMIT_ID.fullmatch(base_commit):
         raise ValueError(f"base_commit is not 40 lowercase hex digits: {base_commit!r}")
@@ -180,8 +191,11 @@ def golden_reuse(repo_dir: Path, base_commit: str, patch: str) -> GoldenResult:
                 if path in touched:
                     before[path] = (tree, {f.qualname for f in funcs}, data)
         _check_patch(tree_dir, patch, added, removed, where)
-        # The check passed, so a failure here is the machine's (a full disk): a GitError.
-        git("apply", "--whitespace=nowarn", cwd=tree_dir, stdin=patch)
+        # The check passed, so a failure here is the machine's (a full disk): a GitError. -v
+        # reports each hunk git applied off its +start, in English in the C locale.
+        applied = _run_git(("apply", "-v", "--whitespace=nowarn"), tree_dir, patch, {"LC_ALL": "C"})
+        if moved := _moved_hunks(applied.stderr):
+            added, removed = _changed_lines(patch, moved)
 
         at_base = set(paths)
         for path in sorted(touched):
@@ -196,12 +210,13 @@ def golden_reuse(repo_dir: Path, base_commit: str, patch: str) -> GoldenResult:
                     continue
                 post_tree, post_funcs, post_data = parsed
             gained, lost = added.get(path, {}), removed.get(path, {})
-            # git puts a hunk at its +start or, where its context does not match, at the nearest
-            # line where it does, whatever -start says; read at the header's numbers, the calls
-            # would come from lines the patch did not change.
+            # A changed line must hold the patch's text where git applied its hunk; off it (a
+            # header whose -start and +start disagree) the calls would come from lines the patch
+            # did not change.
             if not (_holds(post_data, gained) and _holds(pre_data, lost)):
                 raise PatchError(
-                    f"{where}: in {path} a hunk applied at another position than its header says"
+                    f"{where}: in {path} a changed line does not hold the patch's text where git "
+                    "applied its hunk"
                 )
             # By (path, qualname), so a changed signature or body is not a new function.
             new.update(f.name for f in post_funcs if f.qualname not in pre_qualnames)
@@ -271,12 +286,13 @@ def functions(tree: ast.AST, path: str) -> list[Func]:
     return found
 
 
-def _changed_lines(patch: str) -> tuple[_Lines, _Lines]:
-    # The added lines by their new numbers and the removed lines by their old ones.
+def _changed_lines(patch: str, moved: _Moved | None = None) -> tuple[_Lines, _Lines]:
+    # The added lines by their new numbers and the removed lines by their old ones; a hunk in
+    # `moved` is read that many lines off both starts of its header, where git applied it.
     added: _Lines = {}
     removed: _Lines = {}
-    old_path = new_path = None
-    old_no = new_no = old_left = new_left = 0
+    old_path = new_path = old_name = file = None
+    old_no = new_no = old_left = new_left = nth = 0
     # split, not splitlines: splitlines also breaks at a form feed inside a source line.
     for line in patch.split("\n"):
         if old_left > 0 or new_left > 0:
@@ -294,13 +310,38 @@ def _changed_lines(patch: str) -> tuple[_Lines, _Lines]:
                 old_no, old_left = old_no + 1, old_left - 1
                 new_no, new_left = new_no + 1, new_left - 1
         elif line.startswith("--- "):
-            old_path = _py_path(line[4:])
+            old_path, old_name = _py_path(line[4:]), _file_name(line[4:])
         elif line.startswith("+++ "):
-            new_path = _py_path(line[4:])
+            new_path, new_name = _py_path(line[4:]), _file_name(line[4:])
+            # As `git apply -v` names the file (say_patch_name in git's apply.c).
+            renamed = old_name and new_name and old_name != new_name
+            file = f"{old_name} => {new_name}" if renamed else new_name or old_name
+            nth = 0
         elif hunk := _HUNK.match(line):
-            old_no, old_left = int(hunk[1]), int(hunk[2] or 1)
-            new_no, new_left = int(hunk[3]), int(hunk[4] or 1)
+            nth += 1
+            shift = moved.get((file, nth), 0) if moved and file else 0
+            old_no, old_left = int(hunk[1]) + shift, int(hunk[2] or 1)
+            new_no, new_left = int(hunk[3]) + shift, int(hunk[4] or 1)
     return added, removed
+
+
+def _file_name(text: str) -> str | None:
+    # A ---/+++ path without its first component, as git apply names the file; None for
+    # /dev/null, the missing side of a new or deleted file.
+    path = text.removesuffix("\r").split("\t")[0]
+    return None if path == "/dev/null" else path.partition("/")[2]
+
+
+def _moved_hunks(report: str) -> _Moved:
+    # The hunks the report of `git apply -v` says git applied off their +start.
+    moved: _Moved = {}
+    file = ""
+    for line in report.split("\n"):
+        if checking := _CHECKING.fullmatch(line):
+            file = checking[1]
+        elif hunk := _MOVED.fullmatch(line):
+            moved[file, int(hunk[1])] = int(hunk[2])
+    return moved
 
 
 def _py_path(text: str) -> str | None:
@@ -550,6 +591,12 @@ def git(
     *args: str, cwd: Path | None = None, stdin: str | None = None, no_lazy_fetch: bool = False
 ) -> str:
     """Return the stdout of git `args` run in `cwd`; raise GitError when git fails or stalls."""
+    return _run_git(args, cwd, stdin, {"GIT_NO_LAZY_FETCH": "1"} if no_lazy_fetch else {}).stdout
+
+
+def _run_git(
+    args: tuple[str, ...], cwd: Path | None, stdin: str | None, extra_env: dict[str, str]
+) -> subprocess.CompletedProcess[str]:
     # A stalled network must not hang task selection. GIT_TERMINAL_PROMPT=0: a repo that asks
     # for credentials fails instead of waiting for input. The low-speed pair aborts an HTTP
     # transfer that stays under 1000 bytes/s for 60 s; the timeout caps any git call at 30 min.
@@ -558,9 +605,8 @@ def git(
         "GIT_TERMINAL_PROMPT": "0",
         "GIT_HTTP_LOW_SPEED_LIMIT": "1000",
         "GIT_HTTP_LOW_SPEED_TIME": "60",
+        **extra_env,
     }
-    if no_lazy_fetch:
-        env["GIT_NO_LAZY_FETCH"] = "1"
     where = cwd or Path.cwd()
     try:
         done = subprocess.run(
@@ -578,4 +624,4 @@ def git(
     if done.returncode:
         message = f"git {' '.join(args)} failed in {where} (exit {done.returncode})"
         raise GitError(f"{message}: {done.stderr.strip()}", done.returncode)
-    return done.stdout
+    return done

@@ -334,15 +334,39 @@ def test_bare_carriage_return_in_a_touched_file_is_skipped(tmp_path: Path) -> No
     )
 
 
-def test_hunk_applied_at_another_position_raises_patch_error(tmp_path: Path) -> None:
+def test_T01_stale_hunk_header_is_read_where_git_applies_it(tmp_path: Path) -> None:
+    repo, base = _repo(tmp_path)
+    # A comment in utils.py, then two hunks in app.py: t01's and a normalize() call in helper().
+    good = (
+        "--- a/utils.py\n+++ b/utils.py\n@@ -7,7 +7,7 @@\n \n \n def join(*parts: str) -> str:\n"
+        "-    # Same name as os.path.join.\n+    # The same name as os.path.join.\n"
+        '     return "/".join(parts)\n \n \n'
+        + _patch("t01_normalize.patch")
+        + "@@ -19,4 +20,4 @@ class Box(Bag):\n \n     def helper(self) -> list[str]:\n"
+        "         # Same name as the top-level helper the T03 patch adds to this file.\n"
+        "-        return self.items\n+        return [normalize(i) for i in self.items]\n"
+    )
+    # Stale headers, both starts off by the same count as in matplotlib-26342: git applies
+    # app.py's hunk 1 four lines above its +start and hunk 2 one line below. Read at the
+    # header's numbers, hunk 1's removed line would be where()'s line 13 and hunk 2's added line
+    # helper()'s comment.
+    stale = good.replace("@@ -6,7 +6,8 @@", "@@ -10,7 +10,8 @@")
+    stale = stale.replace("@@ -19,4 +20,4 @@", "@@ -18,4 +19,4 @@")
+    want = golden.GoldenResult({"normalize"}, {"normalize"}, {"normalize"}, set(), [])
+    assert golden.golden_reuse(repo, base, good) == want
+    assert golden.golden_reuse(repo, base, stale) == want
+
+
+def test_hunk_header_whose_starts_disagree_raises_patch_error(tmp_path: Path) -> None:
     repo, base = _repo(tmp_path, {"tail.py": "from utils import normalize\n\nx = 1"})
     t01 = _patch("t01_normalize.patch")
-    # git places a hunk at its +start or, where its context does not match, at the nearest line
-    # where it does. With +start 4 lines off it applies 4 lines below, and at the header's
-    # numbers the calls of clean()'s line 5 would be read. With -start 4 lines off it applies at
-    # +start, and the base line 5 read as removed would cancel normalize in reuse_strict.
+    # git places a hunk by its +start alone (at the nearest line where its context matches) and
+    # its removed lines are read at -start moved as much. With only +start 4 lines off, git
+    # applies it 4 lines below +start, so the removed line is read on where()'s line 13; with
+    # only -start off, at +start, so it is read on clean()'s line 5 and would cancel normalize
+    # in reuse_strict.
     for wrong in (t01.replace("+6,8", "+2,8"), t01.replace("-6,7", "-2,7")):
-        with pytest.raises(golden.PatchError, match="another position than its header says"):
+        with pytest.raises(golden.PatchError, match="where git applied its hunk"):
             golden.golden_reuse(repo, base, wrong)
     result = golden.golden_reuse(repo, base, t01)
     assert result.reuse == result.reuse_strict == {"normalize"}
