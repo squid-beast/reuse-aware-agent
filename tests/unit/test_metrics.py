@@ -477,10 +477,13 @@ def test_task_metrics_refuses_runs_it_cannot_explain(tmp_path: Path) -> None:
         _traj(run, "t2", 0.0625, 1, status)
         t2 = _measure(run, repo, base, "t2", "", {"shout"})
         assert (t2["outcome"], t2["error"], t2["reuse_recall"]) == ("no_patch", status, 0.0)
-    # A preds.json entry without a trajectory: the environment failed before the agent existed.
-    (run / "t2" / "t2.traj.json").unlink()
-    with pytest.raises(ValueError, match="t2: no trajectory"):
-        _measure(run, repo, base, "t2", "", {"shout"})
+    # A preds.json entry of "" without a trajectory or a call: the environment failed before
+    # the agent existed, so nothing called the model (process_instance, swebench.py lines 145-176).
+    preds = json.loads((run / "preds.json").read_text(encoding="utf-8"))
+    preds["t3"] = {"model_name_or_path": MODEL, "instance_id": "t3", "model_patch": ""}
+    (run / "preds.json").write_text(json.dumps(preds), encoding="utf-8")
+    with pytest.raises(ValueError, match="t3: no trajectory .*rerun it"):
+        _measure(run, repo, base, "t3", metrics.agent_patch(run, "t3"), {"shout"})
     # The trajectory submitted a patch that preds.json does not hold.
     with pytest.raises(ValueError, match="t1: .*preds.json"):
         _measure(run, repo, base, "t1", "", {"normalize_whitespace"})
