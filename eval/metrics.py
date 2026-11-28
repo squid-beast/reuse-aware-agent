@@ -39,13 +39,13 @@ from typing import Any
 from eval.cost import api_calls, instance_cost
 from eval.duplicates import near_duplicates
 from eval.golden_reuse import (
-    _COMMIT,
-    _PARSE_ERRORS,
+    COMMIT_ID,
+    PARSE_ERRORS,
     GitError,
     PatchError,
-    _fetch_missing,
-    _functions,
-    _git,
+    fetch_missing,
+    functions,
+    git,
     golden_reuse,
     worktree,
 )
@@ -319,13 +319,13 @@ def _library_patch(repo_dir: Path, base_commit: str, patch: str, task_id: str) -
     # The library part of `patch` (see task_metrics), with each file's diff as it was.
     where = f"patch for {repo_dir} at {base_commit}"
     # golden_reuse's checks, before git sees base_commit (an option, a ref) or repo_dir.
-    if not _COMMIT.fullmatch(base_commit):
+    if not COMMIT_ID.fullmatch(base_commit):
         raise ValueError(f"base_commit is not 40 lowercase hex digits: {base_commit!r}")
-    _fetch_missing(repo_dir, base_commit)
+    fetch_missing(repo_dir, base_commit)
     try:
         # --whitespace=nowarn: with apply.whitespace=error in the git config, git fails a patch
         # that adds trailing whitespace.
-        out = _git("apply", "--whitespace=nowarn", "--numstat", "-z", cwd=repo_dir, stdin=patch)
+        out = git("apply", "--whitespace=nowarn", "--numstat", "-z", cwd=repo_dir, stdin=patch)
     except GitError as err:
         # A timeout (no exit status) or a signal (an OOM kill) is not the patch's fault.
         if err.returncode is None or err.returncode < 0:
@@ -342,7 +342,7 @@ def _library_patch(repo_dir: Path, base_commit: str, patch: str, task_id: str) -
     ):
         raise PatchError(f"{where}: its diff --git lines do not name the files git reads {names}")
     # Trees only, which a partial clone holds: a missing one fails rather than come one by one.
-    listed = _git(
+    listed = git(
         "ls-tree", "-r", "-z", "--name-only", base_commit, cwd=repo_dir, no_lazy_fetch=True
     )
     base = set(listed.split("\0"))
@@ -364,7 +364,7 @@ def _new_and_near(repo_dir: Path, base_commit: str, patch: str, task_id: str) ->
         before = _sources(tree_dir, task_id, "at base_commit")
         # --index: git ls-files then lists the files the patch adds. golden_reuse has already
         # checked that the patch applies, so a failure here is the machine's: a GitError.
-        _git("apply", "--index", "--whitespace=nowarn", cwd=tree_dir, stdin=patch)
+        git("apply", "--index", "--whitespace=nowarn", cwd=tree_dir, stdin=patch)
         after = _sources(tree_dir, task_id, "after the patch")
     added = after.keys() - before.keys()
     new = {f"{p}::{q}#{i}": src for p, q in added for i, src in enumerate(after[p, q])}
@@ -385,7 +385,7 @@ def _sources(tree_dir: Path, task_id: str, stage: str) -> dict[tuple[str, str], 
     # ponytail: parses every indexed file twice per task; re-parse only the files the patch
     # touched if metrics get slow.
     root = tree_dir.resolve()
-    listed = _git("ls-files", "-z", cwd=root).split("\0")
+    listed = git("ls-files", "-z", cwd=root).split("\0")
     found: dict[tuple[str, str], list[str]] = {}
     for path in sorted(p for p in listed if p.endswith(".py") and indexed(p)):
         file = root / path
@@ -397,7 +397,7 @@ def _sources(tree_dir: Path, task_id: str, stage: str) -> dict[tuple[str, str], 
             # decode_source honours a PEP 263 coding line, as parsing the bytes would.
             text = decode_source(file.read_bytes())
             tree = ast.parse(text, filename=path)
-        except _PARSE_ERRORS as err:
+        except PARSE_ERRORS as err:
             _log(task_id=task_id, path=path, stage=stage, error=f"{type(err).__name__}: {err}")
             continue
         # A def is a compound statement, so no two start on the same line.
@@ -409,7 +409,7 @@ def _sources(tree_dir: Path, task_id: str, stage: str) -> dict[tuple[str, str], 
         # Split once per file: ast.get_source_segment splits the whole file again for each
         # function, which takes minutes on sympy's generated rule files.
         lines = text.split("\n")
-        for func in _functions(tree, path):
+        for func in functions(tree, path):
             node = nodes[func.line]
             # From the def on: only indentation comes before it, so the byte offset col_offset
             # counts characters, and a string line indented less than the def cannot stop

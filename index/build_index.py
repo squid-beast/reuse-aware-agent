@@ -3,7 +3,7 @@ import sys
 from fnmatch import fnmatchcase
 from pathlib import Path
 
-from eval.golden_reuse import _PARSE_ERRORS, Func, _git, list_functions
+from eval.golden_reuse import PARSE_ERRORS, Func, git, list_functions
 
 # The reuse block should suggest only library code, so test code and third-party copies stay out.
 _ANY_FOLDER = frozenset({"tests", "extern", "externals", "_vendor", "vendor"})
@@ -42,7 +42,7 @@ def build_index(tree: Path) -> list[Func]:
     root = tree.resolve()
     if (root / ".git").exists():
         # No pathspec: GIT_GLOB_PATHSPECS or GIT_LITERAL_PATHSPECS would change what *.py matches.
-        listed = _git("ls-files", "-z", cwd=root).split("\0")
+        listed = git("ls-files", "-z", cwd=root).split("\0")
     else:
         listed = [p.relative_to(root).as_posix() for p in root.rglob("*.py")]
     funcs: list[Func] = []
@@ -60,7 +60,7 @@ def build_index(tree: Path) -> list[Func]:
                     f for f in found if not (f.name.startswith("__") and f.name.endswith("__"))
                 ]
                 continue
-        except _PARSE_ERRORS as err:
+        except PARSE_ERRORS as err:
             error = f"{type(err).__name__}: {err}"
         line = json.dumps({"path": path, "error": error}, sort_keys=True)
         print(line, file=sys.stderr, flush=True)

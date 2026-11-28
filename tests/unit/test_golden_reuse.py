@@ -334,6 +334,61 @@ def test_bare_carriage_return_in_a_touched_file_is_skipped(tmp_path: Path) -> No
     )
 
 
+def test_hunk_applied_at_another_position_raises_patch_error(tmp_path: Path) -> None:
+    repo, base = _repo(tmp_path, {"tail.py": "from utils import normalize\n\nx = 1"})
+    t01 = _patch("t01_normalize.patch")
+    # git places a hunk at its +start or, where its context does not match, at the nearest line
+    # where it does. With +start 4 lines off it applies 4 lines below, and at the header's
+    # numbers the calls of clean()'s line 5 would be read. With -start 4 lines off it applies at
+    # +start, and the base line 5 read as removed would cancel normalize in reuse_strict.
+    for wrong in (t01.replace("+6,8", "+2,8"), t01.replace("-6,7", "-2,7")):
+        with pytest.raises(golden.PatchError, match="another position than its header says"):
+            golden.golden_reuse(repo, base, wrong)
+    result = golden.golden_reuse(repo, base, t01)
+    assert result.reuse == result.reuse_strict == {"normalize"}
+    # A last line with no newline after it, before and after the patch, is a line too.
+    tail = (
+        "--- a/tail.py\n+++ b/tail.py\n@@ -3 +3 @@\n-x = 1\n\\ No newline at end of file\n"
+        '+x = normalize("a")\n\\ No newline at end of file\n'
+    )
+    assert golden.golden_reuse(repo, base, tail).reuse_strict == {"normalize"}
+
+
+def test_git_ignores_repository_location_variables(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, base = _repo(tmp_path)
+    other = tmp_path / "other"
+    other.mkdir()
+    _git(other, "init", "-q")
+    # Exported by a hook or a shell, these would point every git call at `other`, which has
+    # neither base nor an origin to fetch it from.
+    monkeypatch.setenv("GIT_DIR", str(other / ".git"))
+    monkeypatch.setenv("GIT_INDEX_FILE", str(other / ".git" / "index"))
+    monkeypatch.setenv("GIT_WORK_TREE", str(other))
+    assert golden.golden_reuse(repo, base, _patch("t01_normalize.patch")).reuse == {"normalize"}
+
+
+def test_failed_worktree_removal_never_hides_the_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, base = _repo(tmp_path, {"app.py": "def shout(text: str) -> str:\n    return text\n"})
+    real_git = golden.git
+
+    def no_removal(*args: str, **kw: Any) -> str:
+        if args[:2] == ("worktree", "remove"):
+            raise golden.GitError("git worktree remove failed", 1)
+        return real_git(*args, **kw)
+
+    monkeypatch.setattr(golden, "git", no_removal)
+    # The patch does not apply: its PatchError comes out, not the removal's GitError.
+    with pytest.raises(golden.PatchError, match="does not apply"):
+        golden.golden_reuse(repo, base, _patch("t01_normalize.patch"))
+    # When the body raised nothing, the failed removal is the error.
+    with pytest.raises(golden.GitError, match="worktree remove"), golden.worktree(repo, base):
+        pass
+
+
 def test_patch_that_does_not_apply_raises(tmp_path: Path) -> None:
     repo, base = _repo(tmp_path, {"app.py": "def shout(text: str) -> str:\n    return text\n"})
     with pytest.raises(golden.PatchError) as err:
@@ -389,7 +444,7 @@ def test_git_timeout_raises_git_error(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(subprocess, "run", stalled)
     with pytest.raises(golden.GitError, match="timed out"):
-        golden._git("fetch", "origin", "main")
+        golden.git("fetch", "origin", "main")
     # A slow HTTP transfer aborts after 60 s under 1000 bytes/s; any git call stops at 30 min.
     assert seen["timeout"] == 1800
     assert seen["env"]["GIT_HTTP_LOW_SPEED_LIMIT"] == "1000"

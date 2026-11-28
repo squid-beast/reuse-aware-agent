@@ -8,7 +8,7 @@ import sys
 import tempfile
 from collections import Counter
 from collections.abc import Iterable, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -29,16 +29,18 @@ _GENERIC = frozenset(
 _OWN_RECEIVERS = frozenset({"self", "cls", "super()"})
 _HUNK = re.compile(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 _GITHUB = re.compile(r"[\w-]+/[\w.-]+")
-_COMMIT = re.compile(r"[0-9a-f]{40}")
+COMMIT_ID = re.compile(r"[0-9a-f]{40}")
 _BARE_CR = re.compile(rb"\r(?!\n)")
 # Import roots besides the repo root: flask and pytest keep their packages in src/, matplotlib
 # in lib/.
 SOURCE_DIRS = ("src", "lib")
 # Ways reading or parsing one file can fail; that file is skipped, the task goes on. The
 # parser raises MemoryError, not SyntaxError, on valid but very deeply nested code.
-_PARSE_ERRORS = (OSError, SyntaxError, ValueError, RecursionError, MemoryError)
+PARSE_ERRORS = (OSError, SyntaxError, ValueError, RecursionError, MemoryError)
 # Stands in for the missing side of a new or deleted file: no definitions, no calls.
 _EMPTY = ast.Module(body=[], type_ignores=[])
+# Per .py file of a patch, the text of each changed line by its line number.
+_Lines = dict[str, dict[int, str]]
 
 
 class GitError(RuntimeError):
@@ -77,7 +79,7 @@ def list_functions(source: str | bytes, path: str) -> list[Func]:
     `qualname` follows Python's `__qualname__` (`Cls.method`, `outer.<locals>.inner`), so
     (path, qualname) names one definition. Raises SyntaxError if `source` does not parse.
     """
-    return _functions(ast.parse(source, filename=path), path)
+    return functions(ast.parse(source, filename=path), path)
 
 
 def added_lines(patch: str) -> dict[str, set[int]]:
@@ -88,7 +90,7 @@ def added_lines(patch: str) -> dict[str, set[int]]:
     for any path that is absolute or has a `..` component after it, and for a path git
     C-quoted (non-ASCII or special characters).
     """
-    return _changed_lines(patch)[0]
+    return {path: set(lines) for path, lines in _changed_lines(patch)[0].items()}
 
 
 def removed_lines(patch: str) -> dict[str, set[int]]:
@@ -99,7 +101,7 @@ def removed_lines(patch: str) -> dict[str, set[int]]:
     for any path that is absolute or has a `..` component after it, and for a path git
     C-quoted (non-ASCII or special characters).
     """
-    return _changed_lines(patch)[1]
+    return {path: set(lines) for path, lines in _changed_lines(patch)[1].items()}
 
 
 def called_names(source: str, lines: set[int]) -> list[str]:
@@ -135,14 +137,17 @@ def golden_reuse(repo_dir: Path, base_commit: str, patch: str) -> GoldenResult:
     Raises ValueError when base_commit is not a full lowercase commit id (40 hex digits).
     Raises PatchError when the patch cannot be parsed (a C-quoted path, a path without an a/ or
     b/ prefix, an absolute path or one with a `..` component), when `git apply --check` rejects
-    it at base_commit (an error exit status), or when `git apply --numstat` names other `.py`
-    files with added or deleted lines than the parser. That is a property of the task, so every
-    run gives the same error. Raises GitError, which can be transient, when repo_dir has no
+    it at base_commit (an error exit status), when `git apply --numstat` names other `.py`
+    files with added or deleted lines than the parser, or when git applied a hunk of a file read
+    here at another position than its header says (git puts a hunk where its context matches):
+    a line numbered from the header does not hold the text the patch gives it, after the patch
+    for an added line, at base_commit for a removed one. That is a property of the task, so
+    every run gives the same error. Raises GitError, which can be transient, when repo_dir has no
     .git, when a git command times out or is ended by a signal (an OOM kill), `git apply`
     included, when the real `git apply` fails after a passing check (a full disk), or when
     another git command (cat-file and fetch, worktree, ls-files) fails.
     """
-    if not _COMMIT.fullmatch(base_commit):
+    if not COMMIT_ID.fullmatch(base_commit):
         raise ValueError(f"base_commit is not 40 lowercase hex digits: {base_commit!r}")
     where = f"patch for {repo_dir} at {base_commit}"
     try:
@@ -150,11 +155,11 @@ def golden_reuse(repo_dir: Path, base_commit: str, patch: str) -> GoldenResult:
     except ValueError as err:
         raise PatchError(f"{where} does not parse: {err}") from err
     touched = added.keys() | removed.keys()
-    _fetch_missing(repo_dir, base_commit)
+    fetch_missing(repo_dir, base_commit)
 
     skipped: list[str] = []
     defined: set[str] = set()
-    before: dict[str, tuple[ast.Module, set[str]]] = {}
+    before: dict[str, tuple[ast.Module, set[str], bytes]] = {}
     reuse: set[str] = set()
     strict: set[str] = set()
     unfiltered: set[str] = set()
@@ -162,7 +167,7 @@ def golden_reuse(repo_dir: Path, base_commit: str, patch: str) -> GoldenResult:
     with worktree(repo_dir, base_commit) as tree_dir:
         root = tree_dir.resolve()
         # No pathspec: GIT_GLOB_PATHSPECS or GIT_LITERAL_PATHSPECS would change what *.py matches.
-        listed = _git("ls-files", "-z", cwd=tree_dir).split("\0")
+        listed = git("ls-files", "-z", cwd=tree_dir).split("\0")
         paths = [p for p in listed if p.endswith(".py")]
         local = _local_names(paths)
         # ponytail: parses every .py file on each call; keep the names per (repo, commit) if
@@ -170,34 +175,41 @@ def golden_reuse(repo_dir: Path, base_commit: str, patch: str) -> GoldenResult:
         for path in paths:
             parsed = _parse(root, path, "at base_commit", skipped, path in touched)
             if parsed:
-                tree, funcs = parsed
+                tree, funcs, data = parsed
                 defined.update(f.name for f in funcs)
                 if path in touched:
-                    before[path] = (tree, {f.qualname for f in funcs})
+                    before[path] = (tree, {f.qualname for f in funcs}, data)
         _check_patch(tree_dir, patch, added, removed, where)
         # The check passed, so a failure here is the machine's (a full disk): a GitError.
-        _git("apply", "--whitespace=nowarn", cwd=tree_dir, stdin=patch)
+        git("apply", "--whitespace=nowarn", cwd=tree_dir, stdin=patch)
 
         at_base = set(paths)
         for path in sorted(touched):
             if path in at_base and path not in before:
                 continue  # skipped at base_commit; already in skipped
-            pre_tree, pre_qualnames = before.get(path, (_EMPTY, set()))
-            post_tree, post_funcs = _EMPTY, []
+            pre_tree, pre_qualnames, pre_data = before.get(path, (_EMPTY, set(), b""))
+            post_tree, post_funcs, post_data = _EMPTY, [], b""
             # A dangling link does not exist(), yet it is no deleted file.
             if (tree_dir / path).is_symlink() or (tree_dir / path).exists():
                 parsed = _parse(root, path, "after the patch", skipped, True)
                 if parsed is None:
                     continue
-                post_tree, post_funcs = parsed
+                post_tree, post_funcs, post_data = parsed
+            gained, lost = added.get(path, {}), removed.get(path, {})
+            # git puts a hunk at its +start or, where its context does not match, at the nearest
+            # line where it does, whatever -start says; read at the header's numbers, the calls
+            # would come from lines the patch did not change.
+            if not (_holds(post_data, gained) and _holds(pre_data, lost)):
+                raise PatchError(
+                    f"{where}: in {path} a hunk applied at another position than its header says"
+                )
             # By (path, qualname), so a changed signature or body is not a new function.
             new.update(f.name for f in post_funcs if f.qualname not in pre_qualnames)
-            lines = added.get(path, set())
-            calls = _kept_calls(post_tree, lines, local)
-            gone = _kept_calls(pre_tree, removed.get(path, set()), local)
+            calls = _kept_calls(post_tree, set(gained), local)
+            gone = _kept_calls(pre_tree, set(lost), local)
             reuse.update(calls)
             strict.update(Counter(calls) - Counter(gone))
-            unfiltered.update(_kept_calls(post_tree, lines, local, keep_type_methods=True))
+            unfiltered.update(_kept_calls(post_tree, set(gained), local, keep_type_methods=True))
     keep = defined - new
     return GoldenResult(reuse & keep, strict & keep, unfiltered & keep, new, skipped)
 
@@ -228,7 +240,7 @@ def ensure_clone(repo: str, cache: Path = Path(".cache/repos")) -> Path:
     tmp = Path(tempfile.mkdtemp(prefix=f".{dest.name}.", dir=cache))
     try:
         # --: a local path that starts with "-" is still the repository, not an option.
-        _git("clone", "--filter=blob:none", "--no-checkout", "--", url, str(tmp))
+        git("clone", "--filter=blob:none", "--no-checkout", "--", url, str(tmp))
         tmp.rename(dest)
     except BaseException:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -236,7 +248,8 @@ def ensure_clone(repo: str, cache: Path = Path(".cache/repos")) -> Path:
     return dest
 
 
-def _functions(tree: ast.AST, path: str) -> list[Func]:
+def functions(tree: ast.AST, path: str) -> list[Func]:
+    """Return the functions and methods in the parsed `tree` of `path`, as list_functions does."""
     found: list[Func] = []
 
     def visit(node: ast.AST, prefix: str) -> None:
@@ -258,9 +271,10 @@ def _functions(tree: ast.AST, path: str) -> list[Func]:
     return found
 
 
-def _changed_lines(patch: str) -> tuple[dict[str, set[int]], dict[str, set[int]]]:
-    added: dict[str, set[int]] = {}
-    removed: dict[str, set[int]] = {}
+def _changed_lines(patch: str) -> tuple[_Lines, _Lines]:
+    # The added lines by their new numbers and the removed lines by their old ones.
+    added: _Lines = {}
+    removed: _Lines = {}
     old_path = new_path = None
     old_no = new_no = old_left = new_left = 0
     # split, not splitlines: splitlines also breaks at a form feed inside a source line.
@@ -270,11 +284,11 @@ def _changed_lines(patch: str) -> tuple[dict[str, set[int]], dict[str, set[int]]
             tag = line[:1]
             if tag == "+":
                 if new_path:
-                    added.setdefault(new_path, set()).add(new_no)
+                    added.setdefault(new_path, {})[new_no] = line[1:]
                 new_no, new_left = new_no + 1, new_left - 1
             elif tag == "-":
                 if old_path:
-                    removed.setdefault(old_path, set()).add(old_no)
+                    removed.setdefault(old_path, {})[old_no] = line[1:]
                 old_no, old_left = old_no + 1, old_left - 1
             elif tag != "\\":  # "\ No newline at end of file" is a line of neither file
                 old_no, old_left = old_no + 1, old_left - 1
@@ -400,8 +414,8 @@ def _local_names(paths: Iterable[str]) -> set[str]:
 
 def _parse(
     root: Path, path: str, stage: str, skipped: list[str], touched: bool
-) -> tuple[ast.Module, list[Func]] | None:
-    # root is the worktree, resolved.
+) -> tuple[ast.Module, list[Func], bytes] | None:
+    # The tree, its functions and the source; root is the worktree, resolved.
     file = root / path
     try:
         # A link, or a linked folder on the way, can lead anywhere on the machine.
@@ -416,25 +430,37 @@ def _parse(
                 reason = "bare carriage return"
             else:
                 tree = ast.parse(data, filename=path)
-                return tree, _functions(tree, path)
-    except _PARSE_ERRORS as err:
+                return tree, functions(tree, path), data
+    except PARSE_ERRORS as err:
         reason = f"{type(err).__name__}: {err}"
     skipped.append(f"{path} {stage}: {reason}")
     return None
 
 
+def _holds(data: bytes, lines: dict[int, str]) -> bool:
+    # Whether line n of the source `data` reads text, for each n: text. Lines are split as the
+    # parser numbers them, at \n with a \r\n as one line end (a touched file with a bare \r is
+    # skipped), and decoded as git() encodes the patch. A last line without a newline ("\ No
+    # newline at end of file") is a line; the empty string after a final newline is not.
+    have = data.decode("utf-8", "replace").removesuffix("\n").split("\n")
+    return all(
+        0 < n <= len(have) and have[n - 1].removesuffix("\r") == text.removesuffix("\r")
+        for n, text in lines.items()
+    )
+
+
 def _check_patch(
     tree_dir: Path,
     patch: str,
-    added: dict[str, set[int]],
-    removed: dict[str, set[int]],
+    added: _Lines,
+    removed: _Lines,
     where: str,
 ) -> None:
     # --check: the patch's own faults surface here, so a failure of the real apply that
     # follows is the machine's. --whitespace=nowarn as in the real apply, so a whitespace
     # setting in the git config cannot fail one and pass the other.
     try:
-        out = _git(
+        out = git(
             "apply", "--whitespace=nowarn", "--check", "--numstat", "-z", cwd=tree_dir, stdin=patch
         )
     except GitError as err:
@@ -447,7 +473,7 @@ def _check_patch(
     # --numstat names each file once, after the patch (before it when deleted); reversed with
     # -R, the deleted lines show as added lines of the file before the patch (a rename's old path).
     gained = _numstat_paths(out)
-    lost = _numstat_paths(_git("apply", "-R", "--numstat", "-z", cwd=tree_dir, stdin=patch))
+    lost = _numstat_paths(git("apply", "-R", "--numstat", "-z", cwd=tree_dir, stdin=patch))
     if gained != added.keys() or lost != removed.keys():
         raise PatchError(
             f"{where}: diff parser and git disagree on the .py files with added lines "
@@ -470,40 +496,65 @@ def _require_dot_git(folder: Path) -> None:
         raise GitError(f"{folder} has no .git")
 
 
-def _fetch_missing(repo_dir: Path, commit: str) -> None:
-    # Fetch `commit` from origin when the clone lacks it.
+def fetch_missing(repo_dir: Path, commit: str) -> None:
+    """Fetch `commit` from origin when the clone `repo_dir` lacks it; GitError if that fails."""
     _require_dot_git(repo_dir)
     try:
         # No lazy fetch: in a partial clone it would fetch a missing commit's trees one by one.
-        _git("cat-file", "-e", f"{commit}^{{commit}}", cwd=repo_dir, no_lazy_fetch=True)
+        git("cat-file", "-e", f"{commit}^{{commit}}", cwd=repo_dir, no_lazy_fetch=True)
     except GitError:
-        _git("fetch", "origin", commit, cwd=repo_dir)
+        git("fetch", "origin", commit, cwd=repo_dir)
 
 
 @contextmanager
 def worktree(repo_dir: Path, commit: str) -> Iterator[Path]:
     """Yield a temporary detached worktree of the clone `repo_dir` at `commit`.
 
-    The worktree is removed on exit, changes and all. Raises GitError when git fails.
+    The worktree is removed on exit, changes and all. Raises GitError when git fails, but an
+    error raised in the body comes out as it is, even when the removal then fails.
     """
     with tempfile.TemporaryDirectory(prefix="golden-reuse-", ignore_cleanup_errors=True) as tmp:
         tree_dir = Path(tmp) / "tree"
-        _git("worktree", "add", "--detach", str(tree_dir), commit, cwd=repo_dir)
+        git("worktree", "add", "--detach", str(tree_dir), commit, cwd=repo_dir)
+        # --force: remove refuses a worktree with changes, and the patch made some.
+        remove = ("worktree", "remove", "--force", str(tree_dir))
         try:
             yield tree_dir
-        finally:
-            # --force: remove refuses a worktree with changes, and the patch made some.
-            _git("worktree", "remove", "--force", str(tree_dir), cwd=repo_dir)
+        except BaseException:
+            # The body's error (a PatchError) is the one to see; a failed removal must not
+            # replace it.
+            with suppress(GitError):
+                git(*remove, cwd=repo_dir)
+            raise
+        git(*remove, cwd=repo_dir)
 
 
-def _git(
+# git(1), "The Git Repository": the variables that point git at a repository, its objects,
+# index, refs or work tree. Set by a hook or a shell, they would point a call at another
+# repository than the one it names.
+_REPO_ENV = frozenset(
+    {
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        "GIT_COMMON_DIR",
+        "GIT_DIR",
+        "GIT_INDEX_FILE",
+        "GIT_NAMESPACE",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_REFERENCE_BACKEND",
+        "GIT_WORK_TREE",
+    }
+)
+
+
+def git(
     *args: str, cwd: Path | None = None, stdin: str | None = None, no_lazy_fetch: bool = False
 ) -> str:
+    """Return the stdout of git `args` run in `cwd`; raise GitError when git fails or stalls."""
     # A stalled network must not hang task selection. GIT_TERMINAL_PROMPT=0: a repo that asks
     # for credentials fails instead of waiting for input. The low-speed pair aborts an HTTP
     # transfer that stays under 1000 bytes/s for 60 s; the timeout caps any git call at 30 min.
     env = {
-        **os.environ,
+        **{k: v for k, v in os.environ.items() if k not in _REPO_ENV},
         "GIT_TERMINAL_PROMPT": "0",
         "GIT_HTTP_LOW_SPEED_LIMIT": "1000",
         "GIT_HTTP_LOW_SPEED_TIME": "60",
