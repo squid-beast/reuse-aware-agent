@@ -17,7 +17,7 @@ integrations/  env check (PR 1); LLM adapter: timing, tokens, cost, retries, spe
 index/         function index and top-5 retrieval (PR 4)
 eval/          make report (PR 1); golden reuse sets (PR 3); metrics (PR 6)
 data/          selected tasks and golden sets (PR 3); top-5 blocks per retriever in data/blocks/ (PR 5); variant datasets (PR 5), written to data/datasets/, not committed
-runs/          one folder per run id (calls.jsonl and the run files); runs/*/raw/ is not committed
+runs/          one folder per run id, at any depth (calls.jsonl, unpriced.jsonl and the run files); the spend cap is cost_usd over every runs/**/calls.jsonl plus estimate_usd over every runs/**/unpriced.jsonl; runs/*/raw/ is not committed
 results/       runs.csv (17 columns, one row per task per run), reuse.csv (PR 6), LOG.md
 reports/       test-status.json (committed); junit*.xml (generated, not committed)
 docs/          ADRs, test cases

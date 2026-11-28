@@ -129,16 +129,20 @@ TEST_CASES: list[tuple[str, str, str, str, str]] = [
     (
         "T12",
         "LLM adapter",
-        "A fake model call that always fails",
+        "A fake model call that always fails (timeout, rate limit, server error); a spend cap "
+        "with room for one attempt",
         "Retries stop at the cap",
-        "At most 3 attempts, then the error is raised",
+        "At most 3 attempts, then the error is raised; each timeout adds its worst case to "
+        "`unpriced.jsonl`, a rate limit nothing; a retry past `SPEND_CAP_USD` is refused",
     ),
     (
         "T13",
         "LLM adapter",
-        "Earlier `runs/**/calls.jsonl` costs close to `SPEND_CAP_USD`",
+        "Earlier `runs/**/calls.jsonl` costs close to `SPEND_CAP_USD`, also beside a nested run "
+        "folder; a run folder outside `runs/`",
         "The spend cap counts every run",
-        "A call whose worst-case cost would pass the cap is refused before the model is called",
+        "A call whose worst-case cost would pass the cap is refused before the model is called; "
+        "a run folder outside `runs/` is refused; a bad cost or estimate row raises",
     ),
     (
         "T14",
@@ -152,14 +156,16 @@ TEST_CASES: list[tuple[str, str, str, str, str]] = [
         "LLM adapter",
         "A response without token usage",
         "Missing usage stops the call",
-        "Error raised; tokens never recorded as 0",
+        "Error raised; tokens never recorded as 0; the call's worst case goes to "
+        "`unpriced.jsonl` and the next cap check counts it",
     ),
     (
         "T16",
         "LLM adapter",
         "A call whose cost LiteLLM cannot work out",
         "Unknown cost stops the call",
-        "Error raised; cost never recorded as 0",
+        "Error raised; cost never recorded as 0; an answered call's worst case goes to "
+        "`unpriced.jsonl` and the next cap check counts it",
     ),
     (
         "T17",

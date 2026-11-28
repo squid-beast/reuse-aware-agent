@@ -3,6 +3,8 @@ import json
 import logging
 import math
 import os
+import sys
+import tempfile
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass
@@ -10,6 +12,17 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+# The two settings below act only while LiteLLM loads: in 1.109.1 its import applies the process
+# defaults (the .env load) and builds model_cost. A module that imported it first has done both
+# with whatever was set then, so setting them now would come too late.
+if "litellm" in sys.modules and (
+    os.environ.get("LITELLM_OFFLINE_MODE") != "true"
+    or os.environ.get("LITELLM_MODE") != "PRODUCTION"
+):
+    raise RuntimeError(
+        "litellm was imported before integrations.llm without LITELLM_OFFLINE_MODE=true and "
+        "LITELLM_MODE=PRODUCTION: import integrations.llm first, or set both"
+    )
 # Before LiteLLM loads: by default its import fetches the price map from GitHub `main`, which is
 # a network call in unit tests and prices that drift between runs. Offline, it uses the map
 # bundled with the pinned version (also for token counting).
@@ -19,10 +32,12 @@ os.environ.setdefault("LITELLM_OFFLINE_MODE", "true")
 # proxy nothing else reads LITELLM_MODE. Runs still get the .env: require_env loads it.
 os.environ.setdefault("LITELLM_MODE", "PRODUCTION")
 
-import litellm
+import litellm  # noqa: E402
 
-from integrations.env import require_env
+from integrations.env import ROOT, require_env  # noqa: E402
 
+# Every run of this checkout lives under runs/, at any depth, so the cap counts all of it.
+RUNS_ROOT = ROOT / "runs"
 # Timeout does not subclass litellm.APIConnectionError, so each is listed. Anthropic's 529
 # "overloaded" arrives as InternalServerError, a 502 as BadGatewayError.
 _RETRYABLE = (
@@ -33,6 +48,9 @@ _RETRYABLE = (
     litellm.ServiceUnavailableError,
     litellm.BadGatewayError,
 )
+# A timed-out request may still have been processed, and a connection can drop after the request
+# went out, so either may be billed. A rate limit or a server error rejected the request.
+_MAYBE_BILLED = (litellm.Timeout, litellm.APIConnectionError)
 _BACKOFF_S = 2.0
 # Attributes every LogRecord has; anything else on a record came from `extra=`.
 _RECORD_FIELDS = set(vars(logging.makeLogRecord({}))) | {"message", "asctime"}
@@ -80,27 +98,30 @@ log.setLevel(logging.INFO)
 
 
 def spent_usd(runs_root: Path) -> float:
-    """Return the summed `cost_usd` of every `calls.jsonl` under `runs_root`, at any depth.
+    """Return the spend recorded under `runs_root`, at any depth, in USD.
 
-    Raises FileNotFoundError if `runs_root` is not a directory, and ValueError naming the file
-    and line of a row without a finite, non-negative `cost_usd`: a skipped row would let spend
-    past the cap.
+    That is every `cost_usd` in a `calls.jsonl` (completed, priced calls) plus every
+    `estimate_usd` in an `unpriced.jsonl` (calls that may have been billed but could not be
+    priced, at their worst case). Raises FileNotFoundError if `runs_root` is not a directory,
+    and ValueError naming the file and line of a row without a finite, non-negative value: a
+    skipped row would let spend past the cap.
     """
     if not runs_root.is_dir():
         raise FileNotFoundError(f"runs root not found: {runs_root}")
     total = 0.0
-    # ponytail: rereads every calls.jsonl on each call; keep per-file totals by mtime if runs/
-    # grows past ~1e5 rows.
-    for path in sorted(runs_root.rglob("calls.jsonl")):
-        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-            try:
-                cost = float(json.loads(line)["cost_usd"])
-            except (ValueError, KeyError, TypeError):
-                cost = math.nan
-            # NaN fails the comparison, so an unreadable cost is refused like a negative one.
-            if not 0 <= cost < math.inf:
-                raise ValueError(f"{path}:{n}: cost_usd is not a finite non-negative number")
-            total += cost
+    # ponytail: rereads every file on each call; keep per-file totals by mtime if runs/ grows
+    # past ~1e5 rows.
+    for name, field in (("calls.jsonl", "cost_usd"), ("unpriced.jsonl", "estimate_usd")):
+        for path in sorted(runs_root.rglob(name)):
+            for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                try:
+                    usd = float(json.loads(line)[field])
+                except (ValueError, KeyError, TypeError):
+                    usd = math.nan
+                # NaN fails the comparison, so an unreadable value is refused like a negative one.
+                if not 0 <= usd < math.inf:
+                    raise ValueError(f"{path}:{n}: {field} is not a finite non-negative number")
+                total += usd
     return total
 
 
@@ -120,28 +141,26 @@ def complete(
 ) -> Any:
     """Make one model call and append its row to `run_dir/calls.jsonl`; return the response.
 
-    First the spend cap: SpendCapExceeded, before any call, when the spend under
-    `run_dir.parent` plus this call's worst case would pass SPEND_CAP_USD; CostUnknown if
-    `litellm.model_cost` has no price for `model`. Then the cache, only when `cache_dir` or
-    LLM_CACHE_DIR is set: a hit makes no call and records cost 0. Otherwise `completion` gets at
-    most `max_retries` attempts, with exponential backoff on timeouts, rate limits and server
-    errors; each failed attempt logs a JSON warning line, not a row. A response without token
-    counts raises MissingUsage, one LiteLLM could not price raises CostUnknown; neither writes a
-    row.
+    ValueError when `run_dir` is not inside RUNS_ROOT. Then the spend cap: SpendCapExceeded,
+    before any call, when `spent_usd(RUNS_ROOT)` plus this call's worst case would pass
+    SPEND_CAP_USD; CostUnknown if `litellm.model_cost` has no price for `model`. Then the cache,
+    only when `cache_dir` or LLM_CACHE_DIR is set: a hit makes no call and records cost 0.
+    Otherwise `completion` gets at most `max_retries` attempts, with exponential backoff on
+    timeouts, rate limits and server errors and the cap checked again before each retry; each
+    failed attempt logs a JSON warning line, not a row. A response without token counts raises
+    MissingUsage, one LiteLLM could not price raises CostUnknown. Such a response, and an attempt
+    that timed out or lost its connection, may have been billed: each appends its worst case to
+    `run_dir/unpriced.jsonl`, which the cap counts, instead of a row.
     """
     if max_retries < 1:
         raise ValueError(f"max_retries must be at least 1, got {max_retries}")
+    # A run folder outside runs/ would keep its spend out of every later count.
+    if RUNS_ROOT.resolve() not in run_dir.resolve().parents:
+        raise ValueError(f"run_dir {run_dir} is not inside {RUNS_ROOT}, where the cap counts")
     run_dir.mkdir(parents=True, exist_ok=True)
     cap = _spend_cap()
-    spent = spent_usd(run_dir.parent)
     worst = _worst_case_usd(model, messages, max_tokens)
-    # ponytail: check and record are not atomic; parallel workers can each pass the check and
-    # overshoot by up to one worst case per extra worker. Reserve in-flight estimates under a
-    # lock if runs go parallel.
-    if spent + worst > cap:
-        raise SpendCapExceeded(
-            f"spent ${spent:.4f} + worst case ${worst:.4f} would pass SPEND_CAP_USD ${cap:.2f}"
-        )
+    _check_spend(cap, worst)
 
     if cache_dir is None and os.environ.get("LLM_CACHE_DIR", "").strip():
         cache_dir = Path(os.environ["LLM_CACHE_DIR"].strip())
@@ -196,12 +215,64 @@ def complete(
             # failed attempt: the last one and a non-retryable one too.
             failed = {"task_id": task_id, "step": step, "model": model, "attempt": attempt}
             log.warning("llm attempt failed", extra={**failed, "error": type(err).__name__})
+            if isinstance(err, _MAYBE_BILLED):
+                _record_unpriced(run_dir, task_id, step, started_at, err, worst)
             if attempt == max_retries or not isinstance(err, _RETRYABLE):
                 raise
             sleep(_BACKOFF_S * 2 ** (attempt - 1))
+            # The spend may have grown since the last check, by this attempt's estimate or by
+            # other runs.
+            _check_spend(cap, worst)
     latency_ms = (time.perf_counter() - t0) * 1000
 
     where = f"{model}, task {task_id} step {step}"
+    try:
+        tokens_in, tokens_out, cost = _usage_and_cost(response, where)
+    except (MissingUsage, CostUnknown) as err:
+        # The provider answered, so the call was billed: with no row, its worst case counts.
+        _record_unpriced(run_dir, task_id, step, started_at, err, worst)
+        raise
+
+    record = CallRecord(
+        task_id=task_id,
+        step=step,
+        started_at=started_at,
+        latency_ms=latency_ms,
+        tokens_in=tokens_in,
+        tokens_out=tokens_out,
+        cost_usd=cost,
+        cached=False,
+        model=model,
+    )
+    _record(run_dir, record)
+    if cache_file is not None:
+        cache_file.parent.mkdir(parents=True, exist_ok=True)
+        content = response.choices[0].message.content
+        entry = {"content": content, "tokens_in": tokens_in, "tokens_out": tokens_out}
+        # Written to a file of its own beside the entry, then renamed over it: a crash mid-write
+        # never leaves a truncated entry that a later hit would read, and two writers never
+        # share one temporary file.
+        fd, tmp = tempfile.mkstemp(
+            dir=cache_file.parent, prefix=f"{cache_file.name}.", suffix=".tmp"
+        )
+        os.close(fd)
+        Path(tmp).write_text(json.dumps(entry), encoding="utf-8")
+        os.replace(tmp, cache_file)
+    return response
+
+
+def _check_spend(cap: float, worst: float) -> None:
+    spent = spent_usd(RUNS_ROOT)
+    # ponytail: check and record are not atomic; parallel workers can each pass the check and
+    # overshoot by up to one worst case per extra worker. Reserve in-flight estimates under a
+    # lock if runs go parallel.
+    if spent + worst > cap:
+        raise SpendCapExceeded(
+            f"spent ${spent:.4f} + worst case ${worst:.4f} would pass SPEND_CAP_USD ${cap:.2f}"
+        )
+
+
+def _usage_and_cost(response: Any, where: str) -> tuple[int, int, float]:
     usage = getattr(response, "usage", None)
     tokens_in = getattr(usage, "prompt_tokens", None)
     tokens_out = getattr(usage, "completion_tokens", None)
@@ -215,25 +286,7 @@ def complete(
     cost = (getattr(response, "_hidden_params", None) or {}).get("response_cost")
     if not (isinstance(cost, int | float) and 0 < cost < math.inf):
         raise CostUnknown(f"LiteLLM could not price {where}: response_cost={cost!r}")
-
-    record = CallRecord(
-        task_id=task_id,
-        step=step,
-        started_at=started_at,
-        latency_ms=latency_ms,
-        tokens_in=tokens_in,
-        tokens_out=tokens_out,
-        cost_usd=float(cost),
-        cached=False,
-        model=model,
-    )
-    _record(run_dir, record)
-    if cache_file is not None:
-        cache_file.parent.mkdir(parents=True, exist_ok=True)
-        content = response.choices[0].message.content
-        entry = {"content": content, "tokens_in": tokens_in, "tokens_out": tokens_out}
-        cache_file.write_text(json.dumps(entry), encoding="utf-8")
-    return response
+    return tokens_in, tokens_out, float(cost)
 
 
 def _spend_cap() -> float:
@@ -274,3 +327,17 @@ def _record(run_dir: Path, record: CallRecord) -> None:
     with (run_dir / "calls.jsonl").open("a", encoding="utf-8") as f:
         f.write(json.dumps(row) + "\n")
     log.info("llm call", extra=row)
+
+
+def _record_unpriced(
+    run_dir: Path, task_id: str, step: int, started_at: str, err: Exception, estimate_usd: float
+) -> None:
+    row = {
+        "task_id": task_id,
+        "step": step,
+        "started_at": started_at,
+        "error": type(err).__name__,
+        "estimate_usd": estimate_usd,
+    }
+    with (run_dir / "unpriced.jsonl").open("a", encoding="utf-8") as f:
+        f.write(json.dumps(row) + "\n")

@@ -1,10 +1,13 @@
 import json
 import math
+import os
+import subprocess
+import sys
 from dataclasses import asdict
 from datetime import datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, NoReturn
 
 import pytest
 
@@ -15,6 +18,7 @@ from integrations.env import MissingEnv
 # Through the adapter, which turns on LiteLLM's offline mode before LiteLLM loads.
 litellm = llm.litellm
 
+ROOT = Path(__file__).resolve().parents[2]
 MODEL = "anthropic/claude-haiku-5-5"
 MESSAGES = [{"role": "user", "content": "Say hi."}]
 ROW_KEYS = {
@@ -28,6 +32,7 @@ ROW_KEYS = {
     "cached",
     "model",
 }
+UNPRICED_KEYS = {"task_id", "step", "started_at", "error", "estimate_usd"}
 
 
 class FakeCompletion:
@@ -83,10 +88,37 @@ def _write_costs(path: Path, costs: list[float]) -> None:
     path.write_text("".join(json.dumps({"cost_usd": c}) + "\n" for c in costs), encoding="utf-8")
 
 
+def _worst() -> float:
+    # What the cap check estimates for one _call at the default max_tokens.
+    return llm._worst_case_usd(MODEL, MESSAGES, 4096)
+
+
+def _counted_at_worst_case(
+    run_dir: Path, error: str, n: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The provider answered each of the n calls, so each was billed: one unpriced row per call,
+    # at the worst case its cap check estimated.
+    rows = _rows(run_dir / "unpriced.jsonl")
+    assert [(r["task_id"], r["step"], r["error"], r["estimate_usd"]) for r in rows] == [
+        ("t-1", 1, error, _worst())
+    ] * n
+    for row in rows:
+        assert set(row) == UNPRICED_KEYS
+        assert datetime.fromisoformat(row["started_at"]).utcoffset() == timedelta(0)
+    # The next call's cap check counts them: room for n + 0.5 worst cases leaves none for it.
+    monkeypatch.setenv("SPEND_CAP_USD", str((n + 0.5) * _worst()))
+    never_called = FakeCompletion()
+    with pytest.raises(llm.SpendCapExceeded):
+        _call(run_dir, never_called)
+    assert never_called.calls == []
+
+
 @pytest.fixture
 def run_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     # require_env reads ROOT/.env; a temp root keeps the real .env out of every test.
     monkeypatch.setattr(env_module, "ROOT", tmp_path)
+    # The cap counts every run under RUNS_ROOT; a temp one keeps the repo's runs/ out of it.
+    monkeypatch.setattr(llm, "RUNS_ROOT", tmp_path / "runs")
     monkeypatch.setenv("SPEND_CAP_USD", "10")
     monkeypatch.delenv("LLM_CACHE_DIR", raising=False)
     return tmp_path / "runs" / "run-a"
@@ -102,6 +134,26 @@ def test_litellm_loads_offline() -> None:
     # The same import read LITELLM_MODE into litellm_mode. In "DEV", its default, the import
     # would also have loaded the first .env above site-packages: the repo's real one.
     assert litellm.litellm_mode == "PRODUCTION"
+
+
+def test_litellm_imported_first_is_refused() -> None:
+    # A module that imports LiteLLM before the adapter fixes its settings first, so setdefault
+    # would change nothing. The price map stays bundled and the .env unread here, but offline
+    # mode is unset.
+    env = {k: v for k, v in os.environ.items() if k != "LITELLM_OFFLINE_MODE"}
+    env |= {"LITELLM_LOCAL_MODEL_COST_MAP": "True", "LITELLM_MODE": "PRODUCTION"}
+    proc = subprocess.run(
+        [sys.executable, "-c", "import litellm; import integrations.llm"],
+        cwd=ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert proc.returncode == 1, proc.stderr
+    last = proc.stderr.strip().splitlines()[-1]
+    assert last.startswith("RuntimeError: ")
+    assert "LITELLM_OFFLINE_MODE=true" in last and "LITELLM_MODE=PRODUCTION" in last
 
 
 def test_T11_records_timing_tokens_cost(run_dir: Path, caplog: pytest.LogCaptureFixture) -> None:
@@ -142,7 +194,9 @@ def test_T11_records_timing_tokens_cost(run_dir: Path, caplog: pytest.LogCapture
     assert [type(h.formatter) for h in llm.log.handlers] == [llm.JsonFormatter]
 
 
-def test_T12_retry_cap_three(run_dir: Path, caplog: pytest.LogCaptureFixture) -> None:
+def test_T12_retry_cap_three(
+    run_dir: Path, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
     def err(cls: type[Exception]) -> Exception:
         return cls(message="boom", model=MODEL, llm_provider="anthropic")
 
@@ -171,6 +225,16 @@ def test_T12_retry_cap_three(run_dir: Path, caplog: pytest.LogCaptureFixture) ->
         ("WARNING", "t-1", 2, "RateLimitError"),
         ("WARNING", "t-1", 3, "InternalServerError"),
     ]
+    # A timed-out request may still have been processed and billed, so it leaves its worst case
+    # for the cap; the rate limit and the server error rejected theirs and leave nothing.
+    [row] = _rows(run_dir / "unpriced.jsonl")
+    assert set(row) == UNPRICED_KEYS
+    assert (row["task_id"], row["step"], row["error"], row["estimate_usd"]) == (
+        "t-1",
+        1,
+        "Timeout",
+        _worst(),
+    )
 
     # Every retryable error gets another attempt; a bad request does not.
     for cls in (
@@ -184,12 +248,26 @@ def test_T12_retry_cap_three(run_dir: Path, caplog: pytest.LogCaptureFixture) ->
         recovers = FakeCompletion(err(cls), _response())
         _call(run_dir, recovers, sleep=sleeps.append)
         assert len(recovers.calls) == 2, cls
+    # Of those, only the timeout and the lost connection may have been billed.
+    assert [r["error"] for r in _rows(run_dir / "unpriced.jsonl")] == [
+        "Timeout",
+        "Timeout",
+        "APIConnectionError",
+    ]
     caplog.clear()
     bad_request = FakeCompletion(err(litellm.BadRequestError))
     with pytest.raises(litellm.BadRequestError):
         _call(run_dir, bad_request, sleep=sleeps.append)
     assert len(bad_request.calls) == 1
     assert failed_attempts() == [("WARNING", "t-1", 1, "BadRequestError")]
+
+    # Each retry checks the cap again: room for 1.5 worst cases, and the timed-out first
+    # attempt's estimate leaves none for a second.
+    monkeypatch.setenv("SPEND_CAP_USD", str(llm.spent_usd(run_dir.parent) + 1.5 * _worst()))
+    refused = FakeCompletion(err(litellm.Timeout), _response())
+    with pytest.raises(llm.SpendCapExceeded):
+        _call(run_dir, refused, sleep=sleeps.append)
+    assert len(refused.calls) == 1
 
 
 def test_T13_spend_cap_refuses_next_call(run_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -222,6 +300,34 @@ def test_T13_spend_cap_refuses_next_call(run_dir: Path, monkeypatch: pytest.Monk
     (runs / "run-bad" / "calls.jsonl").write_text('{"step": 1}\n', encoding="utf-8")
     with pytest.raises(ValueError, match="run-bad"):
         llm.spent_usd(runs)
+
+    # So does an unpriced call's estimate that is missing, negative or not finite.
+    other = runs.parent / "other-runs" / "r"
+    other.mkdir(parents=True)
+    for bad in ("{}", '{"estimate_usd": -1}', '{"estimate_usd": NaN}', '{"estimate_usd": "x"}'):
+        (other / "unpriced.jsonl").write_text('{"estimate_usd": 0.5}\n' + bad + "\n", "utf-8")
+        with pytest.raises(ValueError, match=r"r/unpriced\.jsonl:2: estimate_usd"):
+            llm.spent_usd(other.parent)
+
+
+def test_T13_nested_run_counts_the_runs_beside_it(
+    run_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runs = run_dir.parent
+    _write_costs(runs / "r1" / "calls.jsonl", [0.999])
+    monkeypatch.setenv("SPEND_CAP_USD", "1")
+    never_called = FakeCompletion()
+    # runs/r2/baseline is two levels down, yet runs/r1 counts.
+    with pytest.raises(llm.SpendCapExceeded):
+        _call(runs / "r2" / "baseline", never_called)
+
+    # A run folder outside runs/ would keep its spend out of every later count: refused
+    # before any call, and before the folder is made.
+    for outside in (runs, runs / ".." / "elsewhere"):
+        with pytest.raises(ValueError, match="not inside"):
+            _call(outside, never_called)
+    assert never_called.calls == []
+    assert not (runs.parent / "elsewhere").exists()
 
 
 def test_T14_cache_hit_skips_call(
@@ -259,7 +365,28 @@ def test_T14_cache_hit_skips_call(
     _call(run_dir, FakeCompletion(), step=5, cache_dir=cache)
 
 
-def test_T15_missing_usage_raises(run_dir: Path) -> None:
+def test_cache_write_is_atomic(
+    run_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cache = tmp_path / "cache"
+
+    def torn(self: Path, data: str, *args: Any, **kwargs: Any) -> NoReturn:
+        with self.open("w", encoding="utf-8") as f:
+            f.write(data[: len(data) // 2])
+        raise OSError("disk full")
+
+    # The entry write stops halfway, as in a crash or a full disk.
+    with monkeypatch.context() as m:
+        m.setattr(Path, "write_text", torn)
+        with pytest.raises(OSError, match="disk full"):
+            _call(run_dir, FakeCompletion(_response()), cache_dir=cache)
+    # Only a whole entry may take the name a hit reads, so the same request is a miss.
+    again = FakeCompletion(_response(content="fresh"))
+    assert _call(run_dir, again, cache_dir=cache).choices[0].message.content == "fresh"
+    assert len(again.calls) == 1
+
+
+def test_T15_missing_usage_raises(run_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     no_usage = litellm.ModelResponse(
         model=MODEL, choices=[{"message": {"role": "assistant", "content": "hi"}}]
     )
@@ -274,10 +401,11 @@ def test_T15_missing_usage_raises(run_dir: Path) -> None:
         with pytest.raises(llm.MissingUsage):
             _call(run_dir, FakeCompletion(response))
     assert not (run_dir / "calls.jsonl").exists()
+    _counted_at_worst_case(run_dir, "MissingUsage", 3, monkeypatch)
 
 
-def test_T16_unknown_cost_raises(run_dir: Path) -> None:
-    # No price entry for the model: refused before the model is called.
+def test_T16_unknown_cost_raises(run_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # No price entry for the model: refused before the model is called, so nothing to count.
     with pytest.raises(llm.CostUnknown, match="claude-no-such-model"):
         _call(run_dir, FakeCompletion(), model="anthropic/claude-no-such-model")
 
@@ -288,3 +416,4 @@ def test_T16_unknown_cost_raises(run_dir: Path) -> None:
         with pytest.raises(llm.CostUnknown):
             _call(run_dir, FakeCompletion(response))
     assert not (run_dir / "calls.jsonl").exists()
+    _counted_at_worst_case(run_dir, "CostUnknown", 4, monkeypatch)
