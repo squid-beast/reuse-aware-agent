@@ -33,7 +33,7 @@ _COMMIT = re.compile(r"[0-9a-f]{40}")
 _BARE_CR = re.compile(rb"\r(?!\n)")
 # Import roots besides the repo root: flask and pytest keep their packages in src/, matplotlib
 # in lib/.
-_SOURCE_DIRS = ("src", "lib")
+SOURCE_DIRS = ("src", "lib")
 # Ways reading or parsing one file can fail; that file is skipped, the task goes on. The
 # parser raises MemoryError, not SyntaxError, on valid but very deeply nested code.
 _PARSE_ERRORS = (OSError, SyntaxError, ValueError, RecursionError, MemoryError)
@@ -395,7 +395,7 @@ def _local_names(paths: Iterable[str]) -> set[str]:
     names: set[str] = set()
     for path in paths:
         parts = path.split("/")
-        for rest in (parts, parts[1:] if parts[0] in _SOURCE_DIRS else []):
+        for rest in (parts, parts[1:] if parts[0] in SOURCE_DIRS else []):
             if len(rest) == 1:
                 names.add(rest[0].removesuffix(".py"))
             elif len(rest) == 2 and rest[1] == "__init__.py":
