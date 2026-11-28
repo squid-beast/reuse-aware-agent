@@ -1,0 +1,1393 @@
+{
+ "k": 5,
+ "model": "scikit-learn 1.9.1 TfidfVectorizer(sublinear_tf=True)",
+ "retriever": "tfidf",
+ "tasks": [
+  {
+   "functions": [
+    {
+     "doc": "Returns the cell height.",
+     "line": 231,
+     "name": "height",
+     "path": "sphinx/writers/latex.py",
+     "qualname": "TableCell.height",
+     "signature": "height(self) -> int"
+    },
+    {
+     "doc": "Adds a new cell to a table.",
+     "line": 177,
+     "name": "add_cell",
+     "path": "sphinx/writers/latex.py",
+     "qualname": "Table.add_cell",
+     "signature": "add_cell(self, height: int, width: int) -> None"
+    },
+    {
+     "doc": "Returns the cell width.",
+     "line": 223,
+     "name": "width",
+     "path": "sphinx/writers/latex.py",
+     "qualname": "TableCell.width",
+     "signature": "width(self) -> int"
+    },
+    {
+     "doc": "Update locale settings.",
+     "line": 151,
+     "name": "setlocale",
+     "path": "sphinx/locale/__init__.py",
+     "qualname": "setlocale",
+     "signature": "setlocale(category: int, value: Union[str, Iterable[str]]=None) -> None"
+    },
+    {
+     "doc": "",
+     "line": 102,
+     "name": "visit_start_of_file",
+     "path": "sphinx/writers/html.py",
+     "qualname": "HTMLTranslator.visit_start_of_file",
+     "signature": "visit_start_of_file(self, node: Element) -> None"
+    }
+   ],
+   "golden_hits": [],
+   "instance_id": "sphinx-doc__sphinx-9591"
+  },
+  {
+   "functions": [
+    {
+     "doc": "Indicate that the next filter call and the one following that should",
+     "line": 1326,
+     "name": "_next_is_sticky",
+     "path": "django/db/models/query.py",
+     "qualname": "QuerySet._next_is_sticky",
+     "signature": "_next_is_sticky(self)"
+    },
+    {
+     "doc": "The public interface to Django's ASGI support. Return an ASGI 3 callable.",
+     "line": 5,
+     "name": "get_asgi_application",
+     "path": "django/core/asgi.py",
+     "qualname": "get_asgi_application",
+     "signature": "get_asgi_application()"
+    },
+    {
+     "doc": "Pass the exception to the exception middleware. If no middleware",
+     "line": 331,
+     "name": "process_exception_by_middleware",
+     "path": "django/core/handlers/base.py",
+     "qualname": "BaseHandler.process_exception_by_middleware",
+     "signature": "process_exception_by_middleware(self, exception, request)"
+    },
+    {
+     "doc": "Mark a middleware factory as returning an async middleware.",
+     "line": 175,
+     "name": "async_only_middleware",
+     "path": "django/utils/decorators.py",
+     "qualname": "async_only_middleware",
+     "signature": "async_only_middleware(func)"
+    },
+    {
+     "doc": "Wrap the given get_response callable in exception-to-response conversion.",
+     "line": 21,
+     "name": "convert_exception_to_response",
+     "path": "django/core/handlers/exception.py",
+     "qualname": "convert_exception_to_response",
+     "signature": "convert_exception_to_response(get_response)"
+    }
+   ],
+   "golden_hits": [],
+   "instance_id": "django__django-13810"
+  },
+  {
+   "functions": [
+    {
+     "doc": "Return a boolean indicating whether ``i`` is SymPy iterable.",
+     "line": 198,
+     "name": "iterable",
+     "path": "sympy/core/compatibility.py",
+     "qualname": "iterable",
+     "signature": "iterable(i, exclude=(string_types, dict, NotIterable))"
+    },
+    {
+     "doc": "Substitutes an expression old -> new.",
+     "line": 911,
+     "name": "_subs",
+     "path": "sympy/core/basic.py",
+     "qualname": "Basic._subs",
+     "signature": "_subs(self, old, new, **hints)"
+    },
+    {
+     "doc": "Expand an expression using methods given as hints.",
+     "line": 1882,
+     "name": "expand",
+     "path": "sympy/core/function.py",
+     "qualname": "expand",
+     "signature": "expand(e, deep=True, modulus=None, power_base=True, power_exp=True, mul=True, log=True, multinomial=True, basic=True, **hints)"
+    },
+    {
+     "doc": "Return a tuple of information about self that can be used to",
+     "line": 115,
+     "name": "_hashable_content",
+     "path": "sympy/core/basic.py",
+     "qualname": "Basic._hashable_content",
+     "signature": "_hashable_content(self)"
+    },
+    {
+     "doc": "Converts an arbitrary expression to a type that can be used inside SymPy.",
+     "line": 54,
+     "name": "sympify",
+     "path": "sympy/core/sympify.py",
+     "qualname": "sympify",
+     "signature": "sympify(a, locals=None, convert_xor=True, strict=False, rational=False, evaluate=None)"
+    }
+   ],
+   "golden_hits": [
+    "sympify"
+   ],
+   "instance_id": "sympy__sympy-13091"
+  },
+  {
+   "functions": [
+    {
+     "doc": "",
+     "line": 158,
+     "name": "references_table",
+     "path": "django/db/backends/ddl_references.py",
+     "qualname": "ForeignKeyName.references_table",
+     "signature": "references_table(self, table)"
+    },
+    {
+     "doc": "",
+     "line": 554,
+     "name": "_collate_sql",
+     "path": "django/db/backends/sqlite3/schema.py",
+     "qualname": "DatabaseSchemaEditor._collate_sql",
+     "signature": "_collate_sql(self, collation)"
+    },
+    {
+     "doc": "",
+     "line": 1679,
+     "name": "_collate_sql",
+     "path": "django/db/backends/base/schema.py",
+     "qualname": "BaseDatabaseSchemaEditor._collate_sql",
+     "signature": "_collate_sql(self, collation)"
+    },
+    {
+     "doc": "Return whether or not this instance references the specified table.",
+     "line": 11,
+     "name": "references_table",
+     "path": "django/db/backends/ddl_references.py",
+     "qualname": "Reference.references_table",
+     "signature": "references_table(self, table)"
+    },
+    {
+     "doc": "",
+     "line": 51,
+     "name": "references_table",
+     "path": "django/db/backends/ddl_references.py",
+     "qualname": "Table.references_table",
+     "signature": "references_table(self, table)"
+    }
+   ],
+   "golden_hits": [],
+   "instance_id": "django__django-15629"
+  },
+  {
+   "functions": [
+    {
+     "doc": "Sends a PUT request.",
+     "line": 110,
+     "name": "put",
+     "path": "requests/api.py",
+     "qualname": "put",
+     "signature": "put(url, data=None, **kwargs)"
+    },
+    {
+     "doc": "Sends a PUT request. Returns :class:`Response` object.",
+     "line": 513,
+     "name": "put",
+     "path": "requests/sessions.py",
+     "qualname": "Session.put",
+     "signature": "put(self, url, data=None, **kwargs)"
+    },
+    {
+     "doc": "Constructs and sends a :class:`Request <Request>`.",
+     "line": 17,
+     "name": "request",
+     "path": "requests/api.py",
+     "qualname": "request",
+     "signature": "request(method, url, **kwargs)"
+    },
+    {
+     "doc": "",
+     "line": 630,
+     "name": "guess_json_utf",
+     "path": "requests/utils.py",
+     "qualname": "guess_json_utf",
+     "signature": "guess_json_utf(data)"
+    },
+    {
+     "doc": "Convert self into a url",
+     "line": 47,
+     "name": "url",
+     "path": "requests/packages/urllib3/util/url.py",
+     "qualname": "Url.url",
+     "signature": "url(self)"
+    }
+   ],
+   "golden_hits": [],
+   "instance_id": "psf__requests-2931"
+  },
+  {
+   "functions": [
+    {
+     "doc": "Register the given model(s) classes and wrapped ModelAdmin class with",
+     "line": 80,
+     "name": "register",
+     "path": "django/contrib/admin/decorators.py",
+     "qualname": "register",
+     "signature": "register(*models, site=None)"
+    },
+    {
+     "doc": "Register the given model(s) with the given admin class.",
+     "line": 99,
+     "name": "register",
+     "path": "django/contrib/admin/sites.py",
+     "qualname": "AdminSite.register",
+     "signature": "register(self, model_or_iterable, admin_class=None, **options)"
+    },
+    {
+     "doc": "Return a list of all installed models.",
+     "line": 169,
+     "name": "get_models",
+     "path": "django/apps/registry.py",
+     "qualname": "Apps.get_models",
+     "signature": "get_models(self, include_auto_created=False, include_swapped=False)"
+    },
+    {
+     "doc": "Register the field with the model class it belongs to.",
+     "line": 934,
+     "name": "contribute_to_class",
+     "path": "django/db/models/fields/__init__.py",
+     "qualname": "Field.contribute_to_class",
+     "signature": "contribute_to_class(self, cls, name, private_only=False)"
+    },
+    {
+     "doc": "Given a data source (either a string or a DataSource object) and a string",
+     "line": 58,
+     "name": "ogrinspect",
+     "path": "django/contrib/gis/utils/ogrinspect.py",
+     "qualname": "ogrinspect",
+     "signature": "ogrinspect(*args, **kwargs)"
+    }
+   ],
+   "golden_hits": [],
+   "instance_id": "django__django-16950"
+  },
+  {
+   "functions": [
+    {
+     "doc": "Returns the intersection of 'self' and 'other'.",
+     "line": 116,
+     "name": "intersect",
+     "path": "sympy/sets/sets.py",
+     "qualname": "Set.intersect",
+     "signature": "intersect(self, other)"
+    },
+    {
+     "doc": "e=(x+y+z+1)**7;f=e*(e+1);f.expand()",
+     "line": 101,
+     "name": "bench_S1",
+     "path": "sympy/benchmarks/bench_symbench.py",
+     "qualname": "bench_S1",
+     "signature": "bench_S1()"
+    },
+    {
+     "doc": "",
+     "line": 2194,
+     "name": "_print_Reals",
+     "path": "sympy/printing/latex.py",
+     "qualname": "LatexPrinter._print_Reals",
+     "signature": "_print_Reals(self, i)"
+    },
+    {
+     "doc": "",
+     "line": 171,
+     "name": "_print_Reals",
+     "path": "sympy/printing/pretty/pretty.py",
+     "qualname": "PrettyPrinter._print_Reals",
+     "signature": "_print_Reals(self, e)"
+    },
+    {
+     "doc": "",
+     "line": 1228,
+     "name": "_intersect",
+     "path": "sympy/polys/agca/modules.py",
+     "qualname": "SubModulePolyRing._intersect",
+     "signature": "_intersect(self, other, relations=False)"
+    }
+   ],
+   "golden_hits": [],
+   "instance_id": "sympy__sympy-21596"
+  },
+  {
+   "functions": [
+    {
+     "doc": "Try to fetch the given subcommand, printing a message with the",
+     "line": 228,
+     "name": "fetch_command",
+     "path": "django/core/management/__init__.py",
+     "qualname": "ManagementUtility.fetch_command",
+     "signature": "fetch_command(self, subcommand)"
+    },
+    {
+     "doc": "Run a ManagementUtility.",
+     "line": 416,
+     "name": "execute_from_command_line",
+     "path": "django/core/management/__init__.py",
+     "qualname": "execute_from_command_line",
+     "signature": "execute_from_command_line(argv=None)"
+    },
+    {
+     "doc": "",
+     "line": 12,
+     "name": "check_all_models",
+     "path": "django/core/checks/model_checks.py",
+     "qualname": "check_all_models",
+     "signature": "check_all_models(app_configs=None, **kwargs)"
+    },
+    {
+     "doc": "Attempt to make value hashable or raise a TypeError if it fails.",
+     "line": 4,
+     "name": "make_hashable",
+     "path": "django/utils/hashable.py",
+     "qualname": "make_hashable",
+     "signature": "make_hashable(value)"
+    },
+    {
+     "doc": "Given the command-line arguments, figure out which subcommand is being",
+     "line": 334,
+     "name": "execute",
+     "path": "django/core/management/__init__.py",
+     "qualname": "ManagementUtility.execute",
+     "signature": "execute(self)"
+    }
+   ],
+   "golden_hits": [
+    "make_hashable"
+   ],
+   "instance_id": "django__django-14672"
+  },
+  {
+   "functions": [
+    {
+     "doc": "",
+     "line": 575,
+     "name": "convert_durationfield_value",
+     "path": "django/db/backends/base/operations.py",
+     "qualname": "BaseDatabaseOperations.convert_durationfield_value",
+     "signature": "convert_durationfield_value(self, value, expression, connection)"
+    },
+    {
+     "doc": "",
+     "line": 304,
+     "name": "convert_datetimefield_value",
+     "path": "django/db/backends/mysql/operations.py",
+     "qualname": "DatabaseOperations.convert_datetimefield_value",
+     "signature": "convert_datetimefield_value(self, value, expression, connection)"
+    },
+    {
+     "doc": "",
+     "line": 224,
+     "name": "convert_datetimefield_value",
+     "path": "django/db/backends/oracle/operations.py",
+     "qualname": "DatabaseOperations.convert_datetimefield_value",
+     "signature": "convert_datetimefield_value(self, value, expression, connection)"
+    },
+    {
+     "doc": "",
+     "line": 276,
+     "name": "convert_datetimefield_value",
+     "path": "django/db/backends/sqlite3/operations.py",
+     "qualname": "DatabaseOperations.convert_datetimefield_value",
+     "signature": "convert_datetimefield_value(self, value, expression, connection)"
+    },
+    {
+     "doc": "",
+     "line": 236,
+     "name": "adapt_datetimefield_value",
+     "path": "django/db/backends/mysql/operations.py",
+     "qualname": "DatabaseOperations.adapt_datetimefield_value",
+     "signature": "adapt_datetimefield_value(self, value)"
+    }
+   ],
+   "golden_hits": [],
+   "instance_id": "django__django-13128"
+  },
+  {
+   "functions": [
+    {
+     "doc": "Remove given lookup from cls lookups. For use in tests only as it's",
+     "line": 212,
+     "name": "_unregister_lookup",
+     "path": "django/db/models/query_utils.py",
+     "qualname": "RegisterLookupMixin._unregister_lookup",
+     "signature": "_unregister_lookup(cls, lookup, lookup_name=None)"
+    },
+    {
+     "doc": "Handle the parts of saving which should be done only once per save,",
+     "line": 839,
+     "name": "save_base",
+     "path": "django/db/models/base.py",
+     "qualname": "Model.save_base",
+     "signature": "save_base(self, raw=False, force_insert=False, force_update=False, using=None, update_fields=None)"
+    },
+    {
+     "doc": "Try to do a 'xml-comparison' of want and got. Plain string comparison",
+     "line": 638,
+     "name": "compare_xml",
+     "path": "django/test/utils.py",
+     "qualname": "compare_xml",
+     "signature": "compare_xml(want, got)"
+    },
+    {
+     "doc": "Return the Django GeometryField for this OGR Type.",
+     "line": 78,
+     "name": "django",
+     "path": "django/contrib/gis/gdal/geomtype.py",
+     "qualname": "OGRGeomType.django",
+     "signature": "django(self)"
+    },
+    {
+     "doc": "Return the Django version, which should be correct for all built-in",
+     "line": 276,
+     "name": "get_version",
+     "path": "django/core/management/base.py",
+     "qualname": "BaseCommand.get_version",
+     "signature": "get_version(self)"
+    }
+   ],
+   "golden_hits": [],
+   "instance_id": "django__django-15569"
+  },
+  {
+   "functions": [
+    {
+     "doc": "Given a data source (either a string or a DataSource object) and a string",
+     "line": 58,
+     "name": "ogrinspect",
+     "path": "django/contrib/gis/utils/ogrinspect.py",
+     "qualname": "ogrinspect",
+     "signature": "ogrinspect(*args, **kwargs)"
+    },
+    {
+     "doc": "Take a field and a value intended to be saved on that field, and",
+     "line": 1446,
+     "name": "field_as_sql",
+     "path": "django/db/models/sql/compiler.py",
+     "qualname": "SQLInsertCompiler.field_as_sql",
+     "signature": "field_as_sql(self, field, val)"
+    },
+    {
+     "doc": "Return the path that joins the current model through any parent models.",
+     "line": 391,
+     "name": "_get_path_info_with_parent",
+     "path": "django/contrib/contenttypes/fields.py",
+     "qualname": "GenericRelation._get_path_info_with_parent",
+     "signature": "_get_path_info_with_parent(self, filtered_relation)"
+    },
+    {
+     "doc": "Add a FilteredRelation object to the current filter.",
+     "line": 1544,
+     "name": "build_filtered_relation_q",
+     "path": "django/db/models/sql/query.py",
+     "qualname": "Query.build_filtered_relation_q",
+     "signature": "build_filtered_relation_q(self, q_object, reuse, branch_negated=False, current_negated=False)"
+    },
+    {
+     "doc": "Run the query against the database and return the result(s). The",
+     "line": 1350,
+     "name": "execute_sql",
+     "path": "django/db/models/sql/compiler.py",
+     "qualname": "SQLCompiler.execute_sql",
+     "signature": "execute_sql(self, result_type=MULTI, chunked_fetch=False, chunk_size=GET_ITERATOR_CHUNK_SIZE)"
+    }
+   ],
+   "golden_hits": [],
+   "instance_id": "django__django-15554"
+  },
+  {
+   "functions": [
+    {
+     "doc": "Used to convert the :members: option to auto directives.",
+     "line": 119,
+     "name": "inherited_members_option",
+     "path": "sphinx/ext/autodoc/__init__.py",
+     "qualname": "inherited_members_option",
+     "signature": "inherited_members_option(arg: Any) -> Union[object, Set[str]]"
+    },
+    {
+     "doc": "",
+     "line": 669,
+     "name": "is_filtered_inherited_member",
+     "path": "sphinx/ext/autodoc/__init__.py",
+     "qualname": "Documenter.filter_members.<locals>.is_filtered_inherited_member",
+     "signature": "is_filtered_inherited_member(name: str) -> bool"
+    },
+    {
+     "doc": "Create namespace for reST parsers.",
+     "line": 50,
+     "name": "docutils_namespace",
+     "path": "sphinx/util/docutils.py",
+     "qualname": "docutils_namespace",
+     "signature": "docutils_namespace() -> Generator[None, None, None]"
+    },
+    {
+     "doc": "",
+     "line": 1900,
+     "name": "document_members",
+     "path": "sphinx/ext/autodoc/__init__.py",
+     "qualname": "DataDocumenter.document_members",
+     "signature": "document_members(self, all_members: bool=False) -> None"
+    },
+    {
+     "doc": "Get the docstring for the object.",
+     "line": 891,
+     "name": "getdoc",
+     "path": "sphinx/util/inspect.py",
+     "qualname": "getdoc",
+     "signature": "getdoc(obj: Any, attrgetter: Callable=safe_getattr, allow_inherited: bool=False, cls: Any=None, name: str=None) -> str"
+    }
+   ],
+   "golden_hits": [],
+   "instance_id": "sphinx-doc__sphinx-8548"
+  },
+  {
+   "functions": [
+    {
+     "doc": "Return the model admin's ordering for related field, if provided.",
+     "line": 196,
+     "name": "field_admin_ordering",
+     "path": "django/contrib/admin/filters.py",
+     "qualname": "RelatedFieldListFilter.field_admin_ordering",
+     "signature": "field_admin_ordering(self, field, request, model_admin)"
+    },
+    {
+     "doc": "Check that ordering refers to existing fields or is random.",
+     "line": 532,
+     "name": "_check_ordering",
+     "path": "django/contrib/admin/checks.py",
+     "qualname": "BaseModelAdminChecks._check_ordering",
+     "signature": "_check_ordering(self, obj)"
+    },
+    {
+     "doc": "Return all models that have a direct relationship to the given model.",
+     "line": 27,
+     "name": "_get_related_models",
+     "path": "django/db/migrations/state.py",
+     "qualname": "_get_related_models",
+     "signature": "_get_related_models(m)"
+    },
+    {
+     "doc": "Return the field or fields to use for ordering the queryset.",
+     "line": 50,
+     "name": "get_ordering",
+     "path": "django/views/generic/list.py",
+     "qualname": "MultipleObjectMixin.get_ordering",
+     "signature": "get_ordering(self)"
+    },
+    {
+     "doc": "",
+     "line": 380,
+     "name": "ordering_field",
+     "path": "django/contrib/admin/helpers.py",
+     "qualname": "InlineAdminForm.ordering_field",
+     "signature": "ordering_field(self)"
+    }
+   ],
+   "golden_hits": [],
+   "instance_id": "django__django-11820"
+  },
+  {
+   "functions": [
+    {
+     "doc": "Given a data source (either a string or a DataSource object) and a string",
+     "line": 51,
+     "name": "ogrinspect",
+     "path": "django/contrib/gis/utils/ogrinspect.py",
+     "qualname": "ogrinspect",
+     "signature": "ogrinspect(*args, **kwargs)"
+    },
+    {
+     "doc": "Sort a list of (app_config, models) pairs into a single list of models.",
+     "line": 159,
+     "name": "sort_dependencies",
+     "path": "django/core/serializers/__init__.py",
+     "qualname": "sort_dependencies",
+     "signature": "sort_dependencies(app_list)"
+    },
+    {
+     "doc": "Explicitly check for the string 'True' and 'False', which is what a",
+     "line": 731,
+     "name": "to_python",
+     "path": "django/forms/fields.py",
+     "qualname": "NullBooleanField.to_python",
+     "signature": "to_python(self, value)"
+    },
+    {
+     "doc": "MySQL can remove an implicit FK index on a field when that field is",
+     "line": 101,
+     "name": "_delete_composed_index",
+     "path": "django/db/backends/mysql/schema.py",
+     "qualname": "DatabaseSchemaEditor._delete_composed_index",
+     "signature": "_delete_composed_index(self, model, fields, *args)"
+    },
+    {
+     "doc": "Add 'objs' to the collection of objects to be deleted as well as all",
+     "line": 174,
+     "name": "collect",
+     "path": "django/db/models/deletion.py",
+     "qualname": "Collector.collect",
+     "signature": "collect(self, objs, source=None, nullable=False, collect_related=True, source_attr=None, reverse_dependency=False, keep_parents=False)"
+    }
+   ],
+   "golden_hits": [],
+   "instance_id": "django__django-11740"
+  },
+  {
+   "functions": [
+    {
+     "doc": "Register a Docutils node class.",
+     "line": 535,
+     "name": "add_node",
+     "path": "sphinx/application.py",
+     "qualname": "Sphinx.add_node",
+     "signature": "add_node(self, node: 'Type[Element]', override: bool=False, **kwargs: Tuple[Callable, Callable]) -> None"
+    },
+    {
+     "doc": "Determine if private and special class members are included in docs.",
+     "line": 380,
+     "name": "_skip_member",
+     "path": "sphinx/ext/napoleon/__init__.py",
+     "qualname": "_skip_member",
+     "signature": "_skip_member(app: Sphinx, what: str, name: str, obj: Any, skip: bool, options: Any) -> bool"
+    },
+    {
+     "doc": "Main directive entry function, called by docutils upon encountering the",
+     "line": 145,
+     "name": "run",
+     "path": "sphinx/directives/__init__.py",
+     "qualname": "ObjectDescription.run",
+     "signature": "run(self) -> List[Node]"
+    },
+    {
+     "doc": "",
+     "line": 645,
+     "name": "_parse_methods_section",
+     "path": "sphinx/ext/napoleon/docstring.py",
+     "qualname": "GoogleDocstring._parse_methods_section",
+     "signature": "_parse_methods_section(self, section: str) -> List[str]"
+    },
+    {
+     "doc": "Register a Docutils node class as a numfig target.",
+     "line": 574,
+     "name": "add_enumerable_node",
+     "path": "sphinx/application.py",
+     "qualname": "Sphinx.add_enumerable_node",
+     "signature": "add_enumerable_node(self, node: 'Type[Element]', figtype: str, title_getter: TitleGetter=None, override: bool=False, **kwargs: Tuple[Callable, Callable]) -> None"
+    }
+   ],
+   "golden_hits": [],
+   "instance_id": "sphinx-doc__sphinx-7748"
+  },
+  {
+   "functions": [
+    {
+     "doc": "",
+     "line": 94,
+     "name": "to_str",
+     "path": "django/utils/feedgenerator.py",
+     "qualname": "SyndicationFeed.add_item.<locals>.to_str",
+     "signature": "to_str(s)"
+    },
+    {
+     "doc": "",
+     "line": 127,
+     "name": "_check_str",
+     "path": "django/contrib/gis/gdal/prototypes/generation.py",
+     "qualname": "string_output.<locals>._check_str",
+     "signature": "_check_str(result, func, cargs)"
+    },
+    {
+     "doc": "",
+     "line": 1375,
+     "name": "add_filter",
+     "path": "django/db/models/sql/query.py",
+     "qualname": "Query.add_filter",
+     "signature": "add_filter(self, filter_clause)"
+    },
+    {
+     "doc": "A decorator that allows a function to be called with one or more lazy",
+     "line": 205,
+     "name": "keep_lazy",
+     "path": "django/utils/functional.py",
+     "qualname": "keep_lazy",
+     "signature": "keep_lazy(*resultclasses)"
+    },
+    {
+     "doc": "Similar to smart_str(), except that lazy instances are resolved to",
+     "line": 48,
+     "name": "force_str",
+     "path": "django/utils/encoding.py",
+     "qualname": "force_str",
+     "signature": "force_str(s, encoding='utf-8', strings_only=False, errors='strict')"
+    }
+   ],
+   "golden_hits": [],
+   "instance_id": "django__django-13794"
+  },
+  {
+   "functions": [
+    {
+     "doc": "",
+     "line": 1593,
+     "name": "_annotate",
+     "path": "django/db/models/query.py",
+     "qualname": "QuerySet._annotate",
+     "signature": "_annotate(self, args, kwargs, select=True)"
+    },
+    {
+     "doc": "Hook to generate new PK values on save. This method is called when",
+     "line": 666,
+     "name": "get_pk_value_on_save",
+     "path": "django/db/models/fields/__init__.py",
+     "qualname": "Field.get_pk_value_on_save",
+     "signature": "get_pk_value_on_save(self, instance)"
+    },
+    {
+     "doc": "Return a query set in which the returned objects have been annotated",
+     "line": 1578,
+     "name": "annotate",
+     "path": "django/db/models/query.py",
+     "qualname": "QuerySet.annotate",
+     "signature": "annotate(self, *args, **kwargs)"
+    },
+    {
+     "doc": "",
+     "line": 1607,
+     "name": "asc",
+     "path": "django/db/models/expressions.py",
+     "qualname": "OrderBy.asc",
+     "signature": "asc(self)"
+    },
+    {
+     "doc": "Return a new QuerySet instance with the ordering changed.",
+     "line": 1648,
+     "name": "order_by",
+     "path": "django/db/models/query.py",
+     "qualname": "QuerySet.order_by",
+     "signature": "order_by(self, *field_names)"
+    }
+   ],
+   "golden_hits": [],
+   "instance_id": "django__django-15930"
+  },
+  {
+   "functions": [
+    {
+     "doc": "If using a GUI backend with pyplot, display the figure window.",
+     "line": 2267,
+     "name": "show",
+     "path": "lib/matplotlib/figure.py",
+     "qualname": "Figure.show",
+     "signature": "show(self, warn=True)"
+    },
+    {
+     "doc": "Display all open figures.",
+     "line": 321,
+     "name": "show",
+     "path": "lib/matplotlib/pyplot.py",
+     "qualname": "show",
+     "signature": "show(*args, **kwargs)"
+    },
+    {
+     "doc": "Add an Axes to the current figure or retrieve an existing Axes.",
+     "line": 1090,
+     "name": "subplot",
+     "path": "lib/matplotlib/pyplot.py",
+     "qualname": "subplot",
+     "signature": "subplot(*args, **kwargs)"
+    },
+    {
+     "doc": "Import and return ``pyplot``, correctly setting the backend if one is",
+     "line": 90,
+     "name": "_safe_pyplot_import",
+     "path": "lib/matplotlib/backend_bases.py",
+     "qualname": "_safe_pyplot_import",
+     "signature": "_safe_pyplot_import()"
+    },
+    {
+     "doc": "Add an axes to the current figure and make it the current axes.",
+     "line": 971,
+     "name": "axes",
+     "path": "lib/matplotlib/pyplot.py",
+     "qualname": "axes",
+     "signature": "axes(arg=None, **kwargs)"
+    }
+   ],
+   "golden_hits": [],
+   "instance_id": "matplotlib__matplotlib-20676"
+  },
+  {
+   "functions": [
+    {
+     "doc": "Escape all the HTML/XML special characters with their unicode escapes, so",
+     "line": 64,
+     "name": "json_script",
+     "path": "django/utils/html.py",
+     "qualname": "json_script",
+     "signature": "json_script(value, element_id)"
+    },
+    {
+     "doc": "Output value JSON-encoded, wrapped in a <script type=\"application/json\">",
+     "line": 86,
+     "name": "json_script",
+     "path": "django/template/defaultfilters.py",
+     "qualname": "json_script",
+     "signature": "json_script(value, element_id)"
+    },
+    {
+     "doc": "",
+     "line": 10,
+     "name": "_make_id",
+     "path": "django/dispatch/dispatcher.py",
+     "qualname": "_make_id",
+     "signature": "_make_id(target)"
+    },
+    {
+     "doc": "Use an incremented id for each option where the main widget",
+     "line": 645,
+     "name": "id_for_label",
+     "path": "django/forms/widgets.py",
+     "qualname": "ChoiceWidget.id_for_label",
+     "signature": "id_for_label(self, id_, index='0')"
+    },
+    {
+     "doc": "Return the HTML ID attribute of this Widget for use by a <label>,",
+     "line": 268,
+     "name": "id_for_label",
+     "path": "django/forms/widgets.py",
+     "qualname": "Widget.id_for_label",
+     "signature": "id_for_label(self, id_)"
+    }
+   ],
+   "golden_hits": [],
+   "instance_id": "django__django-15103"
+  },
+  {
+   "functions": [
+    {
+     "doc": "Indicate that the next filter call and the one following that should",
+     "line": 1321,
+     "name": "_next_is_sticky",
+     "path": "django/db/models/query.py",
+     "qualname": "QuerySet._next_is_sticky",
+     "signature": "_next_is_sticky(self)"
+    },
+    {
+     "doc": "Return a dict that when passed as kwargs to self.model.filter(), would",
+     "line": 783,
+     "name": "get_filter_kwargs_for_object",
+     "path": "django/db/models/fields/__init__.py",
+     "qualname": "Field.get_filter_kwargs_for_object",
+     "signature": "get_filter_kwargs_for_object(self, obj)"
+    },
+    {
+     "doc": "Get the lookup kwargs for filtering on a single date.",
+     "line": 273,
+     "name": "_make_single_date_lookup",
+     "path": "django/views/generic/dates.py",
+     "qualname": "DateMixin._make_single_date_lookup",
+     "signature": "_make_single_date_lookup(self, date)"
+    },
+    {
+     "doc": "Return the database column check constraint for this field, for the",
+     "line": 658,
+     "name": "db_check",
+     "path": "django/db/models/fields/__init__.py",
+     "qualname": "Field.db_check",
+     "signature": "db_check(self, connection)"
+    },
+    {
+     "doc": "Filter the contents of the block through variable filters.",
+     "line": 654,
+     "name": "do_filter",
+     "path": "django/template/defaulttags.py",
+     "qualname": "do_filter",
+     "signature": "do_filter(parser, token)"
+    }
+   ],
+   "golden_hits": [],
+   "instance_id": "django__django-13346"
+  },
+  {
+   "functions": [
+    {
+     "doc": "Filter elements from this object according to a condition.",
+     "line": 1014,
+     "name": "where",
+     "path": "xarray/core/common.py",
+     "qualname": "DataWithCoords.where",
+     "signature": "where(self: T_DataWithCoords, cond: Any, other: Any=dtypes.NA, drop: bool=False) -> T_DataWithCoords"
+    },
+    {
+     "doc": "Given names of coordinates, reset them to become variables.",
+     "line": 924,
+     "name": "reset_coords",
+     "path": "xarray/core/dataarray.py",
+     "qualname": "DataArray.reset_coords",
+     "signature": "reset_coords(self: T_DataArray, names: Dims=None, drop: bool=False) -> T_DataArray | Dataset"
+    },
+    {
+     "doc": "Return a new DataArray whose data is given by each `n` value",
+     "line": 1626,
+     "name": "thin",
+     "path": "xarray/core/dataarray.py",
+     "qualname": "DataArray.thin",
+     "signature": "thin(self: T_DataArray, indexers: Mapping[Any, int] | int | None=None, **indexers_kwargs: Any) -> T_DataArray"
+    },
+    {
+     "doc": "Drop index labels from this DataArray.",
+     "line": 3043,
+     "name": "drop_sel",
+     "path": "xarray/core/dataarray.py",
+     "qualname": "DataArray.drop_sel",
+     "signature": "drop_sel(self: T_DataArray, labels: Mapping[Any, Any] | None=None, *, errors: ErrorOptions='raise', **labels_kwargs) -> T_DataArray"
+    },
+    {
+     "doc": "Returns a new DataArray with duplicate dimension values removed.",
+     "line": 5965,
+     "name": "drop_duplicates",
+     "path": "xarray/core/dataarray.py",
+     "qualname": "DataArray.drop_duplicates",
+     "signature": "drop_duplicates(self: T_DataArray, dim: Hashable | Iterable[Hashable], keep: Literal['first', 'last', False]='first') -> T_DataArray"
+    }
+   ],
+   "golden_hits": [],
+   "instance_id": "pydata__xarray-7229"
+  },
+  {
+   "functions": [
+    {
+     "doc": "Return a dictionary mapping command names to their callback applications.",
+     "line": 44,
+     "name": "get_commands",
+     "path": "django/core/management/__init__.py",
+     "qualname": "get_commands",
+     "signature": "get_commands()"
+    },
+    {
+     "doc": "Try to execute this command, performing system checks if needed (as",
+     "line": 373,
+     "name": "execute",
+     "path": "django/core/management/base.py",
+     "qualname": "BaseCommand.execute",
+     "signature": "execute(self, *args, **options)"
+    },
+    {
+     "doc": "",
+     "line": 256,
+     "name": "addSkip",
+     "path": "django/test/runner.py",
+     "qualname": "RemoteTestResult.addSkip",
+     "signature": "addSkip(self, test, reason)"
+    },
+    {
+     "doc": "Error if language settings are not consistent with each other.",
+     "line": 57,
+     "name": "check_language_settings_consistent",
+     "path": "django/core/checks/translation.py",
+     "qualname": "check_language_settings_consistent",
+     "signature": "check_language_settings_consistent(app_configs, **kwargs)"
+    },
+    {
+     "doc": "",
+     "line": 543,
+     "name": "disable",
+     "path": "django/test/utils.py",
+     "qualname": "override_system_checks.disable",
+     "signature": "disable(self)"
+    }
+   ],
+   "golden_hits": [],
+   "instance_id": "django__django-13809"
+  },
+  {
+   "functions": [
+    {
+     "doc": "Try to do a 'xml-comparison' of want and got. Plain string comparison",
+     "line": 536,
+     "name": "compare_xml",
+     "path": "django/test/utils.py",
+     "qualname": "compare_xml",
+     "signature": "compare_xml(want, got)"
+    },
+    {
+     "doc": "",
+     "line": 296,
+     "name": "allow_migrate_model",
+     "path": "django/db/utils.py",
+     "qualname": "ConnectionRouter.allow_migrate_model",
+     "signature": "allow_migrate_model(self, db, model)"
+    },
+    {
+     "doc": "Internal low-level utility to mark a transaction as \"needs rollback\" when",
+     "line": 96,
+     "name": "mark_for_rollback_on_error",
+     "path": "django/db/transaction.py",
+     "qualname": "mark_for_rollback_on_error",
+     "signature": "mark_for_rollback_on_error(using=None)"
+    },
+    {
+     "doc": "Save the current instance. Override this in a subclass if you want to",
+     "line": 663,
+     "name": "save",
+     "path": "django/db/models/base.py",
+     "qualname": "Model.save",
+     "signature": "save(self, force_insert=False, force_update=False, using=None, update_fields=None)"
+    },
+    {
+     "doc": "Given the command-line arguments, figure out which subcommand is being",
+     "line": 301,
+     "name": "execute",
+     "path": "django/core/management/__init__.py",
+     "qualname": "ManagementUtility.execute",
+     "signature": "execute(self)"
+    }
+   ],
+   "golden_hits": [
+    "save"
+   ],
+   "instance_id": "django__django-11066"
+  },
+  {
+   "functions": [
+    {
+     "doc": "",
+     "line": 341,
+     "name": "bulk_update",
+     "path": "django/db/migrations/state.py",
+     "qualname": "StateApps.bulk_update",
+     "signature": "bulk_update(self)"
+    },
+    {
+     "doc": "Update the given fields in each of the given objects in the database.",
+     "line": 527,
+     "name": "bulk_update",
+     "path": "django/db/models/query.py",
+     "qualname": "QuerySet.bulk_update",
+     "signature": "bulk_update(self, objs, fields, batch_size=None)"
+    },
+    {
+     "doc": "Convert a dictionary of field name to value mappings into an update",
+     "line": 77,
+     "name": "add_update_values",
+     "path": "django/db/models/sql/subqueries.py",
+     "qualname": "UpdateQuery.add_update_values",
+     "signature": "add_update_values(self, values)"
+    },
+    {
+     "doc": "Update all elements in the current QuerySet, setting all the given",
+     "line": 769,
+     "name": "update",
+     "path": "django/db/models/query.py",
+     "qualname": "QuerySet.update",
+     "signature": "update(self, **kwargs)"
+    },
+    {
+     "doc": "Execute the specified update. Return the number of rows affected by",
+     "line": 1574,
+     "name": "execute_sql",
+     "path": "django/db/models/sql/compiler.py",
+     "qualname": "SQLUpdateCompiler.execute_sql",
+     "signature": "execute_sql(self, result_type)"
+    }
+   ],
+   "golden_hits": [],
+   "instance_id": "django__django-14559"
+  },
+  {
+   "functions": [
+    {
+     "doc": "Create a figure and a set of subplots.",
+     "line": 1325,
+     "name": "subplots",
+     "path": "lib/matplotlib/pyplot.py",
+     "qualname": "subplots",
+     "signature": "subplots(nrows=1, ncols=1, *, sharex=False, sharey=False, squeeze=True, subplot_kw=None, gridspec_kw=None, **fig_kw)"
+    },
+    {
+     "doc": "Add an Axes to the current figure or retrieve an existing Axes.",
+     "line": 1123,
+     "name": "subplot",
+     "path": "lib/matplotlib/pyplot.py",
+     "qualname": "subplot",
+     "signature": "subplot(*args, **kwargs)"
+    },
+    {
+     "doc": "",
+     "line": 92,
+     "name": "set_visible",
+     "path": "lib/mpl_toolkits/axes_grid1/mpl_axes.py",
+     "qualname": "SimpleAxisArtist.set_visible",
+     "signature": "set_visible(self, b)"
+    },
+    {
+     "doc": "Add a set of subplots to this figure.",
+     "line": 766,
+     "name": "subplots",
+     "path": "lib/matplotlib/figure.py",
+     "qualname": "FigureBase.subplots",
+     "signature": "subplots(self, nrows=1, ncols=1, *, sharex=False, sharey=False, squeeze=True, subplot_kw=None, gridspec_kw=None)"
+    },
+    {
+     "doc": "",
+     "line": 2761,
+     "name": "set_visible",
+     "path": "lib/matplotlib/widgets.py",
+     "qualname": "ToolHandles.set_visible",
+     "signature": "set_visible(self, val)"
+    }
+   ],
+   "golden_hits": [],
+   "instance_id": "matplotlib__matplotlib-23314"
+  },
+  {
+   "functions": [
+    {
+     "doc": "Return the value of the field name for this instance. If the field is",
+     "line": 659,
+     "name": "serializable_value",
+     "path": "django/db/models/base.py",
+     "qualname": "Model.serializable_value",
+     "signature": "serializable_value(self, field_name)"
+    },
+    {
+     "doc": "Insert each of the instances into the database. Do *not* call",
+     "line": 463,
+     "name": "bulk_create",
+     "path": "django/db/models/query.py",
+     "qualname": "QuerySet.bulk_create",
+     "signature": "bulk_create(self, objs, batch_size=None, ignore_conflicts=False)"
+    },
+    {
+     "doc": "Return the HTML ID attribute of this Widget for use by a <label>,",
+     "line": 268,
+     "name": "id_for_label",
+     "path": "django/forms/widgets.py",
+     "qualname": "Widget.id_for_label",
+     "signature": "id_for_label(self, id_)"
+    },
+    {
+     "doc": "Check if `id` field is a primary key.",
+     "line": 1422,
+     "name": "_check_id_field",
+     "path": "django/db/models/base.py",
+     "qualname": "Model._check_id_field",
+     "signature": "_check_id_field(cls)"
+    },
+    {
+     "doc": "Validate that int() can be called on the input. Return the result",
+     "line": 263,
+     "name": "to_python",
+     "path": "django/forms/fields.py",
+     "qualname": "IntegerField.to_python",
+     "signature": "to_python(self, value)"
+    }
+   ],
+   "golden_hits": [],
+   "instance_id": "django__django-14007"
+  },
+  {
+   "functions": [
+    {
+     "doc": "Return list of Fields given path relative to model.",
+     "line": 475,
+     "name": "get_fields_from_path",
+     "path": "django/contrib/admin/utils.py",
+     "qualname": "get_fields_from_path",
+     "signature": "get_fields_from_path(model, path)"
+    },
+    {
+     "doc": "",
+     "line": 1924,
+     "name": "_check_blank_and_null_values",
+     "path": "django/db/models/fields/__init__.py",
+     "qualname": "GenericIPAddressField._check_blank_and_null_values",
+     "signature": "_check_blank_and_null_values(self, **kwargs)"
+    },
+    {
+     "doc": "Given *models, return a dictionary mapping {model: content_type}.",
+     "line": 62,
+     "name": "get_for_models",
+     "path": "django/contrib/contenttypes/models.py",
+     "qualname": "ContentTypeManager.get_for_models",
+     "signature": "get_for_models(self, *models, for_concrete_models=True)"
+    },
+    {
+     "doc": "Given a data source (either a string or a DataSource object) and a string",
+     "line": 51,
+     "name": "ogrinspect",
+     "path": "django/contrib/gis/utils/ogrinspect.py",
+     "qualname": "ogrinspect",
+     "signature": "ogrinspect(*args, **kwargs)"
+    },
+    {
+     "doc": "Return an absolute URL matching the given view with its parameters.",
+     "line": 1268,
+     "name": "url",
+     "path": "django/template/defaulttags.py",
+     "qualname": "url",
+     "signature": "url(parser, token)"
+    }
+   ],
+   "golden_hits": [],
+   "instance_id": "django__django-15022"
+  },
+  {
+   "functions": [
+    {
+     "doc": "Get the name of a slug field to be used to look up by slug.",
+     "line": 78,
+     "name": "get_slug_field",
+     "path": "django/views/generic/detail.py",
+     "qualname": "SingleObjectMixin.get_slug_field",
+     "signature": "get_slug_field(self)"
+    },
+    {
+     "doc": "",
+     "line": 2036,
+     "name": "get_internal_type",
+     "path": "django/db/models/fields/__init__.py",
+     "qualname": "SlugField.get_internal_type",
+     "signature": "get_internal_type(self)"
+    },
+    {
+     "doc": "Convert the input value into the expected Python data type, raising",
+     "line": 581,
+     "name": "to_python",
+     "path": "django/db/models/fields/__init__.py",
+     "qualname": "Field.to_python",
+     "signature": "to_python(self, value)"
+    },
+    {
+     "doc": "Return the 'production' DB name to get the test DB creation machinery",
+     "line": 384,
+     "name": "_get_test_db_name",
+     "path": "django/db/backends/oracle/creation.py",
+     "qualname": "DatabaseCreation._get_test_db_name",
+     "signature": "_get_test_db_name(self)"
+    },
+    {
+     "doc": "Given a data source (either a string or a DataSource object) and a string",
+     "line": 51,
+     "name": "ogrinspect",
+     "path": "django/contrib/gis/utils/ogrinspect.py",
+     "qualname": "ogrinspect",
+     "signature": "ogrinspect(*args, **kwargs)"
+    }
+   ],
+   "golden_hits": [],
+   "instance_id": "django__django-13297"
+  },
+  {
+   "functions": [
+    {
+     "doc": "Assert that two numbers (or two ordered sequences of numbers) are equal to each other",
+     "line": 520,
+     "name": "approx",
+     "path": "src/_pytest/python_api.py",
+     "qualname": "approx",
+     "signature": "approx(expected, rel=None, abs=None, nan_ok: bool=False) -> ApproxBase"
+    },
+    {
+     "doc": "Decorator to mark a fixture factory function.",
+     "line": 1248,
+     "name": "fixture",
+     "path": "src/_pytest/fixtures.py",
+     "qualname": "fixture",
+     "signature": "fixture(fixture_function: Optional[FixtureFunction]=None, *, scope: 'Union[_ScopeName, Callable[[str, Config], _ScopeName]]'='function', params: Optional[Iterable[object]]=None, autouse: bool=False, ids: Optional[Union[Sequence[Optional[object]], Callable[[Any], Optional[object]]]]=None, name: Optional[str]=None) -> Union[FixtureFunctionMarker, FixtureFunction]"
+    },
+    {
+     "doc": "Add new invocations to the underlying test function using the list",
+     "line": 1208,
+     "name": "parametrize",
+     "path": "src/_pytest/python.py",
+     "qualname": "Metafunc.parametrize",
+     "signature": "parametrize(self, argnames: Union[str, Sequence[str]], argvalues: Iterable[Union[ParameterSet, Sequence[object], object]], indirect: Union[bool, Sequence[str]]=False, ids: Optional[Union[Iterable[Optional[object]], Callable[[Any], Optional[object]]]]=None, scope: 'Optional[_ScopeName]'=None, *, _param_mark: Optional[Mark]=None) -> None"
+    },
+    {
+     "doc": "Assert that a code block/function call raises an exception.",
+     "line": 798,
+     "name": "raises",
+     "path": "src/_pytest/python_api.py",
+     "qualname": "raises",
+     "signature": "raises(expected_exception: Union[Type[E], Tuple[Type[E], ...]], *args: Any, **kwargs: Any) -> Union['RaisesContext[E]', _pytest._code.ExceptionInfo[E]]"
+    },
+    {
+     "doc": "Assert that code raises a particular class of warning.",
+     "line": 107,
+     "name": "warns",
+     "path": "src/_pytest/recwarn.py",
+     "qualname": "warns",
+     "signature": "warns(expected_warning: Union[Type[Warning], Tuple[Type[Warning], ...]]=Warning, *args: Any, match: Optional[Union[str, Pattern[str]]]=None, **kwargs: Any) -> Union['WarningsChecker', Any]"
+    }
+   ],
+   "golden_hits": [],
+   "instance_id": "pytest-dev__pytest-10356"
+  },
+  {
+   "functions": [
+    {
+     "doc": "Save this form's self.instance object if commit=True. Otherwise, add",
+     "line": 526,
+     "name": "save",
+     "path": "django/forms/models.py",
+     "qualname": "BaseModelForm.save",
+     "signature": "save(self, commit=True)"
+    },
+    {
+     "doc": "",
+     "line": 139,
+     "name": "save",
+     "path": "django/contrib/auth/forms.py",
+     "qualname": "UserCreationForm.save",
+     "signature": "save(self, commit=True)"
+    },
+    {
+     "doc": "",
+     "line": 391,
+     "name": "save",
+     "path": "django/contrib/auth/forms.py",
+     "qualname": "SetPasswordForm.save",
+     "signature": "save(self, commit=True)"
+    },
+    {
+     "doc": "Given the ``HttpRequest``, the parent ``ModelForm`` instance, the",
+     "line": 1244,
+     "name": "save_related",
+     "path": "django/contrib/admin/options.py",
+     "qualname": "ModelAdmin.save_related",
+     "signature": "save_related(self, request, form, formsets, change)"
+    },
+    {
+     "doc": "",
+     "line": 1004,
+     "name": "save_form_data",
+     "path": "django/db/models/fields/__init__.py",
+     "qualname": "Field.save_form_data",
+     "signature": "save_form_data(self, instance, data)"
+    }
+   ],
+   "golden_hits": [],
+   "instance_id": "django__django-16333"
+  }
+ ]
+}

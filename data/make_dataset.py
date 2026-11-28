@@ -1,12 +1,37 @@
+import argparse
 import copy
+import json
+import sys
+import time
+from collections.abc import Callable
+from dataclasses import asdict
 from pathlib import Path
+from typing import Any
 
 import pyarrow as pa
 import pyarrow.parquet as pq
+import sklearn
 
-from eval.golden_reuse import SOURCE_DIRS, Func
+from eval.golden_reuse import SOURCE_DIRS, Func, ensure_clone, worktree
+from eval.select_tasks import DATASET
+from eval.select_tasks import REVISION as DATASET_REVISION
+from index.build_index import build_index
+from index.retrieve import (
+    MODEL,
+    REVISION,
+    EmbeddingRetriever,
+    Encoder,
+    SentenceTransformerEncoder,
+    TfidfRetriever,
+)
 
 BLOCK_HEADER = "Existing functions that may help (reuse them if they fit):"
+K = 5
+RETRIEVERS = ("tfidf", "embeddings")
+# The settings of TfidfRetriever (index/retrieve.py), which fits a new vectorizer per task.
+TFIDF_MODEL = f"scikit-learn {sklearn.__version__} TfidfVectorizer(sublinear_tf=True)"
+
+Row = dict[str, Any]
 
 
 def module_path(path: str) -> str:
@@ -59,3 +84,137 @@ def write_subset(records: list[dict], out_dir: Path) -> None:
         raise ValueError("no records to write")
     out_dir.mkdir(parents=True, exist_ok=True)
     pq.write_table(pa.Table.from_pylist(records), out_dir / "test.parquet")
+
+
+def load_full_rows() -> list[Row]:
+    """Return every row of the pinned SWE-bench Verified test split, with all its fields."""
+    from datasets import load_dataset  # heavy import; unit tests pass their own loader
+
+    return [dict(row) for row in load_dataset(DATASET, split="test", revision=DATASET_REVISION)]
+
+
+def build_blocks(
+    tasks: list[dict[str, Any]], rows: list[Row], repos: Path, encoder: Encoder, emb_cache: Path
+) -> dict[str, dict[str, Any]]:
+    """Return the tfidf and embeddings blocks: per task, the top K functions, best first.
+
+    `rows` holds the pinned row of each task, in the same order. A task is indexed in a
+    worktree of its clone under `repos` at its base_commit and queried with its row's
+    problem_statement; function vectors are cached in `emb_cache`. A shown function keeps the
+    first line of its docstring, and golden_hits lists, sorted, the shown names that are in the
+    task's golden set.
+    """
+    blocks: dict[str, dict[str, Any]] = {
+        "tfidf": {"retriever": "tfidf", "model": TFIDF_MODEL, "k": K, "tasks": []},
+        "embeddings": {
+            "retriever": "embeddings",
+            "model": MODEL,
+            "revision": REVISION,
+            "k": K,
+            "tasks": [],
+        },
+    }
+    for task, row in zip(tasks, rows, strict=True):
+        start = time.monotonic()
+        with worktree(ensure_clone(task["repo"], repos), task["base_commit"]) as tree:
+            funcs = build_index(tree)
+        query = row["problem_statement"]
+        shown = {
+            "tfidf": TfidfRetriever(funcs).top_k(query, K),
+            "embeddings": EmbeddingRetriever(funcs, encoder, cache_dir=emb_cache).top_k(query, K),
+        }
+        hits = {}
+        for name, top in shown.items():
+            hits[name] = sorted(set(task["golden"]) & {f.name for f in top})
+            blocks[name]["tasks"].append(
+                {
+                    "instance_id": task["instance_id"],
+                    "functions": [{**asdict(f), "doc": _first_line(f.doc)} for f in top],
+                    "golden_hits": hits[name],
+                }
+            )
+        _log(
+            instance_id=task["instance_id"],
+            functions=len(funcs),
+            golden_hits=hits,
+            seconds=round(time.monotonic() - start, 2),
+        )
+    return blocks
+
+
+def write_datasets(rows: list[Row], blocks_dir: Path, out_dir: Path) -> None:
+    """Write `out_dir/<variant>/test.parquet` for baseline, tfidf and embeddings.
+
+    baseline holds `rows` as they are; each retriever's variant appends the reuse block of the
+    functions its saved block file in `blocks_dir` shows for the task. Raises ValueError, before
+    anything is written, when a block file does not list the tasks of `rows`, in their order.
+    """
+    ids = [row["instance_id"] for row in rows]
+    blocks = {}
+    for name in RETRIEVERS:
+        path = blocks_dir / f"{name}.json"
+        blocks[name] = json.loads(path.read_text(encoding="utf-8"))
+        if [t["instance_id"] for t in blocks[name]["tasks"]] != ids:
+            raise ValueError(f"{path} does not list the tasks of the task file, in its order")
+    write_subset(rows, out_dir / "baseline")
+    for name, block in blocks.items():
+        shown = ([Func(**f) for f in t["functions"]] for t in block["tasks"])
+        records = [with_reuse_block(r, f) for r, f in zip(rows, shown, strict=True)]
+        write_subset(records, out_dir / name)
+
+
+def _task_rows(tasks: list[dict[str, Any]], rows: list[Row]) -> list[Row]:
+    # The pinned row of each task, in task order.
+    by_id = {row["instance_id"]: row for row in rows}
+    if missing := [t["instance_id"] for t in tasks if t["instance_id"] not in by_id]:
+        raise ValueError(f"task ids with no pinned row: {', '.join(missing)}")
+    picked = [by_id[t["instance_id"]] for t in tasks]
+    for task, row in zip(tasks, picked, strict=True):
+        # The index must be of the code the agent will get.
+        if (row["repo"], row["base_commit"]) != (task["repo"], task["base_commit"]):
+            raise ValueError(f"{task['instance_id']}: task and row differ in repo or base_commit")
+    return picked
+
+
+def _log(**fields: Any) -> None:
+    print(json.dumps(fields, sort_keys=True), file=sys.stderr, flush=True)
+
+
+def _load_encoder() -> Encoder:
+    return SentenceTransformerEncoder(MODEL, REVISION)
+
+
+def main(
+    argv: list[str] | None = None,
+    loader: Callable[[], list[Row]] = load_full_rows,
+    make_encoder: Callable[[], Encoder] = _load_encoder,
+) -> None:
+    ap = argparse.ArgumentParser(description="Build the top-5 blocks, then the variant datasets.")
+    ap.add_argument("--tasks", type=Path, default=Path("data/tasks.json"))
+    ap.add_argument("--blocks", type=Path, default=Path("data/blocks"))
+    ap.add_argument("--out", type=Path, default=Path("data/datasets"))
+    ap.add_argument("--repos", type=Path, default=Path(".cache/repos"))
+    ap.add_argument("--emb-cache", type=Path, default=Path(".cache/emb"))
+    # The host that runs the agent has another machine's numerics, which could change a top 5:
+    # it rebuilds the datasets from the committed blocks instead.
+    ap.add_argument(
+        "--datasets-only",
+        action="store_true",
+        help="rebuild the datasets from the saved blocks, with no clone and no model",
+    )
+    args = ap.parse_args(argv)
+    tasks = json.loads(args.tasks.read_text(encoding="utf-8"))["tasks"]
+    rows = _task_rows(tasks, loader())
+    if not args.datasets_only:
+        blocks = build_blocks(tasks, rows, args.repos, make_encoder(), args.emb_cache)
+        # Only after every task: a failed run leaves the saved blocks as they were.
+        args.blocks.mkdir(parents=True, exist_ok=True)
+        for name, block in blocks.items():
+            text = json.dumps(block, indent=1, sort_keys=True) + "\n"
+            (args.blocks / f"{name}.json").write_text(text, encoding="utf-8")
+    write_datasets(rows, args.blocks, args.out)
+    _log(event="saved", blocks=str(args.blocks), datasets=str(args.out), tasks=len(rows))
+
+
+if __name__ == "__main__":
+    main()

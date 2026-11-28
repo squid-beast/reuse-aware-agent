@@ -164,7 +164,7 @@ def golden_reuse(repo_dir: Path, base_commit: str, patch: str) -> GoldenResult:
     strict: set[str] = set()
     unfiltered: set[str] = set()
     new: set[str] = set()
-    with _worktree(repo_dir, base_commit) as tree_dir:
+    with worktree(repo_dir, base_commit) as tree_dir:
         root = tree_dir.resolve()
         # No pathspec: GIT_GLOB_PATHSPECS or GIT_LITERAL_PATHSPECS would change what *.py matches.
         listed = _git("ls-files", "-z", cwd=tree_dir).split("\0")
@@ -476,7 +476,11 @@ def _require_dot_git(folder: Path) -> None:
 
 
 @contextmanager
-def _worktree(repo_dir: Path, commit: str) -> Iterator[Path]:
+def worktree(repo_dir: Path, commit: str) -> Iterator[Path]:
+    """Yield a temporary detached worktree of the clone `repo_dir` at `commit`.
+
+    The worktree is removed on exit, changes and all. Raises GitError when git fails.
+    """
     with tempfile.TemporaryDirectory(prefix="golden-reuse-", ignore_cleanup_errors=True) as tmp:
         tree_dir = Path(tmp) / "tree"
         _git("worktree", "add", "--detach", str(tree_dir), commit, cwd=repo_dir)
