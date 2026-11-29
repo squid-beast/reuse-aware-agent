@@ -5,4 +5,5 @@ authors:
   - family-names: Neerukonda
     given-names: Lohith Kumar
 repository-code: "https://github.com/squid-beast/reuse-aware-agent"
+license: MIT
 version: 0.1.0
