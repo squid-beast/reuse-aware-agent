@@ -5,6 +5,10 @@ from pathlib import Path
 from dotenv import dotenv_values, load_dotenv
 
 ROOT = Path(__file__).resolve().parent.parent
+# mini-swe-agent's global config folder for every process of this checkout (ignored through
+# .cache/): its import creates the folder and loads the .env in it, which must never be the
+# user's own config folder, where its setup stores API keys.
+MSWEA_DIR = ROOT / ".cache" / "mswea"
 # Settings that must come from the process, never from .env: LiteLLM's import loads .env in its
 # default DEV mode before it records its mode, so a .env that set these would hide that load from
 # integrations.llm's import guard.

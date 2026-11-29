@@ -186,6 +186,26 @@ TEST_CASES: list[tuple[str, str, str, str, str]] = [
         "Table equals the expected one",
     ),
     (
+        "T19",
+        "Agent model",
+        "mini-swe-agent's agent loop with the repo model class, a fake model call (one reply "
+        "without a tool call) and a fake environment; the module imported in a clean subprocess",
+        "Every model call goes through the adapter, with the bash tool",
+        "`api_calls` equals the task's `calls.jsonl` rows and `instance_cost` their cost; "
+        "messages reach the call without `extra`, the last one cache-marked; a stop or the spend "
+        "cap ends the task with a status that is no agent outcome; dropped keys raise; the config "
+        "folder is set before mini-swe-agent loads",
+    ),
+    (
+        "T20",
+        "LLM adapter",
+        "Calls with and without tools; a cap between their worst cases; tools with the cache on; "
+        "spend files read and written",
+        "Tools reach the call and the cap; the lock guards the spend files",
+        "Only a call with tools passes them; the schema counts in the worst case; ValueError with "
+        "the cache; every append and spend read holds the lock",
+    ),
+    (
         "E01",
         "CS1 reuse",
         "30 tasks, baseline and reuse-aware, same model",

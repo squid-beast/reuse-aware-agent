@@ -3,6 +3,7 @@ import math
 import os
 import subprocess
 import sys
+import threading
 from dataclasses import asdict
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -33,6 +34,29 @@ ROW_KEYS = {
     "model",
 }
 UNPRICED_KEYS = {"task_id", "step", "started_at", "error", "estimate_usd"}
+# A tool schema of the shape mini-swe-agent sends (its BASH_TOOL).
+TOOLS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "bash",
+            "description": "Execute a bash command",
+            "parameters": {
+                "type": "object",
+                "properties": {"command": {"type": "string", "description": "The command"}},
+                "required": ["command"],
+            },
+        },
+    }
+]
+# What T11 pins as the arguments of a call without tools.
+T11_CALL = {
+    "model": MODEL,
+    "messages": MESSAGES,
+    "timeout": 120,
+    "max_tokens": 4096,
+    "num_retries": 0,
+}
 
 
 class FakeCompletion:
@@ -616,3 +640,104 @@ def test_T16_unknown_cost_raises(run_dir: Path, monkeypatch: pytest.MonkeyPatch)
             _call(run_dir, FakeCompletion(response))
     assert not (run_dir / "calls.jsonl").exists()
     _counted_at_worst_case(run_dir, "CostUnknown", 4, monkeypatch)
+
+
+def _timeout() -> Exception:
+    return litellm.Timeout(message="boom", model=MODEL, llm_provider="anthropic")
+
+
+def test_T20_tools_reach_the_call_only_when_set(run_dir: Path) -> None:
+    # Every attempt carries the tools, the retry after a timeout too.
+    with_tools = FakeCompletion(_timeout(), _response())
+    _call(run_dir, with_tools, tools=TOOLS, sleep=lambda s: None)
+    assert with_tools.calls == [{**T11_CALL, "tools": TOOLS}] * 2
+    # Without them a call sends exactly what it sent before.
+    without = FakeCompletion(_timeout(), _response())
+    _call(run_dir, without, sleep=lambda s: None)
+    assert without.calls == [T11_CALL] * 2
+
+
+def test_T20_worst_case_counts_the_tools(run_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # The schema goes out with every request and is billed as input.
+    without, with_tools = _worst(), llm._worst_case_usd(MODEL, MESSAGES, 4096, TOOLS)
+    assert without < with_tools
+    monkeypatch.setenv("SPEND_CAP_USD", str((without + with_tools) / 2))
+    never_called = FakeCompletion()
+    with pytest.raises(llm.SpendCapExceeded):
+        _call(run_dir, never_called, tools=TOOLS)
+    assert never_called.calls == []
+    _call(run_dir, FakeCompletion(_response()))
+    assert len(_rows(run_dir / "calls.jsonl")) == 1
+
+
+def test_T20_tools_refuse_the_cache(
+    run_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A cache entry keeps only the content, so a hit would return no tool calls: refused before
+    # anything else, so no call, no row and no run folder.
+    cache = tmp_path / "cache"
+    never_called = FakeCompletion()
+    monkeypatch.setenv("LLM_CACHE_DIR", str(cache))
+    with pytest.raises(ValueError, match="LLM_CACHE_DIR"):
+        _call(run_dir, never_called, tools=TOOLS)
+    monkeypatch.delenv("LLM_CACHE_DIR")
+    with pytest.raises(ValueError, match="cache"):
+        _call(run_dir, never_called, tools=TOOLS, cache_dir=cache)
+    assert never_called.calls == []
+    assert not run_dir.exists() and not cache.exists()
+
+
+class CountingLock:
+    # A real Lock that counts how often it was taken.
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self.acquisitions = 0
+
+    def __enter__(self) -> "CountingLock":
+        self._lock.acquire()
+        self.acquisitions += 1
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self._lock.release()
+
+    def locked(self) -> bool:
+        return self._lock.locked()
+
+
+def test_T20_spend_files_under_the_lock(run_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Worker threads share runs/: two appends must never interleave and a spend read must never
+    # see half a row, so every open of a spend file, to append or to read, holds llm._LOCK.
+    lock = CountingLock()
+    monkeypatch.setattr(llm, "_LOCK", lock)
+    opened: list[tuple[str, str, bool]] = []
+    real_open = Path.open
+
+    def watched_open(self: Path, mode: str = "r", *args: Any, **kwargs: Any) -> Any:
+        if self.name in ("calls.jsonl", "unpriced.jsonl"):
+            opened.append((self.name, mode, lock.locked()))
+        return real_open(self, mode, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", watched_open)
+
+    def answered_call() -> None:
+        _call(run_dir, FakeCompletion(_response()))
+
+    def timed_out_attempt() -> None:
+        with pytest.raises(litellm.Timeout):
+            _call(run_dir, FakeCompletion(_timeout()), max_retries=1)
+
+    def spend_read() -> None:
+        llm.spent_usd(run_dir.parent)
+
+    for step in (answered_call, timed_out_attempt, spend_read):
+        before = lock.acquisitions
+        step()
+        assert lock.acquisitions > before and not lock.locked(), step.__name__
+    assert {(name, mode) for name, mode, _ in opened} == {
+        ("calls.jsonl", "a"),
+        ("calls.jsonl", "r"),
+        ("unpriced.jsonl", "a"),
+        ("unpriced.jsonl", "r"),
+    }
+    assert all(held for _, _, held in opened), opened

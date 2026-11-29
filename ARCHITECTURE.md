@@ -6,17 +6,18 @@ A research harness. For each selected SWE-bench Verified task, a coding agent ge
 ## Stack
 - Python 3.11 and uv (one lockfile, `uv.lock`, resolved with `exclude-newer`); ruff, pytest, pre-commit with gitleaks.
 - Model calls: LiteLLM through the adapter in `integrations/` (PR 2); model `anthropic/claude-haiku-5-5`.
-- Agent: mini-swe-agent, run on the x86_64 Linux host (from PR 7).
+- Agent: mini-swe-agent 2.4.6 with the repo model class (`integrations/agent_model.py`, every call through the adapter) and `config/mini.yaml`, run on the x86_64 Linux host (PR 7).
 - Retrieval: TF-IDF (scikit-learn) and `nomic-ai/CodeRankEmbed` (sentence-transformers, in the `embeddings` dependency group) (PR 4).
 - Grading: the official SWE-bench harness on the x86_64 host (ADR 0001).
 - Storage: files only (`data/`, `runs/`, `results/`, `reports/`). No database, nothing deployed.
 
 ## Directory map
 ```
-integrations/  env check (PR 1); LLM adapter: timing, tokens, cost, retries, spend cap, cache (PR 2)
+integrations/  env check (PR 1); LLM adapter: timing, tokens, cost, retries, spend cap, cache (PR 2); mini-swe-agent model class (PR 7)
 index/         function index and top-5 retrieval (PR 4)
 eval/          make report (PR 1); golden reuse sets (PR 3); metrics (PR 6)
 data/          selected tasks and golden sets (PR 3); top-5 blocks per retriever in data/blocks/ (PR 5); variant datasets (PR 5), written to data/datasets/, not committed
+config/        mini.yaml: mini-swe-agent's swebench.yaml with the PR 7 changes, the one config of every variant (PR 7)
 runs/          one folder per run id, at any depth (calls.jsonl, unpriced.jsonl and the run files); the spend cap is cost_usd over every runs/**/calls.jsonl plus estimate_usd over every runs/**/unpriced.jsonl; runs/**/raw/, the trajectories runs/**/*.traj.json (they hold the full problem_statement) and logs runs/**/*.log (mini-swe-agent's minisweagent.log holds tracebacks with host paths) are not committed
 results/       runs.csv (17 columns, one row per task per run), reuse.csv (PR 6), LOG.md
 reports/       test-status.json (committed); junit*.xml (generated, not committed)
@@ -25,7 +26,7 @@ paper/         PAPER.md, claims.md
 tests/         unit/ (run by CI), integration/ (marked, never run by CI)
 .claude/       settings.json, commands/
 .github/       CI workflow, PR template
-.cache/        repos/ (blobless partial clones of the task repos), golden/ (per-task golden sets, stamped), emb/ (function embedding vectors); not committed
+.cache/        repos/ (blobless partial clones of the task repos), golden/ (per-task golden sets, stamped), emb/ (function embedding vectors), mswea/ (mini-swe-agent's config folder); not committed
 ```
 
 ## Flow
@@ -69,6 +70,6 @@ The run and grade targets arrive with the x86_64 host, from PR 7.
 - Unknown mini-swe-agent config keys are ignored without an error; check config keys in code.
 - A stop books an in-flight call in `unpriced.jsonl` only when it raises in the thread that makes the call. Python runs signal handlers in the main thread, so turning SIGTERM into SystemExit (`signal.signal`) covers a call made there; with mini-swe-agent's thread workers, PR 7 must stop the workers in order, or book the worst case before each request. A SIGKILL or an OOM kill mid-request books nothing.
 - Rerun a task the metrics refuse (no trajectory, an exit status that is no agent outcome, rows of two attempts) in a new run folder: `calls.jsonl` is append-only, so a rerun in the same folder mixes the attempts' calls, and `eval/metrics.py` refuses such a task.
-- Import `integrations.llm` before anything imports LiteLLM, or export `LITELLM_OFFLINE_MODE=true` and `LITELLM_MODE=PRODUCTION` first: otherwise the adapter raises RuntimeError at import. mini-swe-agent imports LiteLLM itself, so PR 7's entry point must do one of the two. Set both in the environment, never in `.env`: LiteLLM's import loads `.env` before it records its mode, so `require_env` refuses a `.env` that sets either (ValueError at the first call).
+- Import `integrations.llm` before anything imports LiteLLM, or export `LITELLM_OFFLINE_MODE=true` and `LITELLM_MODE=PRODUCTION` first: otherwise the adapter raises RuntimeError at import. `integrations/agent_model.py` imports `integrations.llm` before any mini-swe-agent module and sets `MSWEA_GLOBAL_CONFIG_DIR` to `.cache/mswea` (unless already set) before its first mini-swe-agent import. Set the two LiteLLM settings in the environment, never in `.env`: LiteLLM's import loads `.env` before it records its mode, so `require_env` refuses a `.env` that sets either (ValueError at the first call).
 - Claude 5.5 models reject sampling parameters: a non-default `temperature`, `top_p` or `top_k` returns HTTP 400. Never set them.
 - Bump `EXTRACTOR_VERSION` in `eval/golden_reuse.py` on any change to the golden rule: `make tasks` then recomputes every task cached in `.cache/golden`. Never delete `.cache/golden` to force that.

@@ -69,7 +69,7 @@ The golden reuse set of a task holds the functions that the human patch calls on
 
 <!-- tests:start -->
 
-18 pass, 0 fail, 0 skip, 15 not run.
+20 pass, 0 fail, 0 skip, 15 not run.
 
 | ID | Group | Expected behaviour | Status |
 | --- | --- | --- | --- |
@@ -91,6 +91,8 @@ The golden reuse set of a task holds the functions that the human patch calls on
 | T16 | LLM adapter | Unknown cost stops the call | pass |
 | T17 | Report | `make report` fills the blocks offline; a second run changes nothing | pass |
 | T18 | Report | `make report` on a 2-row sample `runs.csv` produces the expected results table | pass |
+| T19 | Agent model | Every model call goes through the adapter, with the bash tool | pass |
+| T20 | LLM adapter | Tools reach the call and the cap; the lock guards the spend files | pass |
 | E01 | CS1 reuse | Both resolved rates reported | not run |
 | E02 | CS1 reuse | Reuse-aware calls more of the audited golden set | not run |
 | E03 | CS1 reuse | Fewer near-duplicate new functions | not run |
@@ -143,6 +145,8 @@ Cite this repository with [CITATION.cff](CITATION.cff). The paper draft is [pape
 The code is under the [MIT License](LICENSE). Short excerpts from other projects keep their own licences.
 
 ### Third-party content
+
+`config/mini.yaml` adapts mini-swe-agent 2.4.6's `config/benchmarks/swebench.yaml` under its MIT licence (Copyright (c) 2025 Kilian A. Lieret and Carlos E. Jimenez).
 
 `data/blocks/*.json` quotes function names, signatures and first docstring lines from the seven projects the 30 tasks come from:
 
