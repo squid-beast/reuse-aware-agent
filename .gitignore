@@ -10,7 +10,11 @@ __pycache__/
 htmlcov/
 .claude/settings.local.json
 .DS_Store
-runs/*/raw/
+runs/**/raw/
+# Trajectories hold the full problem_statement; dataset rows are never redistributed.
+runs/**/*.traj.json
+# mini-swe-agent's minisweagent.log keeps tracebacks, with host paths that name the user.
+runs/**/*.log
 .cache/
 data/datasets/
 reports/junit*.xml

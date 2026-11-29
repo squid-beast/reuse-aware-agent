@@ -193,7 +193,13 @@ def _datasets(out: Path) -> dict[str, bytes]:
     return {v: (out / v / "test.parquet").read_bytes() for v in VARIANTS}
 
 
-def test_T06_blocks_then_datasets_from_the_blocks(tmp_path: Path) -> None:
+def _last_log(capsys: pytest.CaptureFixture[str]) -> dict[str, Any]:
+    return json.loads(capsys.readouterr().err.splitlines()[-1])
+
+
+def test_T06_blocks_then_datasets_from_the_blocks(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     tasks, rows = _tasks_and_rows(tmp_path)
     tasks_file = tmp_path / "tasks.json"
     tasks_file.write_text(json.dumps({"tasks": tasks}), encoding="utf-8")
@@ -202,6 +208,13 @@ def test_T06_blocks_then_datasets_from_the_blocks(tmp_path: Path) -> None:
     caches = ["--repos", str(tmp_path / "repos"), "--emb-cache", str(tmp_path / "emb")]
     # The rows come in reverse task order; the outputs follow the task file.
     md.main([*argv, *caches], loader=lambda: rows[::-1], make_encoder=WordCounts)
+    assert _last_log(capsys) == {
+        "event": "saved",
+        "datasets_only": False,
+        "blocks": str(blocks),
+        "datasets": str(out),
+        "tasks": 2,
+    }
 
     written = {p.name: p.read_bytes() for p in blocks.iterdir()}
     assert sorted(written) == ["embeddings.json", "tfidf.json"]
@@ -267,6 +280,13 @@ def test_T06_blocks_then_datasets_from_the_blocks(tmp_path: Path) -> None:
     assert _datasets(tmp_path / "only") == datasets
     assert {p.name: p.read_bytes() for p in blocks.iterdir()} == written
     assert not (tmp_path / "no-repos").exists() and not (tmp_path / "no-emb").exists()
+    # The blocks were only read, so the log line names no blocks path.
+    assert _last_log(capsys) == {
+        "event": "saved",
+        "datasets_only": True,
+        "datasets": str(tmp_path / "only"),
+        "tasks": 2,
+    }
 
     # Blocks saved for other tasks than the task file's are refused, before any write.
     tasks_file.write_text(json.dumps({"tasks": tasks[:1]}), encoding="utf-8")

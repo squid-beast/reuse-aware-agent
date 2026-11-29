@@ -35,3 +35,15 @@ def test_T10_env_file_loads_without_override(
         "RAA_FROM_FILE": "file",
         "RAA_ALREADY_SET": "shell",
     }
+
+
+@pytest.mark.parametrize("key", ["LITELLM_MODE", "LITELLM_OFFLINE_MODE"])
+def test_env_file_must_not_set_litellm_settings(
+    key: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # LiteLLM loads .env in DEV mode before it records its mode, so a .env that set these would
+    # hide that load from the adapter's import guard.
+    (tmp_path / ".env").write_text(f"SPEND_CAP_USD=1\n{key}=PRODUCTION\n", encoding="utf-8")
+    monkeypatch.setattr(env_module, "ROOT", tmp_path)
+    with pytest.raises(ValueError, match=f"sets {key}: set them in the environment instead"):
+        require_env(["SPEND_CAP_USD"])

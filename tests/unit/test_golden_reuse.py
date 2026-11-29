@@ -334,6 +334,164 @@ def test_bare_carriage_return_in_a_touched_file_is_skipped(tmp_path: Path) -> No
     )
 
 
+def test_T01_stale_hunk_header_is_read_where_git_applies_it(tmp_path: Path) -> None:
+    repo, base = _repo(tmp_path)
+    # A comment in utils.py, then two hunks in app.py: t01's and a normalize() call in helper().
+    good = (
+        "--- a/utils.py\n+++ b/utils.py\n@@ -7,7 +7,7 @@\n \n \n def join(*parts: str) -> str:\n"
+        "-    # Same name as os.path.join.\n+    # The same name as os.path.join.\n"
+        '     return "/".join(parts)\n \n \n'
+        + _patch("t01_normalize.patch")
+        + "@@ -19,4 +20,4 @@ class Box(Bag):\n \n     def helper(self) -> list[str]:\n"
+        "         # Same name as the top-level helper the T03 patch adds to this file.\n"
+        "-        return self.items\n+        return [normalize(i) for i in self.items]\n"
+    )
+    # Stale headers, both starts off by the same count as in matplotlib-26342: git applies
+    # app.py's hunk 1 four lines above its +start and hunk 2 one line below. Read at the
+    # header's numbers, hunk 1's removed line would be where()'s line 13 and hunk 2's added line
+    # helper()'s comment.
+    stale = good.replace("@@ -6,7 +6,8 @@", "@@ -10,7 +10,8 @@")
+    stale = stale.replace("@@ -19,4 +20,4 @@", "@@ -18,4 +19,4 @@")
+    want = golden.GoldenResult({"normalize"}, {"normalize"}, {"normalize"}, set(), [])
+    assert golden.golden_reuse(repo, base, good) == want
+    assert golden.golden_reuse(repo, base, stale) == want
+
+
+def test_hunk_header_whose_starts_disagree_raises_patch_error(tmp_path: Path) -> None:
+    repo, base = _repo(tmp_path, {"tail.py": "from utils import normalize\n\nx = 1"})
+    t01 = _patch("t01_normalize.patch")
+    # git places a hunk by its +start alone (at the nearest line where its context matches) and
+    # its removed lines are read at -start moved as much. With only +start 4 lines off, git
+    # applies it 4 lines below +start, so the removed line is read on where()'s line 13; with
+    # only -start off, at +start, so it is read on clean()'s line 5 and would cancel normalize
+    # in reuse_strict.
+    for wrong in (t01.replace("+6,8", "+2,8"), t01.replace("-6,7", "-2,7")):
+        with pytest.raises(golden.PatchError, match="where git applied its hunk"):
+            golden.golden_reuse(repo, base, wrong)
+    result = golden.golden_reuse(repo, base, t01)
+    assert result.reuse == result.reuse_strict == {"normalize"}
+    # A last line with no newline after it, before and after the patch, is a line too.
+    tail = (
+        "--- a/tail.py\n+++ b/tail.py\n@@ -3 +3 @@\n-x = 1\n\\ No newline at end of file\n"
+        '+x = normalize("a")\n\\ No newline at end of file\n'
+    )
+    assert golden.golden_reuse(repo, base, tail).reuse_strict == {"normalize"}
+
+
+def test_T01_crlf_checkout_gives_the_same_golden_set(tmp_path: Path) -> None:
+    # With eol=crlf, git checks the .py files out with \r\n line ends while the patch keeps \n.
+    repo, base = _repo(tmp_path, {".gitattributes": "*.py text eol=crlf\n"})
+    result = golden.golden_reuse(repo, base, _patch("t01_normalize.patch"))
+    assert result.reuse == result.reuse_strict == {"normalize"}
+
+
+def test_added_line_off_its_place_raises_patch_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, base = _repo(tmp_path)
+    # A stale pure insertion: git applies it 4 lines above its header. Were the offset report of
+    # `git apply -v` lost, its added line would be read on where()'s def; the text check stops it.
+    patch = (
+        "--- a/app.py\n+++ b/app.py\n@@ -10,6 +10,7 @@\n \n \n def shout(text: str) -> str:\n"
+        "+    normalize(text)\n     return text.upper()\n \n \n"
+    )
+    assert golden.golden_reuse(repo, base, patch).reuse == {"normalize"}
+    real = subprocess.run
+
+    def no_offsets(*args: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        done = real(*args, **kwargs)
+        if done.stderr:
+            done.stderr = done.stderr.replace("Hunk #", "hunk ")
+        return done
+
+    monkeypatch.setattr(subprocess, "run", no_offsets)
+    with pytest.raises(golden.PatchError, match="where git applied its hunk"):
+        golden.golden_reuse(repo, base, patch)
+
+
+def test_git_ignores_repository_location_variables(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, base = _repo(tmp_path)
+    other = tmp_path / "other"
+    other.mkdir()
+    _git(other, "init", "-q")
+    # Exported by a hook or a shell, these would point every git call at `other`, which has
+    # neither base nor an origin to fetch it from.
+    monkeypatch.setenv("GIT_DIR", str(other / ".git"))
+    monkeypatch.setenv("GIT_INDEX_FILE", str(other / ".git" / "index"))
+    monkeypatch.setenv("GIT_WORK_TREE", str(other))
+    assert golden.golden_reuse(repo, base, _patch("t01_normalize.patch")).reuse == {"normalize"}
+    # Nothing landed in `other`: no index written there, no file checked out into it.
+    assert not (other / ".git" / "index").exists()
+    assert [p.name for p in other.iterdir()] == [".git"]
+    # Whatever the command, git() uses the repository, index and work tree of its cwd; with
+    # GIT_WORK_TREE kept, `git apply --index` in metrics would write into `other`.
+    assert Path(golden.git("rev-parse", "--show-toplevel", cwd=repo).strip()) == repo.resolve()
+    assert golden.git("rev-parse", "--git-path", "index", cwd=repo).strip() == ".git/index"
+
+
+def test_changed_line_text_rules() -> None:
+    # Line ends: \r\n and \n read the same, on either side.
+    assert golden._holds(b"a = 1\r\nb = 2\r\n", {2: "b = 2"})
+    assert golden._holds(b"a = 1\nb = 2\n", {2: "b = 2\r"})
+    # A form feed inside a line does not end it, as for the parser.
+    assert golden._holds(b"a = 1\x0cb\nc = 3\n", {2: "c = 3"})
+    # A last line without a newline is a line; the empty string after a final newline is not.
+    assert golden._holds(b"a\nb", {2: "b"})
+    assert not golden._holds(b"a\n", {2: ""})
+    assert not golden._holds(b"a\nb\n", {0: "a"})
+    assert not golden._holds(b"a\nb\n", {2: "c"})
+
+
+def test_two_hunks_changing_one_line_raise_patch_error(tmp_path: Path) -> None:
+    repo, base = _repo(tmp_path)
+    t01 = _patch("t01_normalize.patch")
+    # The same hunk twice: each header claims the lines of the other, so the second hunk's
+    # text would replace the first's and one of them would go unchecked.
+    twice = t01 + t01[t01.index("@@") :]
+    with pytest.raises(ValueError, match="two hunks change line"):
+        golden.added_lines(twice)
+    with pytest.raises(golden.PatchError, match="does not parse: two hunks change line"):
+        golden.golden_reuse(repo, base, twice)
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [golden.GitError("git worktree remove failed", 1), OSError(12, "Cannot allocate memory")],
+)
+def test_failed_worktree_removal_never_hides_the_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: Exception
+) -> None:
+    repo, base = _repo(tmp_path, {"app.py": "def shout(text: str) -> str:\n    return text\n"})
+    real_git = golden.git
+
+    def no_removal(*args: str, **kw: Any) -> str:
+        # git fails, or cannot start at all (no memory to fork).
+        if args[:2] == ("worktree", "remove"):
+            raise failure
+        return real_git(*args, **kw)
+
+    monkeypatch.setattr(golden, "git", no_removal)
+    # The patch does not apply: its PatchError comes out, not the removal's error.
+    with pytest.raises(golden.PatchError, match="does not apply"):
+        golden.golden_reuse(repo, base, _patch("t01_normalize.patch"))
+    # When the body raised nothing, the failed removal is the error.
+    with pytest.raises(type(failure)), golden.worktree(repo, base):
+        pass
+
+
+def test_worktree_prunes_entries_of_removed_folders(tmp_path: Path) -> None:
+    repo, base = _repo(tmp_path)
+    # A removal that failed leaves the clone an entry for a folder that is gone.
+    stale = tmp_path / "stale"
+    _git(repo, "worktree", "add", "--detach", str(stale), base)
+    shutil.rmtree(stale)
+    assert str(stale) in _git(repo, "worktree", "list", "--porcelain")
+    with golden.worktree(repo, base):
+        assert str(stale) not in _git(repo, "worktree", "list", "--porcelain")
+
+
 def test_patch_that_does_not_apply_raises(tmp_path: Path) -> None:
     repo, base = _repo(tmp_path, {"app.py": "def shout(text: str) -> str:\n    return text\n"})
     with pytest.raises(golden.PatchError) as err:
@@ -389,7 +547,7 @@ def test_git_timeout_raises_git_error(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(subprocess, "run", stalled)
     with pytest.raises(golden.GitError, match="timed out"):
-        golden._git("fetch", "origin", "main")
+        golden.git("fetch", "origin", "main")
     # A slow HTTP transfer aborts after 60 s under 1000 bytes/s; any git call stops at 30 min.
     assert seen["timeout"] == 1800
     assert seen["env"]["GIT_HTTP_LOW_SPEED_LIMIT"] == "1000"

@@ -9,6 +9,8 @@ from collections import Counter
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
+from eval.metrics import OUTCOMES
+
 ROOT = Path(__file__).resolve().parent.parent
 STATUS_FILE = Path("reports/test-status.json")
 JUNIT = {"unit": Path("reports/junit.xml"), "integration": Path("reports/junit-integration.xml")}
@@ -18,7 +20,9 @@ NO_RUNS = "No runs yet."
 RESULTS_NOTE = (
     "One row per run and variant. Reuse recall, steps and tokens are means per task; strict "
     "recall averages the tasks with a strict set; near-duplicates and cost are totals; latency "
-    "is the median of the per-task p50."
+    "is the median of the per-task p50. Means and totals skip empty cells, so the reuse columns "
+    "leave out a task whose patch our check rejects, graded or not, and can cover fewer tasks "
+    "than Tasks."
 )
 RESULTS_HEADER = (
     "Run",
@@ -92,23 +96,23 @@ TEST_CASES: list[tuple[str, str, str, str, str]] = [
     (
         "T07",
         "Duplicate detector",
-        "New function = an existing one with renamed variables, plus one unrelated function",
-        "First is flagged, second is not",
+        "A renamed copy of a function; copies of getters under 3 statements; an unrelated one",
+        "The renamed copy is flagged; the getters and the unrelated function are not",
         "1 flag, 0 false flags",
     ),
     (
         "T08",
         "Cost reader",
-        "`.traj.json` with and without `info.model_stats.instance_cost`",
-        "Reads the value; a missing value raises an error",
+        "`.traj.json` with cost and calls, or one missing, non-numeric, NaN, infinite, negative",
+        "Reads the value; any bad value raises an error",
         "Never returns 0 silently",
     ),
     (
         "T09",
         "Semgrep wrapper",
-        "Semgrep JSON with 1 finding, and a clean one",
-        "Counts 1 and 0",
-        "Exact counts",
+        "Semgrep JSON with findings, a clean one, and scan errors or no `errors` key",
+        "Counts per severity; a scan error at any level but info, or a missing key, raises",
+        "Exact counts, no silent 0",
     ),
     (
         "T10",
@@ -127,16 +131,22 @@ TEST_CASES: list[tuple[str, str, str, str, str]] = [
     (
         "T12",
         "LLM adapter",
-        "A fake model call that always fails",
+        "A fake model call that always fails (two timeouts, then a server error); each "
+        "retryable error once; a spend cap with room for one attempt",
         "Retries stop at the cap",
-        "At most 3 attempts, then the error is raised",
+        "At most 3 attempts, then the error is raised; each timeout or dropped connection adds "
+        "its worst case to `unpriced.jsonl`, a rate limit nothing; a retry past `SPEND_CAP_USD` "
+        "is refused",
     ),
     (
         "T13",
         "LLM adapter",
-        "Earlier `runs/**/calls.jsonl` costs close to `SPEND_CAP_USD`",
+        "Earlier `runs/**/calls.jsonl` costs close to `SPEND_CAP_USD`, also beside a nested run "
+        "folder; a run folder outside `runs/`; a linked or unreadable folder under it",
         "The spend cap counts every run",
-        "A call whose worst-case cost would pass the cap is refused before the model is called",
+        "A call whose worst-case cost would pass the cap is refused before the model is called; "
+        "a run folder outside `runs/` is refused; a bad cost or estimate row, a linked folder or "
+        "one that cannot be read raises",
     ),
     (
         "T14",
@@ -150,14 +160,16 @@ TEST_CASES: list[tuple[str, str, str, str, str]] = [
         "LLM adapter",
         "A response without token usage",
         "Missing usage stops the call",
-        "Error raised; tokens never recorded as 0",
+        "Error raised; tokens never recorded as 0; the call's worst case goes to "
+        "`unpriced.jsonl` and the next cap check counts it",
     ),
     (
         "T16",
         "LLM adapter",
         "A call whose cost LiteLLM cannot work out",
         "Unknown cost stops the call",
-        "Error raised; cost never recorded as 0",
+        "Error raised; cost never recorded as 0; an answered call's worst case goes to "
+        "`unpriced.jsonl` and the next cap check counts it",
     ),
     (
         "T17",
@@ -340,12 +352,14 @@ def results_table(root: Path) -> str:
     """Return the results block: one row per (run_id, variant) of results/runs.csv.
 
     results/reuse.csv adds the reuse columns, joined by (run_id, task_id). Per run and variant:
-    tasks, resolved % (outcome `resolved`; "not graded" when a task is not_graded), mean reuse
-    recall, mean strict recall (tasks with a strict set), near-duplicates, mean steps, mean
-    tokens in and out, total cost in USD and the median of the per-task latency p50; means and
-    totals skip empty cells, and a column with no value reads "n/a". Returns "No runs yet."
-    when runs.csv has no data row. Raises ValueError when a (run_id, task_id) repeats in a file
-    or the two files do not list the same (run_id, task_id) rows with the same variant.
+    tasks, resolved % (outcome `resolved`; "not graded" when a task is not_graded or
+    patch_error, the outcomes of a task with no harness grade), mean reuse recall, mean strict
+    recall (tasks with a strict set), near-duplicates, mean steps, mean tokens in and out, total
+    cost in USD and the median of the per-task latency p50; means and totals skip empty cells,
+    and a column with no value reads "n/a". Returns "No runs yet." when runs.csv has no data
+    row. Raises ValueError when an outcome is not one of eval.metrics.OUTCOMES, or when a
+    (run_id, task_id) repeats in a file or the two files do not list the same (run_id, task_id)
+    rows with the same variant.
     """
     runs = _keyed(root / RUNS_CSV)
     reuse = _keyed(root / REUSE_CSV)
@@ -375,8 +389,13 @@ def _keyed(path: Path) -> dict[tuple[str, str], dict[str, str]]:
 
 def _summary(run_id: str, variant: str, tasks: list[dict[str, str]]) -> tuple[str, ...]:
     outcomes = [t["outcome"] for t in tasks]
-    # Without a harness report the share is unknown, not 0.
-    if "not_graded" in outcomes:
+    # A misspelt outcome would otherwise count as not resolved and lower the rate silently.
+    if unknown := sorted(set(outcomes) - OUTCOMES):
+        raise ValueError(
+            f"run {run_id} {variant}: unknown outcome {unknown}; known: {sorted(OUTCOMES)}"
+        )
+    # A task without a harness grade makes the share unknown, not lower.
+    if {"not_graded", "patch_error"} & set(outcomes):
         resolved = "not graded"
     else:
         resolved = f"{100 * outcomes.count('resolved') / len(tasks):.1f}"
