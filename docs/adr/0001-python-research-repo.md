@@ -1,6 +1,6 @@
 # 0001. Python research repo, uv lockfile, local grading
 
-Status: Accepted, 2026-11-27
+Status: Accepted, 2026-11-27. Amended by [0003](0003-harness-rows.md): the grading command and the row check.
 
 ## Context
 The owner's default stack is a Next.js app with a database and a deploy pipeline. This project is a research harness instead: it runs an agent over SWE-bench Verified tasks, grades the patches and turns run files into tables. It has no UI, no users and nothing to deploy, and the tools it needs (the SWE-bench harness, mini-swe-agent, LiteLLM, scikit-learn, sentence-transformers, Hugging Face `datasets`) are Python libraries.

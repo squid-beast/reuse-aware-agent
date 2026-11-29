@@ -1,8 +1,10 @@
 import json
 import subprocess
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any, NoReturn
 
+import datasets
 import numpy as np
 import pyarrow.parquet as pq
 import pytest
@@ -18,6 +20,7 @@ from data.make_dataset import (
     write_subset,
 )
 from eval.golden_reuse import Func
+from eval.select_tasks import HARNESS_DATASET, HARNESS_REVISION
 from index.retrieve import MODEL, REVISION
 
 FUNCS = [
@@ -41,6 +44,15 @@ RECORD = {
     "environment_setup_commit": "1" * 40,
     "difficulty": "<15 min fix",
 }
+
+
+@pytest.fixture(autouse=True)
+def _hub_offline(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A main() call left without its fake loader fails at once instead of downloading. datasets
+    # reads these once at import, so set the module values as well as the env.
+    for name in ("HF_HUB_OFFLINE", "HF_DATASETS_OFFLINE"):
+        monkeypatch.setenv(name, "1")
+        monkeypatch.setattr(datasets_config, name, True)
 
 
 @pytest.mark.parametrize(
@@ -76,13 +88,7 @@ def test_T06_only_problem_statement_changes() -> None:
         with_reuse_block({"instance_id": "x"}, FUNCS)
 
 
-def test_write_subset_round_trips_real_schema_offline(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # datasets reads these once at import, so set the module values as well as the env.
-    for name in ("HF_HUB_OFFLINE", "HF_DATASETS_OFFLINE"):
-        monkeypatch.setenv(name, "1")
-        monkeypatch.setattr(datasets_config, name, True)
+def test_write_subset_round_trips_real_schema_offline(tmp_path: Path) -> None:
     records = [RECORD, {**RECORD, "instance_id": "a__b-2", "problem_statement": "Two ✓"}]
     out = tmp_path / "sub" / "dir"
     write_subset(records, out)
@@ -159,6 +165,27 @@ def _no_model() -> NoReturn:
     raise AssertionError("a model was loaded")
 
 
+def _no_harness_rows() -> NoReturn:
+    raise AssertionError("the harness rows were loaded")
+
+
+def _harness_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    # The rows swebench 5.0.2 grades with (ADR 0003): the 13 pinned fields, the test lists as
+    # lists, and the four columns it builds a test spec from.
+    return [
+        {
+            **row,
+            "FAIL_TO_PASS": json.loads(row["FAIL_TO_PASS"]),
+            "PASS_TO_PASS": json.loads(row["PASS_TO_PASS"]),
+            "image": f"swebench/sweb.eval.x86_64.{row['instance_id']}:latest",
+            "eval_script": f"git apply -v - <<'EOF_1'\n{row['test_patch']}\nEOF_1\npytest\n",
+            "log_parser": "parse_log_pytest",
+            "eval_type": "pass_and_fail",
+        }
+        for row in rows
+    ]
+
+
 def _git(cwd: Path, *args: str) -> str:
     done = subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True)
     return done.stdout.strip()
@@ -190,7 +217,7 @@ def _tasks_and_rows(tmp_path: Path) -> tuple[list[dict[str, Any]], list[dict[str
 
 
 def _datasets(out: Path) -> dict[str, bytes]:
-    return {v: (out / v / "test.parquet").read_bytes() for v in VARIANTS}
+    return {v: (out / v / "test.parquet").read_bytes() for v in (*VARIANTS, "harness")}
 
 
 def _last_log(capsys: pytest.CaptureFixture[str]) -> dict[str, Any]:
@@ -201,13 +228,19 @@ def test_T06_blocks_then_datasets_from_the_blocks(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     tasks, rows = _tasks_and_rows(tmp_path)
+    harness = _harness_rows(rows)
     tasks_file = tmp_path / "tasks.json"
     tasks_file.write_text(json.dumps({"tasks": tasks}), encoding="utf-8")
     blocks, out = tmp_path / "blocks", tmp_path / "datasets"
     argv = ["--tasks", str(tasks_file), "--blocks", str(blocks), "--out", str(out)]
     caches = ["--repos", str(tmp_path / "repos"), "--emb-cache", str(tmp_path / "emb")]
     # The rows come in reverse task order; the outputs follow the task file.
-    md.main([*argv, *caches], loader=lambda: rows[::-1], make_encoder=WordCounts)
+    md.main(
+        [*argv, *caches],
+        loader=lambda: rows[::-1],
+        make_encoder=WordCounts,
+        harness_loader=lambda: harness[::-1],
+    )
     assert _last_log(capsys) == {
         "event": "saved",
         "datasets_only": False,
@@ -268,15 +301,28 @@ def test_T06_blocks_then_datasets_from_the_blocks(
             assert new == {**row, "problem_statement": QUERY + "\n\n" + reuse_block(funcs)}
             assert list(new) == list(row)
 
+    # The harness rows of the tasks, in task order, with every column.
+    assert pq.read_table(out / "harness" / "test.parquet").to_pylist() == harness
+
     # A second run on the same inputs writes the same bytes.
-    md.main([*argv, *caches], loader=lambda: rows, make_encoder=WordCounts)
+    md.main(
+        [*argv, *caches],
+        loader=lambda: rows,
+        make_encoder=WordCounts,
+        harness_loader=lambda: harness,
+    )
     assert {p.name: p.read_bytes() for p in blocks.iterdir()} == written
     assert _datasets(out) == datasets
 
     # --datasets-only rebuilds the same files from the saved blocks: no clone, no model.
     only = ["--tasks", str(tasks_file), "--blocks", str(blocks), "--out", str(tmp_path / "only")]
     none = ["--repos", str(tmp_path / "no-repos"), "--emb-cache", str(tmp_path / "no-emb")]
-    md.main([*only, *none, "--datasets-only"], loader=lambda: rows, make_encoder=_no_model)
+    md.main(
+        [*only, *none, "--datasets-only"],
+        loader=lambda: rows,
+        make_encoder=_no_model,
+        harness_loader=lambda: harness,
+    )
     assert _datasets(tmp_path / "only") == datasets
     assert {p.name: p.read_bytes() for p in blocks.iterdir()} == written
     assert not (tmp_path / "no-repos").exists() and not (tmp_path / "no-emb").exists()
@@ -291,7 +337,12 @@ def test_T06_blocks_then_datasets_from_the_blocks(
     # Blocks saved for other tasks than the task file's are refused, before any write.
     tasks_file.write_text(json.dumps({"tasks": tasks[:1]}), encoding="utf-8")
     with pytest.raises(ValueError, match="does not list the tasks"):
-        md.main([*only, *none, "--datasets-only"], loader=lambda: rows, make_encoder=_no_model)
+        md.main(
+            [*only, *none, "--datasets-only"],
+            loader=lambda: rows,
+            make_encoder=_no_model,
+            harness_loader=lambda: harness,
+        )
     assert _datasets(tmp_path / "only") == datasets
 
 
@@ -301,9 +352,80 @@ def test_every_task_needs_its_pinned_row(tmp_path: Path) -> None:
     tasks_file.write_text(json.dumps({"tasks": [{**task, "golden": ["f"]}]}), encoding="utf-8")
     argv = ["--tasks", str(tasks_file), "--blocks", str(tmp_path / "b"), "--out", str(tmp_path)]
     argv += ["--repos", str(tmp_path / "repos"), "--emb-cache", str(tmp_path / "emb")]
-    # Both stop the build before any clone or model.
+    # Both stop the build before any clone or model, and before the harness rows are loaded.
+    other_id = [{**RECORD, "instance_id": "a__b-2"}]
     with pytest.raises(ValueError, match="a__b-1"):
-        md.main(argv, loader=lambda: [{**RECORD, "instance_id": "a__b-2"}], make_encoder=_no_model)
+        md.main(
+            argv, loader=lambda: other_id, make_encoder=_no_model, harness_loader=_no_harness_rows
+        )
+    other_commit = [{**RECORD, "base_commit": "1" * 40}]
     with pytest.raises(ValueError, match="base_commit"):
-        md.main(argv, loader=lambda: [{**RECORD, "base_commit": "1" * 40}], make_encoder=_no_model)
+        md.main(
+            argv,
+            loader=lambda: other_commit,
+            make_encoder=_no_model,
+            harness_loader=_no_harness_rows,
+        )
     assert not (tmp_path / "repos").exists()
+
+
+def test_T23_harness_rows_written(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    tasks = [
+        {"instance_id": f"o__r-{i}", "repo": "o/r", "base_commit": str(i) * 40, "golden": ["f"]}
+        for i in (1, 2)
+    ]
+    keys = ("instance_id", "repo", "base_commit")
+    rows = [{**RECORD, **{k: t[k] for k in keys}} for t in tasks]
+    harness = _harness_rows(rows)
+    tasks_file = tmp_path / "tasks.json"
+    tasks_file.write_text(json.dumps({"tasks": tasks}), encoding="utf-8")
+    blocks = tmp_path / "blocks"
+    blocks.mkdir()
+    for name in md.RETRIEVERS:
+        shown = [
+            {"instance_id": t["instance_id"], "functions": [asdict(FUNCS[0])], "golden_hits": []}
+            for t in tasks
+        ]
+        (blocks / f"{name}.json").write_text(json.dumps({"tasks": shown}), encoding="utf-8")
+
+    def argv(out: Path) -> list[str]:
+        return ["--tasks", str(tasks_file), "--blocks", str(blocks), "--out", str(out)]
+
+    # --datasets-only, the run host's mode, writes them too; they come in reverse task order.
+    out = tmp_path / "datasets"
+    md.main(
+        [*argv(out), "--datasets-only"],
+        loader=lambda: rows,
+        make_encoder=_no_model,
+        harness_loader=lambda: harness[::-1],
+    )
+    table = pq.read_table(out / "harness" / "test.parquet")
+    assert table.column_names == list(harness[0]) and len(table.column_names) == 17
+    assert table.to_pylist() == harness
+
+    # A harness row of another base_commit stops the build before anything is written.
+    fresh = tmp_path / "fresh"
+    moved = [harness[0], {**harness[1], "base_commit": "f" * 40}]
+    with pytest.raises(ValueError, match="o__r-2: task and harness row differ"):
+        md.main(
+            [*argv(fresh), "--datasets-only"],
+            loader=lambda: rows,
+            make_encoder=_no_model,
+            harness_loader=lambda: moved,
+        )
+    assert not fresh.exists()
+
+    # The loader reads the revision ADR 0003 pins, with every column of each row.
+    seen = []
+
+    def load_dataset(*args: Any, **kwargs: Any) -> list[dict[str, Any]]:
+        seen.append((args, kwargs))
+        return harness
+
+    monkeypatch.setattr(datasets, "load_dataset", load_dataset)
+    assert md.load_harness_rows() == harness
+    assert seen == [((HARNESS_DATASET,), {"split": "test", "revision": HARNESS_REVISION})]
+    assert (HARNESS_DATASET, HARNESS_REVISION) == (
+        "SWE-bench/SWE-bench_Verified",
+        "78f471bf655a3137b2e8a75af1501690ec009ec3",
+    )

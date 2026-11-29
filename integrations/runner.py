@@ -801,9 +801,10 @@ def _now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
 
 
-def _docker(*args: str) -> str:
+def _docker(*args: str, timeout: float = 300) -> str:
+    # 300 s for the quick calls; the gold check's pulls pass their own.
     done = subprocess.run(
-        ["docker", *args], check=True, capture_output=True, text=True, timeout=300
+        ["docker", *args], check=True, capture_output=True, text=True, timeout=timeout
     )
     return done.stdout
 

@@ -49,7 +49,7 @@ make report
 
 | Metric | Definition | Source |
 | --- | --- | --- |
-| Resolved rate | Share of tasks whose hidden tests pass | Official SWE-bench harness, run on the x86_64 host |
+| Resolved rate | Share of tasks whose hidden tests pass | swebench 5.0.2 on the x86_64 host, on the rows of [ADR 0003](docs/adr/0003-harness-rows.md) |
 | Reuse recall | Functions of the audited golden set (`golden`) that the agent's patch calls ÷ size of that set; recall on the audited strict set (`golden_strict`) is reported alongside. Only the patch's library files count: its tests, files it adds outside a package (a reproduction script), non-`.py` files, and `.py` files that `index.build_index.indexed` excludes (docs, examples, benchmarks, vendored copies) are left out, as a human patch has no tests (SWE-bench keeps them in `test_patch`) and no scratch files | `results/reuse.csv` (PR 6) |
 | Near-duplicates | New functions in the patch's library files that closely match an existing function. The same rule drops tests, files added outside a package, non-`.py` files and the `.py` files `index.build_index.indexed` excludes (docs, examples, benchmarks, vendored copies) | `results/reuse.csv` (PR 6) |
 | Correct abstention (CS2) | Share of already-fixed tasks with no change to executable code (comments, docstrings and tests excluded, as in FixedBench) | Planned |
@@ -61,7 +61,7 @@ make report
 | Response time | Each model call, p50 and p95 in ms | `latency_p50_ms`, `latency_p95_ms` in `results/runs.csv` |
 | Tokens in / out | Per task, summed over all calls | `tokens_in`, `tokens_out` in `results/runs.csv` |
 
-The golden reuse set of a task holds the functions that the human patch calls on its added lines, that were defined before the patch, and that the patch does not define itself. It leaves out builtins called by bare name, calls through a name imported from the standard library or a third-party package, dunder names, and builtin-type method names (`str`, `list`, `dict`, ...) unless they are called on `self`, `cls`, `super()` or a name imported from the repo (such as a repo module). Calls are read statically from the changed lines. A stricter variant, per file the calls added minus the calls removed, is stored alongside as `reuse_strict`, and the set without the builtin-type method rule as `reuse_unfiltered`, for audit (PR 3). The golden reuse sets are then audited against the patch: `data/golden_audit.json` lists every task checked and, for each name it removes, the call site that shows why, under one rule: a name is removed when the patch's call does not resolve to a function or method defined in the repository. In `data/tasks.json`, the audited golden set `golden` is `reuse` minus the removed names and `golden_strict` is `reuse_strict` minus them; reuse recall uses `golden`, and recall on `golden_strict` is reported alongside. A task whose `golden` set is empty is not selected, and a selected task the audit does not list is marked `audited: false`. Grading uses the official SWE-bench harness rather than the hosted sb-cli ([ADR 0001](docs/adr/0001-python-research-repo.md)).
+The golden reuse set of a task holds the functions that the human patch calls on its added lines, that were defined before the patch, and that the patch does not define itself. It leaves out builtins called by bare name, calls through a name imported from the standard library or a third-party package, dunder names, and builtin-type method names (`str`, `list`, `dict`, ...) unless they are called on `self`, `cls`, `super()` or a name imported from the repo (such as a repo module). Calls are read statically from the changed lines. A stricter variant, per file the calls added minus the calls removed, is stored alongside as `reuse_strict`, and the set without the builtin-type method rule as `reuse_unfiltered`, for audit (PR 3). The golden reuse sets are then audited against the patch: `data/golden_audit.json` lists every task checked and, for each name it removes, the call site that shows why, under one rule: a name is removed when the patch's call does not resolve to a function or method defined in the repository. In `data/tasks.json`, the audited golden set `golden` is `reuse` minus the removed names and `golden_strict` is `reuse_strict` minus them; reuse recall uses `golden`, and recall on `golden_strict` is reported alongside. A task whose `golden` set is empty is not selected, and a selected task the audit does not list is marked `audited: false`. Grading uses the official SWE-bench harness rather than the hosted sb-cli ([ADR 0001](docs/adr/0001-python-research-repo.md)), on the rows of [ADR 0003](docs/adr/0003-harness-rows.md).
 
 ## Tests
 
@@ -69,7 +69,7 @@ The golden reuse set of a task holds the functions that the human patch calls on
 
 <!-- tests:start -->
 
-22 pass, 0 fail, 0 skip, 15 not run.
+24 pass, 0 fail, 0 skip, 15 not run.
 
 | ID | Group | Expected behaviour | Status |
 | --- | --- | --- | --- |
@@ -95,6 +95,8 @@ The golden reuse set of a task holds the functions that the human patch calls on
 | T20 | LLM adapter | Tools reach the call and the cap; the lock guards the spend files | pass |
 | T21 | Run config | Only keys mini-swe-agent reads; no sampling parameter, secret or mount | pass |
 | T22 | Runner | Unsafe starts are refused; a stop is ordered and booked | pass |
+| T23 | Grader | Grading uses the pinned harness rows and a minimal environment | pass |
+| T24 | Images | Images are fixed by id and gold-checked | pass |
 | E01 | CS1 reuse | Both resolved rates reported | not run |
 | E02 | CS1 reuse | Reuse-aware calls more of the audited golden set | not run |
 | E03 | CS1 reuse | Fewer near-duplicate new functions | not run |
@@ -132,7 +134,7 @@ The golden reuse set of a task holds the functions that the human patch calls on
 - **Static, name-only call matching.** Calls are read statically from the changed lines and matched by name, so two functions with the same name are not told apart, and a call through a variable counts whenever the repo defines a function of that name: a local variable called by bare name (`middleware(handler)`), a method of a standard-library or third-party object held in a variable (a compiled regex's `match`, a numpy array's `sum`), or a method a class inherits from the standard library (`self.visit` on an `ast.NodeVisitor`). Calls whose target is built at run time (`getattr(obj, name)()`) are missed. A repo method that shares a builtin-type method name (such as `QuerySet.update`) is dropped unless it is called on `self`, `cls`, `super()` or a name imported from the repo (such as a repo module). Functions in a renamed file count as new, because a function is identified by (path, qualname).
 - **Task sample.** The tasks are a seeded draw from the 500, kept only when the audited golden set is not empty.
 - **Retrieval may point at the fix.** The list of five can include the function the fix edits. That helps the agent find where to fix, not only what to reuse.
-- **Data.** SWE-bench Verified rows are not redistributed: the Hugging Face dataset card declares no licence. The pipeline reads them from the pinned revision `c104f840cc67f8b6eec6f759ebc8b2693d585d4a` of `princeton-nlp/SWE-bench_Verified`.
+- **Data.** SWE-bench Verified rows are not redistributed: the Hugging Face dataset card declares no licence. The pipeline reads them from the pinned revision `c104f840cc67f8b6eec6f759ebc8b2693d585d4a` of `princeton-nlp/SWE-bench_Verified`. Grading reads `SWE-bench/SWE-bench_Verified` at revision `78f471bf655a3137b2e8a75af1501690ec009ec3`, saved on the run host and not redistributed either.
 
 ## AI use
 

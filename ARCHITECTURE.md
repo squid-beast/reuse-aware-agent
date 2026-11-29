@@ -8,17 +8,17 @@ A research harness. For each selected SWE-bench Verified task, a coding agent ge
 - Model calls: LiteLLM through the adapter in `integrations/` (PR 2); model `anthropic/claude-haiku-5-5`.
 - Agent: mini-swe-agent 2.4.6 with the repo model class (`integrations/agent_model.py`, every call through the adapter) and `config/mini.yaml`, run by `integrations/runner.py` on the x86_64 Linux host (PR 7).
 - Retrieval: TF-IDF (scikit-learn) and `nomic-ai/CodeRankEmbed` (sentence-transformers, in the `embeddings` dependency group) (PR 4).
-- Grading: the official SWE-bench harness on the x86_64 host (ADR 0001).
+- Grading: swebench 5.0.2 (dependency group `harness`) on the x86_64 host, on the rows of ADR 0003 (ADR 0001).
 - Storage: files only (`data/`, `runs/`, `results/`, `reports/`). No database, nothing deployed.
 
 ## Directory map
 ```
-integrations/  env check (PR 1); LLM adapter: timing, tokens, cost, retries, spend cap, cache (PR 2); mini-swe-agent model class and runner (PR 7)
+integrations/  env check (PR 1); LLM adapter: timing, tokens, cost, retries, spend cap, cache (PR 2); mini-swe-agent model class, runner, grader and image gold check (PR 7)
 index/         function index and top-5 retrieval (PR 4)
 eval/          make report (PR 1); golden reuse sets (PR 3); metrics (PR 6)
-data/          selected tasks and golden sets (PR 3); top-5 blocks per retriever in data/blocks/ (PR 5); variant datasets (PR 5), written to data/datasets/, not committed
+data/          selected tasks and golden sets (PR 3); top-5 blocks per retriever in data/blocks/ (PR 5); variant datasets (PR 5), written to data/datasets/, not committed; images.json, the gold-checked task images (committed); the harness rows in data/datasets/harness/ (PR 7)
 config/        mini.yaml: mini-swe-agent's swebench.yaml with the PR 7 changes, the one config of every variant (PR 7)
-runs/          one folder per run id, at any depth (calls.jsonl, unpriced.jsonl and the run files; manifest.json per run, which the runner writes); the spend cap is cost_usd over every runs/**/calls.jsonl plus estimate_usd over every runs/**/unpriced.jsonl; runs/**/raw/, the trajectories runs/**/*.traj.json (they hold the full problem_statement) and logs runs/**/*.log (mini-swe-agent's minisweagent.log holds tracebacks with host paths) and runs/runner.lock are not committed
+runs/          one folder per run id, at any depth (calls.jsonl, unpriced.jsonl and the run files; manifest.json per run, which the runner writes and the grader adds its record to; grades/ with one harness report); the spend cap is cost_usd over every runs/**/calls.jsonl plus estimate_usd over every runs/**/unpriced.jsonl; runs/**/raw/, the trajectories runs/**/*.traj.json (they hold the full problem_statement) and logs runs/**/*.log (mini-swe-agent's minisweagent.log holds tracebacks with host paths) and runs/runner.lock are not committed
 results/       runs.csv (17 columns, one row per task per run), reuse.csv (PR 6), LOG.md
 reports/       test-status.json (committed); junit*.xml (generated, not committed)
 docs/          ADRs, test cases
@@ -26,7 +26,7 @@ paper/         PAPER.md, claims.md
 tests/         unit/ (run by CI), integration/ (marked, never run by CI)
 .claude/       settings.json, commands/
 .github/       CI workflow, PR template
-.cache/        repos/ (blobless partial clones of the task repos), golden/ (per-task golden sets, stamped), emb/ (function embedding vectors), mswea/ (mini-swe-agent's config folder); not committed
+.cache/        repos/ (blobless partial clones of the task repos), golden/ (per-task golden sets, stamped), emb/ (function embedding vectors), mswea/ (mini-swe-agent's config folder), gold/ (gold-check logs and reports); not committed
 ```
 
 ## Flow
@@ -37,15 +37,15 @@ select → index → retrieve → datasets → [later, on the x86_64 host] run �
 3. **retrieve** (PR 4): the top 5 functions for the issue text, by TF-IDF and by CodeRankEmbed ([ADR 0002](docs/adr/0002-embedding-model.md)).
 4. **datasets** (PR 5): `make blocks` saves each task's top 5 per retriever, with the golden names among them, to `data/blocks/tfidf.json` and `data/blocks/embeddings.json` (committed). The task files, `data/datasets/{baseline,tfidf,embeddings}/test.parquet`, come only from those blocks and the pinned rows; `make datasets` rebuilds them with no clone and no model. Only `problem_statement` changes, by an appended block.
 5. **run** (PR 7, x86_64 host): `make run` runs one variant with 2 workers through upstream `process_instance`; every model call goes through the adapter; `runs/<id>/manifest.json` records the run.
-6. **grade** (later, x86_64 host): `swebench eval verified -p <preds> --run-id <id> -j 2`.
+6. **grade** (PR 7, x86_64 host): `make grade` runs `swebench eval <harness rows> -p preds.json --run-id <grade id> -j 2 --report-dir grades -i ...` after the row and image checks ([ADR 0003](docs/adr/0003-harness-rows.md)).
 7. **eval** (PR 6): `eval/metrics.py` turns run folders (layout in its docstring) into rows of `results/runs.csv` and `results/reuse.csv` (reuse recall, near-duplicates and new functions, keyed by `run_id` and `task_id`).
 8. **report** (PR 1, extended in PR 6): `make report` rebuilds the generated blocks of README.md, `docs/test-cases.md` and `paper/PAPER.md` offline; the results table has one row per run and variant.
 
 ## External services
-- Hugging Face Hub: the dataset and the embedding model, each at its pinned revision.
+- Hugging Face Hub: the dataset, the harness rows of ADR 0003 and the embedding model, each at its pinned revision.
 - GitHub: the task repositories at `base_commit`, for the golden sets (PR 3) and the function index (PR 4).
 - Anthropic, through LiteLLM: every model call, metered by the adapter. Needs `ANTHROPIC_API_KEY` in `.env`.
-- Docker Hub: the SWE-bench task images, pulled only on the x86_64 host.
+- Docker Hub: the SWE-bench task images, pulled once, by `make check-images`, on the x86_64 host; runs use `--pull=never`.
 
 ## Makefile targets
 | Target | What it does | PR |
@@ -58,12 +58,12 @@ select → index → retrieve → datasets → [later, on the x86_64 host] run �
 | `make smoke` | the first task of `data/tasks.json`, baseline variant, run id `smoke-v1` unless `RUN` is given; paid, x86_64 host only | 7 |
 | `make run` | `RUN=<id>`, optional `VARIANT` (baseline), `INSTANCES=a,b` and `RERUN_OF=<id>`: one variant, 2 workers, after the host, lock, env, run-id, clean-tree, config, dataset, image, disk and spend checks; paid, x86_64 host only | 7 |
 | `make status` | `RUN=<id>`: per-task progress, spend and the projected cost of a run, read-only and lock-free, also mid-run | 7 |
+| `make grade` | `RUN=<id>`: grades a final run with swebench 5.0.2 on the harness rows after the host, lock, row, image and disk checks; keeps one clean report in `runs/<id>/grades/` and its record in the manifest ([ADR 0003](docs/adr/0003-harness-rows.md)); x86_64 host only | 7 |
+| `make check-images` | pulls each missing task image once, grades the gold patches and writes `data/images.json` (committed); x86_64 host only | 7 |
 | `make report` | rebuilds the generated blocks offline | 1, extended in 6 |
 | `make tasks` | seeded task selection into `data/tasks.json`, written only when all 30 are found (an early stop exits non-zero and leaves the file as it was); needs GitHub and Hugging Face; resumes from `.cache/golden` | 3 |
 | `make blocks` | indexes each task at `base_commit`, saves the top 5 of both retrievers to `data/blocks/` (only once every task is done), then writes the datasets as `make datasets` does; needs GitHub, Hugging Face and the `embeddings` group; caches vectors in `.cache/emb` | 5 |
-| `make datasets` | writes the three variant datasets to `data/datasets/` from the committed blocks and the pinned rows; no clone, no model, so the run host cannot change a top 5 | 5 |
-
-The grade target arrives with the grader, later in PR 7.
+| `make datasets` | writes the three variant datasets to `data/datasets/` from the committed blocks and the pinned rows, and the harness rows of ADR 0003; no clone, no model, so the run host cannot change a top 5 | 5, extended in 7 |
 
 ## Gotchas
 - Never pull SWE-bench images on the Mac. They are x86_64 images and large; agent runs and grading happen on the x86_64 Linux host, which needs at least 120 GB free.

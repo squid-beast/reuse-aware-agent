@@ -225,6 +225,26 @@ TEST_CASES: list[tuple[str, str, str, str, str]] = [
         "lists every task",
     ),
     (
+        "T23",
+        "Grader",
+        "A final run folder, a fake harness, harness rows with a changed column, reports with "
+        "failures",
+        "Grading uses the pinned harness rows and a minimal environment",
+        "The exact command and environment without the key; a changed row or rows file, a used "
+        "grade id, a second report, an infra failure or a harness error the patch does not "
+        "explain raises; `grades/` keeps one clean report",
+    ),
+    (
+        "T24",
+        "Images",
+        "Canned `docker` output; gold reports with a resolved, an unresolved and an infra-failed "
+        "task",
+        "Images are fixed by id and gold-checked",
+        "Names match the harness convention; an absent image is told apart from a Docker "
+        "failure; `data/images.json` records id, digests, size and verdict; a missing or changed "
+        "image is refused",
+    ),
+    (
         "E01",
         "CS1 reuse",
         "30 tasks, baseline and reuse-aware, same model",

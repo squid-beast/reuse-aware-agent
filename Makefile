@@ -1,4 +1,4 @@
-.PHONY: setup lint fmt test test-integration smoke run status report tasks blocks datasets
+.PHONY: setup lint fmt test test-integration smoke run status grade check-images report tasks blocks datasets
 
 VARIANT ?= baseline
 # First recipe line of a target that needs RUN: stops make, before any command, when RUN is empty.
@@ -42,6 +42,14 @@ status:
 	$(need-run)
 	uv run python -m integrations.runner status --run-id $(RUN)
 
+grade:
+	$(need-run)
+	uv run python -m integrations.grader grade --run-id $(RUN)
+
+# Pulls each missing task image once, grades the gold patches, writes data/images.json.
+check-images:
+	uv run python -m integrations.grader gold
+
 report:
 	uv run python -m eval.report
 
@@ -54,7 +62,7 @@ tasks:
 blocks:
 	uv run python -m data.make_dataset --tasks data/tasks.json
 
-# The datasets from the committed blocks and the pinned rows: no clone, no model. The run host
-# uses this, so its hardware cannot change a top 5.
+# The datasets from the committed blocks and the pinned rows, and the harness rows of ADR 0003
+# (Hugging Face): no clone, no model. The run host uses this, so its hardware cannot change a top 5.
 datasets:
 	uv run python -m data.make_dataset --tasks data/tasks.json --datasets-only
