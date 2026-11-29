@@ -29,10 +29,13 @@ from integrations.env import MSWEA_DIR, ROOT, require_env
 
 # Before the first mini-swe-agent import, as in integrations/agent_model.py: it creates its global
 # config folder (else the user's own), loads the .env in it and prints a banner unless silent
-# (minisweagent/__init__.py lines 26-36); run() refuses any other folder. These two lines end an
+# (minisweagent/__init__.py lines 26-36); run() refuses any other folder. An empty or blank value
+# is replaced too, as mini-swe-agent reads an empty one as unset. These two statements end an
 # import block, so isort cannot move a mini-swe-agent import above them.
-os.environ.setdefault("MSWEA_GLOBAL_CONFIG_DIR", str(MSWEA_DIR))
-os.environ.setdefault("MSWEA_SILENT_STARTUP", "1")
+os.environ["MSWEA_GLOBAL_CONFIG_DIR"] = os.environ.get(
+    "MSWEA_GLOBAL_CONFIG_DIR", ""
+).strip() or str(MSWEA_DIR)
+os.environ["MSWEA_SILENT_STARTUP"] = os.environ.get("MSWEA_SILENT_STARTUP", "").strip() or "1"
 
 import pyarrow.parquet as pq
 from minisweagent.agents.default import AgentConfig
@@ -178,20 +181,23 @@ def run(
         }
         manifest["spent_usd_at_start"] = spent
         manifest["started_at_utc"] = _now()
-        run_dir.mkdir()
-        write_json(run_dir / "manifest.json", manifest)
-        log.info("run start", extra={"run_id": run_id, "variant": variant, "tasks": len(rows)})
-        with _file_log(run_dir):
-            tasks = run_batch(
-                rows, run_dir, config, manifest["images"], process=process or process_instance
-            )
-        manifest |= {
-            "tasks": tasks,
-            "status": _final_status(tasks),
-            "stopped_reason": agent_model.stop_reason(),
-            "ended_at_utc": _now(),
-        }
-        write_json(run_dir / "manifest.json", manifest)
+        # From the folder's first write to its last, a signal only requests a stop: one after the
+        # batch would otherwise end the process and leave the manifest running.
+        with _stop_on_signals():
+            run_dir.mkdir()
+            write_json(run_dir / "manifest.json", manifest)
+            log.info("run start", extra={"run_id": run_id, "variant": variant, "tasks": len(rows)})
+            with _file_log(run_dir):
+                tasks = run_batch(
+                    rows, run_dir, config, manifest["images"], process=process or process_instance
+                )
+            manifest |= {
+                "tasks": tasks,
+                "status": _final_status(tasks),
+                "stopped_reason": agent_model.stop_reason(),
+                "ended_at_utc": _now(),
+            }
+            write_json(run_dir / "manifest.json", manifest)
         end = {k: manifest[k] for k in ("run_id", "status", "stopped_reason")}
         log.info("run end", extra=end)
         return manifest
@@ -218,32 +224,28 @@ def run_batch(
     or error, and error only an exception's class name.
     """
     progress = _Progress()
-    old = {s: signal.signal(s, _on_signal) for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
-    try:
-        with concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS) as pool:
-            futures = {
-                pool.submit(
-                    _task, row, run_dir, config, images[row["instance_id"]], process, progress
-                ): row["instance_id"]
-                for row in rows
-            }
-            pending = set(futures)
-            while pending:
-                done, pending = concurrent.futures.wait(
-                    pending, timeout=1, return_when=concurrent.futures.FIRST_COMPLETED
-                )
-                # A wrapper that itself failed; the loop goes on, as an exception leaving it would
-                # make the pool's shutdown run every queued task.
-                if any(not f.cancelled() and f.exception() is not None for f in done):
-                    agent_model.request_stop("error")
-                if agent_model.stop_reason() is not None:
-                    agent_model.STOP.set()
-                    for future in pending:
-                        future.cancel()
-    finally:
-        # Only after the pool's shutdown: a signal never meets a worker mid-call without it.
-        for s, handler in old.items():
-            signal.signal(s, signal.SIG_DFL if handler is None else handler)
+    # The old handlers come back only after the pool's shutdown: a signal never meets a worker
+    # mid-call without the handler.
+    with _stop_on_signals(), concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS) as pool:
+        futures = {
+            pool.submit(
+                _task, row, run_dir, config, images[row["instance_id"]], process, progress
+            ): row["instance_id"]
+            for row in rows
+        }
+        pending = set(futures)
+        while pending:
+            done, pending = concurrent.futures.wait(
+                pending, timeout=1, return_when=concurrent.futures.FIRST_COMPLETED
+            )
+            # A wrapper that itself failed; the loop goes on, as an exception leaving it would
+            # make the pool's shutdown run every queued task.
+            if any(not f.cancelled() and f.exception() is not None for f in done):
+                agent_model.request_stop("error")
+            if agent_model.stop_reason() is not None:
+                agent_model.STOP.set()
+                for future in pending:
+                    future.cancel()
     entries = {}
     for future, iid in futures.items():
         if future.cancelled():
@@ -259,11 +261,12 @@ def status(run_id: str) -> dict:
     """Return the progress of runs/<run_id>, read-only and lock-free, also while it runs.
 
     Per task: a preds entry, a trajectory, the exit status (the trajectory's, else the
-    manifest's) and whether it needs a rerun (a task status other than ran, a finished task
-    without a trajectory or with a Docker daemon error, or an exit status that is no agent
-    outcome). Then the count per exit status; the folder's spend, from complete rows only, as the
-    runner may be appending; the finished tasks, the mean per finished task, that mean over every
-    instance, and the seconds since the start (to the end, once there is one).
+    manifest's) and whether it needs a rerun (a task status other than ran, or an exit status
+    that is no agent outcome; while the manifest has no status for it, also a finished task
+    without a trajectory or with a Docker daemon error). Then the count per exit status; the
+    folder's spend, from complete rows only, as the runner may be appending; the finished tasks,
+    the mean per finished task, that mean over every instance, and the seconds since the start
+    (to the end, once there is one).
     """
     if not RUN_ID.fullmatch(run_id):
         raise ValueError(f"run id {run_id!r} must match {RUN_ID.pattern}")
@@ -280,7 +283,10 @@ def status(run_id: str) -> dict:
         traj = json.loads(traj_file.read_text(encoding="utf-8")) if traj_file.exists() else None
         exit_status = traj["info"]["exit_status"] if traj else (entry or {}).get("exit_status")
         finished = entry is not None or iid in preds
-        broken = traj is None or _daemon_error(traj["messages"])
+        # The manifest's task status is the runner's verdict on the files at the task's end; it
+        # still holds where the ignored trajectory is missing, as on a clone. Until the run ends,
+        # the files decide.
+        broken = entry is None and (traj is None or _daemon_error(traj["messages"]))
         rerun = (entry is not None and entry["status"] != "ran") or (
             finished and (broken or exit_status not in AGENT_OUTCOMES)
         )
@@ -346,9 +352,11 @@ def check_config(config: dict) -> None:
         raise ValueError(
             f"agent.step_limit must be above 0 (0 is no limit), got {limits.step_limit}"
         )
-    if not limits.cost_limit > 0:
+    # mini-swe-agent stops a task when 0 < cost_limit <= its cost, so .inf is no limit either.
+    if not 0 < limits.cost_limit < math.inf:
         raise ValueError(
-            f"agent.cost_limit must be above 0 (0 is no limit), got {limits.cost_limit}"
+            f"agent.cost_limit must be above 0 and finite (0 and .inf are no limit), got "
+            f"{limits.cost_limit}"
         )
     env_config = DockerEnvironmentConfig(
         image="-", **{k: v for k, v in env.items() if k != "environment_class"}
@@ -472,6 +480,17 @@ class _Progress:
     def on_instance_end(self, instance_id: str, exit_status: str | None) -> None:
         self.exit_statuses[instance_id] = exit_status
         log.info("task end", extra={"task_id": instance_id, "exit_status": exit_status})
+
+
+@contextmanager
+def _stop_on_signals() -> Iterator[None]:
+    # Inside, SIGINT, SIGTERM and SIGHUP only request a stop; the old handlers come back after.
+    old = {s: signal.signal(s, _on_signal) for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
+    try:
+        yield
+    finally:
+        for s, handler in old.items():
+            signal.signal(s, signal.SIG_DFL if handler is None else handler)
 
 
 def _on_signal(signum: int, frame: Any) -> None:

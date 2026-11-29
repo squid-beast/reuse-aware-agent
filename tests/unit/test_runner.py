@@ -8,6 +8,7 @@ import re
 import shutil
 import signal
 import subprocess
+import sys
 import threading
 from collections import Counter
 from collections.abc import Callable, Iterator
@@ -20,6 +21,7 @@ import pyarrow.parquet as pq
 import pytest
 from minisweagent.config import get_config_from_spec
 from minisweagent.exceptions import Submitted
+from minisweagent.models.utils.actions_toolcall import BASH_TOOL
 from minisweagent.run.benchmarks import swebench
 
 from data.make_dataset import write_datasets, write_subset
@@ -519,6 +521,16 @@ def _rerun(instances: list[str], variant: str = "baseline") -> Setup:
     return setup
 
 
+def _rerun_without_trajectory(
+    repo: SimpleNamespace, mp: pytest.MonkeyPatch, tmp: Path
+) -> Callable[[], Any]:
+    # Trajectories are not committed, so a clone of a final run has none; its manifest still
+    # says the task ran to an agent outcome.
+    _old_run(repo)
+    (repo.root / "runs" / "old" / IDS[0] / f"{IDS[0]}.traj.json").unlink()
+    return _attempt(instances=[IDS[0]], rerun_of="old")
+
+
 def _rerun_changed(change: Callable[[dict], None]) -> Setup:
     def setup(repo: SimpleNamespace, mp: pytest.MonkeyPatch, tmp: Path) -> Callable[[], Any]:
         _old_run(repo)
@@ -627,6 +639,17 @@ def _no_price(repo: SimpleNamespace, mp: pytest.MonkeyPatch, tmp: Path) -> Calla
     return _attempt()
 
 
+def _room_for_fewer_calls_than_workers(
+    repo: SimpleNamespace, mp: pytest.MonkeyPatch, tmp: Path
+) -> Callable[[], Any]:
+    # Room under the cap for more than one first call, but not for one per worker.
+    first = pq.read_table(runner.DATASETS / "baseline" / "test.parquet").to_pylist()[0]
+    max_tokens = get_config_from_spec(runner.CONFIG)["model"]["max_tokens"]
+    message = [{"role": "user", "content": first["problem_statement"]}]
+    cap = (runner.WORKERS - 0.5) * llm._worst_case_usd(MODEL, message, max_tokens, [BASH_TOOL])
+    return _dotenv(f"ANTHROPIC_API_KEY={KEY}\nSPEND_CAP_USD={cap}\n")(repo, mp, tmp)
+
+
 # One case per startup check: what to set up, the error, and a pattern its message matches.
 REFUSALS: dict[str, tuple[Setup, type[BaseException], str]] = {
     "host darwin arm64": (_host("Darwin", "arm64"), RuntimeError, "x86_64"),
@@ -689,6 +712,11 @@ REFUSALS: dict[str, tuple[Setup, type[BaseException], str]] = {
     "rerun of nothing": (_rerun_of_nothing, ValueError, "old"),
     "rerun of an unlisted task": (_rerun([IDS[2]]), ValueError, IDS[2]),
     "rerun of a submitted task": (_rerun([IDS[0]]), ValueError, IDS[0]),
+    "rerun of a submitted task without its trajectory": (
+        _rerun_without_trajectory,
+        ValueError,
+        IDS[0],
+    ),
     "rerun of another variant": (_rerun([IDS[1]], "tfidf"), ValueError, "variant"),
     "rerun of another config": (
         _rerun_changed(_set("config_sha256", "0" * 64)),
@@ -732,6 +760,11 @@ REFUSALS: dict[str, tuple[Setup, type[BaseException], str]] = {
         llm.SpendCapExceeded,
         "SPEND_CAP_USD",
     ),
+    "room for fewer first calls than workers": (
+        _room_for_fewer_calls_than_workers,
+        llm.SpendCapExceeded,
+        f"{runner.WORKERS} first calls",
+    ),
 }
 
 
@@ -754,6 +787,27 @@ def test_T22_require_host_takes_the_x86_64_linux_host(monkeypatch: pytest.Monkey
     monkeypatch.setattr(platform, "system", lambda: "Linux")
     monkeypatch.setattr(platform, "machine", lambda: "x86_64")
     REAL_REQUIRE_HOST()
+
+
+def test_T22_import_sets_the_config_dir_first(tmp_path: Path) -> None:
+    # Both exported empty, which mini-swe-agent reads as unset. The runner imports mini-swe-agent
+    # before the model module, so its own lines must set both; else that import creates the
+    # user's config folder, loads the .env in it and prints a banner before run() can refuse.
+    home = tmp_path / "home"
+    home.mkdir()
+    code = (
+        "import sys, integrations.runner, minisweagent\n"
+        "print(minisweagent.global_config_dir, file=sys.stderr)\n"
+    )
+    env = {"PATH": os.environ["PATH"], "HOME": str(home)}
+    env |= {"MSWEA_GLOBAL_CONFIG_DIR": "", "MSWEA_SILENT_STARTUP": ""}
+    proc = subprocess.run(
+        [sys.executable, "-c", code], cwd=ROOT, env=env, capture_output=True, text=True, timeout=120
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout == ""
+    assert proc.stderr.strip().splitlines()[-1] == str(env_module.MSWEA_DIR)
+    assert list(home.rglob("mini-swe-agent")) == []
 
 
 def test_T22_ordered_stop(repo: SimpleNamespace) -> None:
@@ -899,8 +953,34 @@ def test_T22_spend_cap_stops_the_batch(repo: SimpleNamespace) -> None:
     assert not (repo.root / "runs" / "r2").exists()
 
 
-def test_T22_manifest(repo: SimpleNamespace, capsys: pytest.CaptureFixture[str]) -> None:
+def test_T22_manifest(
+    repo: SimpleNamespace, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
     head = _git(repo.root, "rev-parse", "HEAD").strip()
+    run_dir = repo.root / "runs" / "r1"
+    during: list[tuple[bool, str, dict]] = []
+
+    def while_running(iid: str) -> None:
+        # Inside each task: the lock is held, and the start manifest is on disk.
+        try:
+            os.close(runner.hold_lock())
+            held = False
+        except RuntimeError:
+            held = True
+        start = json.loads((run_dir / "manifest.json").read_text(encoding="utf-8"))
+        during.append((held, start["status"], start["tasks"]))
+
+    writes: list[tuple[str, dict]] = []
+    real_write_json = runner.write_json
+
+    def write_json(path: Path, data: dict) -> None:
+        # Up to the final manifest, a signal only requests a stop.
+        writes.append((data["status"], {s: signal.getsignal(s) for s in SIGNALS}))
+        real_write_json(path, data)
+
+    repo.on_environment = while_running
+    monkeypatch.setattr(runner, "write_json", write_json)
+    before = {s: signal.getsignal(s) for s in SIGNALS}
     # --instances in any order runs them in task order.
     argv = ["run", "--variant", "baseline", "--run-id", "r1", "--instances", f"{IDS[1]},{IDS[0]}"]
     assert _main(argv) == 0
@@ -909,7 +989,11 @@ def test_T22_manifest(repo: SimpleNamespace, capsys: pytest.CaptureFixture[str])
         "status": "final",
         "stopped_reason": None,
     }
-    run_dir = repo.root / "runs" / "r1"
+    assert during == [(True, "running", {})] * 2
+    on_signal = dict.fromkeys(SIGNALS, runner._on_signal)
+    assert writes == [("running", on_signal), ("final", on_signal)]
+    assert {s: signal.getsignal(s) for s in SIGNALS} == before
+    repo.on_environment = None
     manifest = json.loads((run_dir / "manifest.json").read_text(encoding="utf-8"))
     # The run fields of results/runs.csv, formed as in tests/unit/fixtures/runs.csv.
     fields = {k: manifest[k] for k in RUN_FIELDS}
@@ -1068,6 +1152,24 @@ def test_T22_status(repo: SimpleNamespace, capsys: pytest.CaptureFixture[str]) -
     }
     assert got["elapsed_s"] == 3600.0
     assert (got["status"], got["stopped_reason"]) == ("stopped", "environment")
+    # Without the ignored trajectory, as on a clone, the manifest's task status holds: a task
+    # that ran to an agent outcome needs no rerun.
+    (run_dir / IDS[0] / f"{IDS[0]}.traj.json").unlink()
+    assert runner.status("s1")["tasks"][IDS[0]] == {
+        "preds": True,
+        "trajectory": False,
+        "exit_status": "Submitted",
+        "rerun": False,
+    }
+    # While a run goes on its manifest has no task status yet, so the files decide: a finished
+    # task without a trajectory, or with a daemon error, needs a rerun.
+    _write_json(run_dir / "manifest.json", {**manifest, "status": "running", "tasks": {}})
+    assert {iid: t["rerun"] for iid, t in runner.status("s1")["tasks"].items()} == {
+        IDS[0]: True,
+        IDS[1]: True,
+        IDS[2]: True,
+        IDS[3]: False,
+    }
 
 
 def _submitting(instance: dict, run_dir: Path, config: dict, progress: Any) -> None:

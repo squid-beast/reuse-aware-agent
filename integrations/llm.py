@@ -65,6 +65,9 @@ import litellm
 
 from integrations.env import ROOT, require_env
 
+# LiteLLM maps every provider error through exception_type, which unless this is set prints a
+# help banner to stdout (litellm_core_utils/exception_mapping_utils.py line 2549): logs are JSON.
+litellm.suppress_debug_info = True
 # Every run of this checkout lives under runs/, at any depth, so the cap counts all of it.
 RUNS_ROOT = ROOT / "runs"
 # Timeout does not subclass litellm.APIConnectionError, so each is listed. Anthropic's 529

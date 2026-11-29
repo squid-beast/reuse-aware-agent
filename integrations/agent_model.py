@@ -11,10 +11,13 @@ from integrations.env import MSWEA_DIR, MissingEnv
 
 # Before the first mini-swe-agent import, which creates its global config folder (else the user's
 # own), loads the .env in it and prints a banner unless silent (minisweagent/__init__.py lines
-# 26-36). setdefault keeps a folder set before, the tests' one. These two lines end an import
-# block, so isort cannot move a mini-swe-agent import above them.
-os.environ.setdefault("MSWEA_GLOBAL_CONFIG_DIR", str(MSWEA_DIR))
-os.environ.setdefault("MSWEA_SILENT_STARTUP", "1")
+# 26-36). A folder set before, the tests' one, is kept; an empty or blank value is replaced, as
+# mini-swe-agent reads an empty one as unset. These two statements end an import block, so isort
+# cannot move a mini-swe-agent import above them.
+os.environ["MSWEA_GLOBAL_CONFIG_DIR"] = os.environ.get(
+    "MSWEA_GLOBAL_CONFIG_DIR", ""
+).strip() or str(MSWEA_DIR)
+os.environ["MSWEA_SILENT_STARTUP"] = os.environ.get("MSWEA_SILENT_STARTUP", "").strip() or "1"
 
 from minisweagent.exceptions import FormatError, InterruptAgentFlow
 from minisweagent.models import GLOBAL_MODEL_STATS

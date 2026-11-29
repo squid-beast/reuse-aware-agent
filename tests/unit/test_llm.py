@@ -412,6 +412,16 @@ def test_T12_last_attempt_timeout_is_counted(run_dir: Path) -> None:
     ]
 
 
+def test_T12_provider_error_prints_nothing(capsys: pytest.CaptureFixture[str]) -> None:
+    # LiteLLM maps every provider error through exception_type, which would also print a help
+    # banner to stdout, where a run's output is JSON; the mapped error is raised as before.
+    with pytest.raises(litellm.APIConnectionError):
+        litellm.exception_type(
+            model=MODEL, custom_llm_provider="anthropic", original_exception=Exception("overloaded")
+        )
+    assert capsys.readouterr().out == ""
+
+
 def test_T13_spend_cap_refuses_next_call(run_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     runs = run_dir.parent
     # Earlier runs, one of them nested deeper, have spent $9.70 of the $10 cap.

@@ -312,10 +312,16 @@ def test_T19_loads_by_dotted_path(run_dir: Path) -> None:
     assert info["model"]["task_id"] == TASK
 
 
-def test_T19_import_sets_the_config_dir_first(tmp_path: Path) -> None:
-    # A fresh process with no MSWEA_* variable: the adapter alone loads no mini-swe-agent, and the
-    # model module points mini-swe-agent at the checkout's ignored folder before it loads, so it
-    # neither prints its banner nor creates or reads the user's config folder.
+# No MSWEA_* variable, or both exported empty, which mini-swe-agent reads as unset.
+@pytest.mark.parametrize(
+    "exported",
+    [{}, {"MSWEA_GLOBAL_CONFIG_DIR": "", "MSWEA_SILENT_STARTUP": ""}],
+    ids=["unset", "empty"],
+)
+def test_T19_import_sets_the_config_dir_first(exported: dict[str, str], tmp_path: Path) -> None:
+    # A fresh process: the adapter alone loads no mini-swe-agent, and the model module points
+    # mini-swe-agent at the checkout's ignored folder before it loads, so it neither prints its
+    # banner nor creates or reads the user's config folder.
     code = (
         "import json, os, sys\n"
         "import integrations.llm\n"
@@ -331,7 +337,7 @@ def test_T19_import_sets_the_config_dir_first(tmp_path: Path) -> None:
     proc = subprocess.run(
         [sys.executable, "-c", code],
         cwd=ROOT,
-        env={"PATH": os.environ["PATH"], "HOME": str(home)},
+        env={"PATH": os.environ["PATH"], "HOME": str(home), **exported},
         capture_output=True,
         text=True,
         timeout=120,
@@ -346,6 +352,6 @@ def test_T19_import_sets_the_config_dir_first(tmp_path: Path) -> None:
     }
     assert list(home.rglob("mini-swe-agent")) == []
     # In this process tests/conftest.py's temporary folder was set before any test module
-    # imported mini-swe-agent, so the model module's setdefault kept it.
+    # imported mini-swe-agent, so the model module kept it.
     assert minisweagent.global_config_dir == Path(os.environ["MSWEA_GLOBAL_CONFIG_DIR"])
     assert minisweagent.global_config_dir != env_module.MSWEA_DIR

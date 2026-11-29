@@ -1,4 +1,5 @@
 import copy
+import math
 from collections.abc import Callable
 from typing import Any
 
@@ -96,6 +97,8 @@ BROKEN = {
     "agent output_path": (_set("agent", "output_path", "/tmp/t.traj.json"), "output_path"),
     "no step limit": (_set("agent", "step_limit", 0), "step_limit"),
     "no cost limit": (_set("agent", "cost_limit", 0), "cost_limit"),
+    # A YAML .inf, which no task's cost ever reaches.
+    "infinite cost limit": (_set("agent", "cost_limit", math.inf), "cost_limit"),
     "no wall-time limit": (_set("agent", "wall_time_limit_seconds", 0), "wall_time"),
     "wall time not below the container": (
         _set("agent", "wall_time_limit_seconds", 7200),
