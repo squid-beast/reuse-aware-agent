@@ -136,4 +136,21 @@ Claude Code wrote the code from a written plan; a separate review agent checked 
 
 ## Cite
 
-Cite this repository with [CITATION.cff](CITATION.cff). The paper draft is [paper/PAPER.md](paper/PAPER.md). A licence has not been chosen yet.
+Cite this repository with [CITATION.cff](CITATION.cff). The paper draft is [paper/PAPER.md](paper/PAPER.md).
+
+## Licence
+
+The code is under the [MIT License](LICENSE). Short excerpts from other projects keep their own licences.
+
+### Third-party content
+
+`data/blocks/*.json` quotes function names, signatures and first docstring lines from the seven projects the 30 tasks come from:
+
+| Project (tasks) | Licence |
+| --- | --- |
+| django (20) | BSD 3-Clause |
+| sphinx (3) | BSD 2-Clause |
+| sympy (2) | SymPy license (BSD-style) |
+| matplotlib (2) | Matplotlib license agreement |
+| requests (1), xarray (1) | Apache 2.0 |
+| pytest (1) | MIT |

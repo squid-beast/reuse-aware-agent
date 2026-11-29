@@ -74,7 +74,7 @@ Planned: written from the results.
 
 ## Data and code availability
 
-Code and scripts: https://github.com/squid-beast/reuse-aware-agent. A licence has not been chosen yet. SWE-bench Verified rows are not redistributed, because the dataset card declares no licence; the pipeline reads them from the pinned revision (PR 5). Run folders and the rows of `results/runs.csv` are added with the results, and `make report` rebuilds every table from them without network access. Trajectories and the agent's run log stay out of the repository, as they hold the issue text and host paths; `results/runs.csv` keeps each task's steps and cost.
+Code and scripts: https://github.com/squid-beast/reuse-aware-agent, under the MIT License; the function names, signatures and docstring lines quoted from the task projects keep their own licences (README, Licence). SWE-bench Verified rows are not redistributed, because the dataset card declares no licence; the pipeline reads them from the pinned revision (PR 5). Run folders and the rows of `results/runs.csv` are added with the results, and `make report` rebuilds every table from them without network access. Trajectories and the agent's run log stay out of the repository, as they hold the issue text and host paths; `results/runs.csv` keeps each task's steps and cost.
 
 ## AI use
 
