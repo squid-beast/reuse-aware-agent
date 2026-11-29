@@ -1,101 +1,126 @@
 {
   "T01": {
+    "host": "not run",
     "integration": "not run",
     "unit": "pass"
   },
   "T02": {
+    "host": "not run",
     "integration": "not run",
     "unit": "pass"
   },
   "T03": {
+    "host": "not run",
     "integration": "not run",
     "unit": "pass"
   },
   "T04": {
+    "host": "not run",
     "integration": "not run",
     "unit": "pass"
   },
   "T05": {
+    "host": "not run",
     "integration": "pass",
     "unit": "pass"
   },
   "T06": {
+    "host": "not run",
     "integration": "not run",
     "unit": "pass"
   },
   "T07": {
+    "host": "not run",
     "integration": "not run",
     "unit": "pass"
   },
   "T08": {
+    "host": "not run",
     "integration": "not run",
     "unit": "pass"
   },
   "T09": {
+    "host": "not run",
     "integration": "not run",
     "unit": "pass"
   },
   "T10": {
+    "host": "not run",
     "integration": "not run",
     "unit": "pass"
   },
   "T11": {
+    "host": "not run",
     "integration": "not run",
     "unit": "pass"
   },
   "T12": {
+    "host": "not run",
     "integration": "not run",
     "unit": "pass"
   },
   "T13": {
+    "host": "not run",
     "integration": "not run",
     "unit": "pass"
   },
   "T14": {
+    "host": "not run",
     "integration": "not run",
     "unit": "pass"
   },
   "T15": {
+    "host": "not run",
     "integration": "not run",
     "unit": "pass"
   },
   "T16": {
+    "host": "not run",
     "integration": "not run",
     "unit": "pass"
   },
   "T17": {
+    "host": "not run",
     "integration": "not run",
     "unit": "pass"
   },
   "T18": {
+    "host": "not run",
     "integration": "not run",
     "unit": "pass"
   },
   "T19": {
+    "host": "not run",
     "integration": "not run",
     "unit": "pass"
   },
   "T20": {
+    "host": "not run",
     "integration": "not run",
     "unit": "pass"
   },
   "T21": {
+    "host": "not run",
     "integration": "not run",
     "unit": "pass"
   },
   "T22": {
+    "host": "not run",
     "integration": "not run",
     "unit": "pass"
   },
   "T23": {
+    "host": "not run",
     "integration": "not run",
     "unit": "pass"
   },
   "T24": {
+    "host": "not run",
     "integration": "not run",
     "unit": "pass"
   },
   "T25": {
+    "host": "not run",
     "integration": "not run",
     "unit": "pass"
   }

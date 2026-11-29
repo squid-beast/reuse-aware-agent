@@ -82,6 +82,11 @@ def test_status_per_suite(tmp_path: Path) -> None:
         tmp_path / "junit-integration.xml",
         _case("test_T03_b", "<failure/>") + _case("test_T04_b"),
     )
+    host = _junit(
+        tmp_path / "junit-host.xml",
+        _case("test_T03_c", "<skipped/>") + _case("test_T26_a"),
+    )
+    # Rows from before the host suite: a suite a row lacks is not run.
     previous = {
         "T01": {"integration": "pass", "unit": "not run"},
         "T02": {"integration": "not run", "unit": "pass"},
@@ -90,21 +95,29 @@ def test_status_per_suite(tmp_path: Path) -> None:
     after_unit = report.update_status(previous, "unit", report.suite_status(unit))
     # T01 keeps its integration result; T02's unit test is gone, so T02 is dropped.
     assert after_unit == {
-        "T01": {"integration": "pass", "unit": "not run"},
-        "T03": {"integration": "not run", "unit": "pass"},
-        "T04": {"integration": "not run", "unit": "skip"},
-        "T07": {"integration": "not run", "unit": "fail"},
+        "T01": {"host": "not run", "integration": "pass", "unit": "not run"},
+        "T03": {"host": "not run", "integration": "not run", "unit": "pass"},
+        "T04": {"host": "not run", "integration": "not run", "unit": "skip"},
+        "T07": {"host": "not run", "integration": "not run", "unit": "fail"},
     }
 
     after_both = report.update_status(after_unit, "integration", report.suite_status(integration))
     assert after_both == {
-        "T03": {"integration": "fail", "unit": "pass"},
-        "T04": {"integration": "pass", "unit": "skip"},
-        "T07": {"integration": "not run", "unit": "fail"},
+        "T03": {"host": "not run", "integration": "fail", "unit": "pass"},
+        "T04": {"host": "not run", "integration": "pass", "unit": "skip"},
+        "T07": {"host": "not run", "integration": "not run", "unit": "fail"},
     }
-    assert list(after_both) == sorted(after_both)
-    shown = {tid: report.combined_status(row.values()) for tid, row in after_both.items()}
-    assert shown == {"T03": "fail", "T04": "pass", "T07": "fail"}
+    # The x86_64 host's suite fills its own column and keeps the other machine's results.
+    after_host = report.update_status(after_both, "host", report.suite_status(host))
+    assert after_host == {
+        "T03": {"host": "skip", "integration": "fail", "unit": "pass"},
+        "T04": {"host": "not run", "integration": "pass", "unit": "skip"},
+        "T07": {"host": "not run", "integration": "not run", "unit": "fail"},
+        "T26": {"host": "pass", "integration": "not run", "unit": "not run"},
+    }
+    assert list(after_host) == sorted(after_host)
+    shown = {tid: report.combined_status(row.values()) for tid, row in after_host.items()}
+    assert shown == {"T03": "fail", "T04": "pass", "T07": "fail", "T26": "pass"}
     assert report.combined_status(["not run", "not run"]) == "not run"
 
 
@@ -123,6 +136,10 @@ def test_T17_report_offline_idempotent(tmp_path: Path) -> None:
         _case("test_T10_a") + _case("test_T01_a", "<failure/>") + _case("test_T05_a", "<skipped/>"),
     )
     _junit(tmp_path / "reports" / "junit-integration.xml", _case("test_T05_b"))
+    _junit(
+        tmp_path / "reports" / "junit-host.xml",
+        _case("test_T26_a") + _case("test_T27_a", "<skipped/>"),
+    )
     readme = tmp_path / "README.md"
     cases = tmp_path / "docs" / "test-cases.md"
     status = tmp_path / "reports" / "test-status.json"
@@ -141,8 +158,8 @@ def test_T17_report_offline_idempotent(tmp_path: Path) -> None:
     before = {path: path.read_text(encoding="utf-8") for path in (readme, cases)}
 
     def run() -> list[bytes]:
-        report.main(["status", "--suite", "unit"], root=tmp_path)
-        report.main(["status", "--suite", "integration"], root=tmp_path)
+        for suite in ("unit", "integration", "host"):
+            report.main(["status", "--suite", suite], root=tmp_path)
         report.main([], root=tmp_path)
         return [path.read_bytes() for path in (readme, cases, status, paper)]
 
@@ -150,21 +167,24 @@ def test_T17_report_offline_idempotent(tmp_path: Path) -> None:
     assert run() == first
 
     assert json.loads(status.read_text(encoding="utf-8")) == {
-        "T01": {"integration": "not run", "unit": "fail"},
-        "T05": {"integration": "pass", "unit": "skip"},
-        "T10": {"integration": "not run", "unit": "pass"},
+        "T01": {"host": "not run", "integration": "not run", "unit": "fail"},
+        "T05": {"host": "not run", "integration": "pass", "unit": "skip"},
+        "T10": {"host": "not run", "integration": "not run", "unit": "pass"},
+        "T26": {"host": "pass", "integration": "not run", "unit": "not run"},
+        "T27": {"host": "skip", "integration": "not run", "unit": "not run"},
     }
+    shown = (("T10", "pass"), ("T01", "fail"), ("T05", "pass"), ("T26", "pass"), ("T27", "skip"))
     for path, old in before.items():
         text = path.read_text(encoding="utf-8")
         assert _outside(text) == _outside(old)
         assert "STALE" not in text
-        for tid, want in (("T10", "pass"), ("T01", "fail"), ("T05", "pass"), ("E01", "not run")):
+        for tid, want in (*shown, ("E01", "not run")):
             assert re.search(rf"^\| {tid} \|.*\| {want} \|$", text, re.M), (path.name, tid, want)
     readme_text = readme.read_text(encoding="utf-8")
     # The CSV files have no data row.
     assert _block(readme, "results") == _block(paper, "results") == "No runs yet."
     assert _outside(paper.read_text(encoding="utf-8")) == _outside(paper_before)
-    assert f"2 pass, 1 fail, 0 skip, {len(report.TEST_CASES) - 3} not run." in readme_text
+    assert f"3 pass, 1 fail, 1 skip, {len(report.TEST_CASES) - 5} not run." in readme_text
     for output in first:
         text = output.decode("utf-8")
         assert "time=" not in text and "timestamp" not in text

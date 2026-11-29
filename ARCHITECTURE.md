@@ -21,9 +21,9 @@ config/        mini.yaml: mini-swe-agent's swebench.yaml with the PR 7 changes, 
 runs/          one folder per run id, at any depth (calls.jsonl, unpriced.jsonl and the run files; manifest.json per run, which the runner writes and the grader adds its record to; grades/ with one harness report); the spend cap is cost_usd over every runs/**/calls.jsonl plus estimate_usd over every runs/**/unpriced.jsonl; runs/**/raw/, the trajectories runs/**/*.traj.json (they hold the full problem_statement) and logs runs/**/*.log (mini-swe-agent's minisweagent.log holds tracebacks with host paths) and runs/runner.lock are not committed
 results/       runs.csv (17 columns, one row per task per run), reuse.csv (PR 6), LOG.md
 reports/       test-status.json (committed); junit*.xml (generated, not committed)
-docs/          ADRs, test cases
+docs/          ADRs, test cases, the host runbook
 paper/         PAPER.md, claims.md
-tests/         unit/ (run by CI), integration/ (marked, never run by CI)
+tests/         unit/ (run by CI), integration/ (marked, never run by CI; test_host.py runs on the x86_64 host only, make test-host)
 .claude/       settings.json, commands/
 .github/       CI workflow, PR template
 .cache/        repos/ (blobless partial clones of the task repos), golden/ (per-task golden sets, stamped), emb/ (function embedding vectors), mswea/ (mini-swe-agent's config folder), gold/ (gold-check logs and reports); not committed
@@ -54,7 +54,8 @@ select → index → retrieve → datasets → [later, on the x86_64 host] run �
 | `make lint` | ruff check and ruff format check | 1 |
 | `make fmt` | ruff format and ruff autofix | 1 |
 | `make test` | unit tests; writes `reports/junit.xml` and the per-id test status | 1 |
-| `make test-integration` | the `@pytest.mark.integration` tests | 1 |
+| `make test-integration` | the `@pytest.mark.integration` tests except the host's (`tests/integration/test_host.py`); writes the integration status column | 1, extended in 7 |
+| `make test-host` | T26 and T27 (`tests/integration/test_host.py`), on the x86_64 host only (refused elsewhere): the images, `--pull=never`, the metadata service, the smoke run; writes the host status column | 7 |
 | `make smoke` | the first task of `data/tasks.json`, baseline variant, run id `smoke-v1` unless `RUN` is given; paid, x86_64 host only | 7 |
 | `make run` | `RUN=<id>`, optional `VARIANT` (baseline), `INSTANCES=a,b` and `RERUN_OF=<id>`: one variant, 2 workers, after the host, lock, env, run-id, clean-tree, config, dataset, image, disk and spend checks; paid, x86_64 host only | 7 |
 | `make status` | `RUN=<id>`: per-task progress, spend and the projected cost of a run, read-only and lock-free, also mid-run | 7 |
@@ -67,7 +68,8 @@ select → index → retrieve → datasets → [later, on the x86_64 host] run �
 | `make datasets` | writes the three variant datasets to `data/datasets/` from the committed blocks and the pinned rows, and the harness rows of ADR 0003; no clone, no model, so the run host cannot change a top 5 | 5, extended in 7 |
 
 ## Gotchas
-- Never pull SWE-bench images on the Mac. They are x86_64 images and large; agent runs and grading happen on the x86_64 Linux host, which needs at least 120 GB free.
+- Never pull SWE-bench images on the Mac. They are x86_64 images and large; agent runs and grading happen on the x86_64 Linux host, which needs at least 120 GB free. The host steps are in [docs/runbook.md](docs/runbook.md).
+- On the host run `make test-host`, never `make test-integration`: the host has no embeddings group (T05), and each suite keeps its own status column.
 - The runner never calls upstream `main()`: it selects instances from `data/tasks.json` itself, so `--split` and `--filter` do not apply.
 - Unknown mini-swe-agent config keys are ignored without an error; check config keys in code. `check_config` refuses them (T21).
 - SIGINT, SIGTERM or SIGHUP (`pkill -TERM -f 'integrations.runner run'`) stops a run in order: queued tasks are refused, running ones finish their call and end `Stopped`. Never SIGKILL: an in-flight call is then booked nowhere.

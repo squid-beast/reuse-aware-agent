@@ -1,4 +1,4 @@
-.PHONY: setup lint fmt test test-integration smoke run status grade check-images eval report tasks blocks datasets
+.PHONY: setup lint fmt test test-integration test-host smoke run status grade check-images eval report tasks blocks datasets
 
 VARIANT ?= baseline
 # First recipe line of a target that needs RUN: stops make, before any command, when RUN is empty.
@@ -23,10 +23,19 @@ test:
 	uv run pytest --junitxml=reports/junit.xml; code=$$?; \
 	uv run python -m eval.report status --suite unit && exit $$code
 
+# This machine's integration tests; the x86_64 host's own are make test-host's.
 test-integration:
 	rm -f reports/junit-integration.xml
-	uv run pytest -m integration --junitxml=reports/junit-integration.xml; code=$$?; \
+	uv run pytest -m integration --ignore=tests/integration/test_host.py --junitxml=reports/junit-integration.xml; code=$$?; \
 	uv run python -m eval.report status --suite integration && exit $$code
+
+# T26 after make check-images; T27 after make smoke and make grade RUN=smoke-v1. Refused off the
+# host, so skips recorded elsewhere never replace the host's results.
+test-host:
+	@test "$$(uname -sm)" = "Linux x86_64" || { echo "make test-host runs on the x86_64 Linux host only" >&2; exit 1; }
+	rm -f reports/junit-host.xml
+	uv run pytest -m integration tests/integration/test_host.py --junitxml=reports/junit-host.xml; code=$$?; \
+	uv run python -m eval.report status --suite host && exit $$code
 
 # Paid: only after the owner's go-ahead. The first task of data/tasks.json; run id smoke-v1 unless RUN is set.
 smoke:

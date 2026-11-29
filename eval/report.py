@@ -13,7 +13,13 @@ from eval.metrics import OUTCOMES
 
 ROOT = Path(__file__).resolve().parent.parent
 STATUS_FILE = Path("reports/test-status.json")
-JUNIT = {"unit": Path("reports/junit.xml"), "integration": Path("reports/junit-integration.xml")}
+# One status column per suite: a suite run on one machine never replaces another machine's
+# results (update_status replaces a suite whole), so the x86_64 host's tests have their own.
+JUNIT = {
+    "unit": Path("reports/junit.xml"),
+    "integration": Path("reports/junit-integration.xml"),
+    "host": Path("reports/junit-host.xml"),
+}
 RUNS_CSV = Path("results/runs.csv")
 REUSE_CSV = Path("results/reuse.csv")
 NO_RUNS = "No runs yet."
@@ -251,6 +257,23 @@ TEST_CASES: list[tuple[str, str, str, str, str]] = [
         "`make eval` appends a graded run's rows once, beside runs of the same experiment only",
         "One row per task with the manifest's run fields; any refusal leaves both CSVs as they "
         "were",
+    ),
+    (
+        "T26",
+        "Host",
+        "`make test-host` on the x86_64 host after `make check-images` (integration)",
+        "Agent and harness see the same pinned images, and no host credentials",
+        "Every `data/images.json` entry is the local image under both spellings, with its id and "
+        "digests; `--pull=never` leaves an absent image absent; a task container gets no "
+        "instance-profile credentials from the metadata service",
+    ),
+    (
+        "T27",
+        "Smoke",
+        "`make test-host` after `make smoke` and `make grade RUN=smoke-v1` (integration)",
+        "The first paid run reconciles",
+        "One final, graded task with a tool call and cache reads after step 1; its eval into a "
+        "temporary folder passes (rows equal `api_calls`, cost within 1 %); `results/` unchanged",
     ),
     (
         "E01",
@@ -537,7 +560,10 @@ def _rewrite(path: Path, blocks: dict[str, str]) -> None:
 
 
 def main(argv: list[str], root: Path = ROOT) -> None:
-    """CLI. `status --suite unit|integration`: record that suite's junit file. No args: build."""
+    """CLI. `status --suite unit|integration|host`: record that suite's junit file.
+
+    No args: build.
+    """
     if len(argv) == 3 and argv[:2] == ["status", "--suite"] and argv[2] in JUNIT:
         suite = argv[2]
         status = update_status(_read_status(root), suite, suite_status(root / JUNIT[suite]))
@@ -546,7 +572,7 @@ def main(argv: list[str], root: Path = ROOT) -> None:
     elif not argv:
         build(root)
     else:
-        sys.exit("usage: python -m eval.report [status --suite unit|integration]")
+        sys.exit(f"usage: python -m eval.report [status --suite {'|'.join(JUNIT)}]")
 
 
 if __name__ == "__main__":

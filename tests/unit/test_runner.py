@@ -1019,11 +1019,12 @@ def test_T22_manifest(
         "litellm": metadata.version("litellm"),
     }
     assert manifest["images"] == {iid: _batch_images(repo)[iid] for iid in IDS[:2]}
+    # The values of config/mini.yaml, which Gate A sets from the smoke run.
+    config = get_config_from_spec(runner.CONFIG)
+    limits = ("step_limit", "cost_limit", "wall_time_limit_seconds")
     assert manifest["limits"] == {
-        "step_limit": 250,
-        "cost_limit": 1.0,
-        "wall_time_limit_seconds": 1800,
-        "max_tokens": 4096,
+        **{name: config["agent"][name] for name in limits},
+        "max_tokens": config["model"]["max_tokens"],
         "spend_cap_usd": 10.0,
     }
     assert manifest["workers"] == 2

@@ -2,7 +2,7 @@
 
 The T rows are pytest tests for this repo's own code. The E rows are the experiments. The R rows check that someone else can rerun the work.
 
-`make test` records the result of each T id per suite (unit, integration) in `reports/test-status.json`, and `make report` writes the table below from that file and from `TEST_CASES` in `eval/report.py`. To change a row, edit `TEST_CASES` and run `make report`; do not edit the table by hand. A row reads `not run` until a test with its id has run. T11–T16 arrive with the LLM adapter (PR 2) and T18 with the metrics (PR 6); the E and R rows need agent runs on the x86_64 host (from PR 7).
+`make test`, `make test-integration` and `make test-host` record the result of each T id per suite (unit, integration, host) in `reports/test-status.json`, and `make report` writes the table below from that file and from `TEST_CASES` in `eval/report.py`. To change a row, edit `TEST_CASES` and run `make report`; do not edit the table by hand. A row reads `not run` until a test with its id has run. T11–T16 arrive with the LLM adapter (PR 2), T18 with the metrics (PR 6) and T19–T25 with PR 7; T26–T27 run on the x86_64 host (`make test-host`), and the E and R rows need agent runs there (from PR 7).
 
 <!-- status:start -->
 
@@ -33,6 +33,8 @@ The T rows are pytest tests for this repo's own code. The E rows are the experim
 | T23 | Grader | A final run folder, a fake harness, harness rows with a changed column, reports with failures | Grading uses the pinned harness rows and a minimal environment | The exact command and environment without the key; a changed row or rows file, a used grade id, a second report, an infra failure or a harness error the patch does not explain raises; `grades/` keeps one clean report | pass |
 | T24 | Images | Canned `docker` output; gold reports with a resolved, an unresolved and an infra-failed task | Images are fixed by id and gold-checked | Names match the harness convention; an absent image is told apart from a Docker failure; `data/images.json` records id, digests, size and verdict; a missing or changed image is refused | pass |
 | T25 | Eval | A graded fixture run folder; stopped, ungraded, rerun, subset and mismatched manifests | `make eval` appends a graded run's rows once, beside runs of the same experiment only | One row per task with the manifest's run fields; any refusal leaves both CSVs as they were | pass |
+| T26 | Host | `make test-host` on the x86_64 host after `make check-images` (integration) | Agent and harness see the same pinned images, and no host credentials | Every `data/images.json` entry is the local image under both spellings, with its id and digests; `--pull=never` leaves an absent image absent; a task container gets no instance-profile credentials from the metadata service | not run |
+| T27 | Smoke | `make test-host` after `make smoke` and `make grade RUN=smoke-v1` (integration) | The first paid run reconciles | One final, graded task with a tool call and cache reads after step 1; its eval into a temporary folder passes (rows equal `api_calls`, cost within 1 %); `results/` unchanged | not run |
 | E01 | CS1 reuse | 30 tasks, baseline and reuse-aware, same model | Both resolved rates reported | Reuse-aware resolves at least baseline minus 1 | not run |
 | E02 | CS1 reuse | Same runs | Reuse-aware calls more of the audited golden set | Mean reuse recall higher, shown per task | not run |
 | E03 | CS1 reuse | Same runs | Fewer near-duplicate new functions | Count lower than baseline | not run |

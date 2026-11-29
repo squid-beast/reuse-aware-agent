@@ -19,7 +19,7 @@ No runs yet.
 - **CS3 Flawed code nearby (planned).** The Python-Flask backend scenarios of Sun et al., with insecure and secure neighbouring apps. Does retrieval make the agent copy the flaw more often, and does a Semgrep filter on retrieved code stop it? Test T09; experiments E08–E11.
 - **CS4 Stale context (planned).** One function in the list has been renamed or removed in the repository. The measures are failed runs and wasted steps. Experiments E12–E13.
 
-T10–T18 cover the env check, the LLM adapter and the report. R01–R02 check that someone else can rerun the work.
+T10–T18 cover the env check, the LLM adapter and the report; T19–T25 the agent model, the run config, the runner, the grader, the images and the eval; T26–T27 run on the x86_64 host. R01–R02 check that someone else can rerun the work.
 
 ## Run it on a new laptop
 
@@ -35,7 +35,7 @@ make report   # rebuild the generated blocks in this README, docs/test-cases.md 
 
 Tested on macOS (Apple silicon): `make setup`, `make test` and `make report`. CI runs ruff, `make test` and `make report` on Linux for every pull request and every push to main.
 
-Agent runs and grading need an x86_64 Linux host with Docker and at least 120 GB of free disk, from PR 7. They also need an API key: copy `.env.example` to `.env` and set `ANTHROPIC_API_KEY`. Never commit `.env`.
+Agent runs and grading need an x86_64 Linux host with Docker, its data on EBS with at least 120 GB free, and `ANTHROPIC_API_KEY` and `SPEND_CAP_USD` in that host's `.env`; the steps are in [docs/runbook.md](docs/runbook.md). Never commit `.env`.
 
 ## Reproduce without an API key
 
@@ -69,7 +69,7 @@ The golden reuse set of a task holds the functions that the human patch calls on
 
 <!-- tests:start -->
 
-25 pass, 0 fail, 0 skip, 15 not run.
+25 pass, 0 fail, 0 skip, 17 not run.
 
 | ID | Group | Expected behaviour | Status |
 | --- | --- | --- | --- |
@@ -98,6 +98,8 @@ The golden reuse set of a task holds the functions that the human patch calls on
 | T23 | Grader | Grading uses the pinned harness rows and a minimal environment | pass |
 | T24 | Images | Images are fixed by id and gold-checked | pass |
 | T25 | Eval | `make eval` appends a graded run's rows once, beside runs of the same experiment only | pass |
+| T26 | Host | Agent and harness see the same pinned images, and no host credentials | not run |
+| T27 | Smoke | The first paid run reconciles | not run |
 | E01 | CS1 reuse | Both resolved rates reported | not run |
 | E02 | CS1 reuse | Reuse-aware calls more of the audited golden set | not run |
 | E03 | CS1 reuse | Fewer near-duplicate new functions | not run |

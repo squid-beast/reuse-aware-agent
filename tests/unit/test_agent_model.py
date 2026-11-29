@@ -176,7 +176,7 @@ def test_T19_agent_loop_matches_calls_jsonl(run_dir: Path) -> None:
         assert {k: v for k, v in call.items() if k != "messages"} == {
             "model": MODEL,
             "timeout": 120,
-            "max_tokens": 4096,
+            "max_tokens": config["model"]["max_tokens"],
             "num_retries": 0,
             "tools": [BASH_TOOL],
         }
