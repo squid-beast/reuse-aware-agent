@@ -21,7 +21,8 @@ RESULTS_NOTE = (
     "One row per run and variant. Reuse recall, steps and tokens are means per task; strict "
     "recall averages the tasks with a strict set; near-duplicates and cost are totals; latency "
     "is the median of the per-task p50. Means and totals skip empty cells, so the reuse columns "
-    "leave out a graded task whose patch our check rejects and can cover fewer tasks than Tasks."
+    "leave out a task whose patch our check rejects, graded or not, and can cover fewer tasks "
+    "than Tasks."
 )
 RESULTS_HEADER = (
     "Run",

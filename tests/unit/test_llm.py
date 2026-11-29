@@ -203,9 +203,14 @@ def test_real_litellm_loaded_online_is_refused() -> None:
     code = (
         "import os, litellm; os.environ['LITELLM_OFFLINE_MODE'] = 'true'; import integrations.llm"
     )
-    env = {k: v for k, v in os.environ.items() if k not in ("LITELLM_OFFLINE_MODE", "LITELLM_MODE")}
+    # No proxy either, from the environment or (on macOS) the system settings: NO_PROXY=* keeps
+    # the request to the local port.
+    dropped = ("LITELLM_OFFLINE_MODE", "LITELLM_MODE", "LITELLM_LOCAL_MODEL_COST_MAP")
+    env = {
+        k: v for k, v in os.environ.items() if k not in dropped and not k.lower().endswith("_proxy")
+    }
     env |= {"LITELLM_MODE": "PRODUCTION", "LITELLM_MODEL_COST_MAP_URL": "http://127.0.0.1:9/m.json"}
-    env.pop("LITELLM_LOCAL_MODEL_COST_MAP", None)
+    env |= {"NO_PROXY": "*", "no_proxy": "*"}
     proc = subprocess.run(
         [sys.executable, "-c", code], cwd=ROOT, env=env, capture_output=True, text=True, timeout=120
     )
@@ -213,17 +218,19 @@ def test_real_litellm_loaded_online_is_refused() -> None:
     assert proc.stderr.strip().splitlines()[-1].startswith("RuntimeError: ")
 
 
-@pytest.mark.parametrize("source", ["remote", "unknown"])
+@pytest.mark.parametrize("source", ["remote", "no-key", "unknown"])
 def test_litellm_loaded_online_is_refused_whatever_is_set_after(source: str) -> None:
-    # A stand-in LiteLLM loaded in PRODUCTION mode whose price map came from GitHub (or that keeps
-    # no record of it): setting offline mode afterwards cannot undo that fetch.
+    # A stand-in LiteLLM loaded in PRODUCTION mode whose price map came from GitHub, or whose
+    # record lacks the field, or that keeps no record: setting offline mode afterwards cannot
+    # undo that fetch.
+    info = {"remote": "{'is_env_forced': False}", "no-key": "{}"}.get(source, "")
     record = (
         "info = types.ModuleType('litellm.litellm_core_utils.get_model_cost_map'); "
-        "info.get_model_cost_map_source_info = lambda: {'is_env_forced': False}; "
+        f"info.get_model_cost_map_source_info = lambda: {info}; "
         "sys.modules['litellm.litellm_core_utils'] = "
         "types.ModuleType('litellm.litellm_core_utils'); "
         "sys.modules['litellm.litellm_core_utils.get_model_cost_map'] = info; "
-        if source == "remote"
+        if info
         else ""
     )
     code = (
@@ -406,11 +413,13 @@ def test_T13_spend_cap_refuses_next_call(run_dir: Path, monkeypatch: pytest.Monk
     with pytest.raises(MissingEnv, match="SPEND_CAP_USD"):
         _call(run_dir, never_called)
 
-    # A row without a cost stops the count instead of being skipped.
+    # A row without a cost stops the count instead of being skipped, and so does a flag or a
+    # numeric string: neither is a cost.
     (runs / "run-bad").mkdir()
-    (runs / "run-bad" / "calls.jsonl").write_text('{"step": 1}\n', encoding="utf-8")
-    with pytest.raises(ValueError, match="run-bad"):
-        llm.spent_usd(runs)
+    for bad in ('{"step": 1}', '{"cost_usd": true}', '{"cost_usd": "0.5"}'):
+        (runs / "run-bad" / "calls.jsonl").write_text(bad + "\n", encoding="utf-8")
+        with pytest.raises(ValueError, match="run-bad"):
+            llm.spent_usd(runs)
 
     # So does an unpriced call's estimate that is missing, negative or not finite.
     other = runs.parent / "other-runs" / "r"
@@ -513,6 +522,20 @@ def test_interrupted_call_counts_its_worst_case(
     assert not (run_dir / "calls.jsonl").exists()
     # The unpriced row has its JSON log line, as a calls.jsonl row has.
     assert [r.getMessage() for r in caplog.records].count("llm call unpriced") == 1
+    _counted_at_worst_case(run_dir, "KeyboardInterrupt", 1, monkeypatch)
+
+
+def test_answer_kept_out_of_calls_jsonl_counts_its_worst_case(
+    run_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A stop between the provider's answer and its calls.jsonl row: the call is billed.
+    def stop(*args: Any, **kwargs: Any) -> NoReturn:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(llm, "_record", stop)
+    with pytest.raises(KeyboardInterrupt):
+        _call(run_dir, FakeCompletion(_response()))
+    assert not (run_dir / "calls.jsonl").exists()
     _counted_at_worst_case(run_dir, "KeyboardInterrupt", 1, monkeypatch)
 
 

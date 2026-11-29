@@ -174,8 +174,9 @@ def task_metrics(
     diff --git lines say, and there is no report; else not_graded, with `resolved` empty, never
     false. `error` holds the exit status when it is not Submitted; then, after "; ", the
     PatchError text; "skipped N files" when golden_reuse could not read N files the library part
-    changes, at base_commit or after it; "near-duplicates skipped N functions" when normalize
-    could not walk N of the functions compared; and "N unpriced attempts" when unpriced.jsonl
+    changes, at base_commit or after it; "near-duplicates skipped N functions" when
+    near_duplicates could not normalize N of the functions compared (nested past the recursion
+    limit, or an f-string Python 3.11 cannot unparse); and "N unpriced attempts" when unpriced.jsonl
     holds N attempts of the task that may have been billed without a price, as cost_usd counts
     priced calls only. So the CSV shows a partial measure. In `error`, repo_dir is written as its
     name, a temporary worktree as "<worktree>" and the home directory as "~".
@@ -188,7 +189,9 @@ def task_metrics(
     holds another attempt too), a cost gap above 1 %, a patch with no call, a report that
     resolves a task with no patch, more than one report in grades/, or a report that does not
     grade the patch; FileNotFoundError without calls.jsonl; MissingCost for a trajectory without
-    its numbers; GitError when git fails. Each refused run is rerun in a new run folder.
+    its numbers; GitError when git fails. A refused run is rerun in a new run folder, but a
+    report that leaves a task out calls for grading again, not a paid rerun, and a calls.jsonl
+    row without a finite cost must be put right first, as spent_usd refuses every later call.
     """
     if not golden:
         raise ValueError(f"{task_id}: the golden set is empty")
@@ -449,7 +452,7 @@ def _new_and_near(
     repo_dir: Path, base_commit: str, patch: str, task_id: str
 ) -> tuple[int, int, int]:
     # (new functions, those flagged as near-duplicates, both by (path, qualname); functions
-    # near_duplicates could not walk).
+    # near_duplicates could not normalize).
     with worktree(repo_dir, base_commit) as tree_dir:
         before = _sources(tree_dir, task_id, "at base_commit")
         # --index: git ls-files then lists the files the patch adds. golden_reuse has already

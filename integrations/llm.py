@@ -13,11 +13,13 @@ from pathlib import Path
 from typing import Any
 
 # The two settings below must be in place before LiteLLM loads: in 1.109.1 its import applies
-# the process defaults (the .env load) and builds model_cost. A module that imported it first
-# has done both with whatever was set then, and setting them now cannot undo that. LiteLLM keeps
-# the mode it loaded in as litellm_mode (__init__.py line 86), and where its price map came from
-# (is_env_forced is True only for the bundled map: get_model_cost_map.py lines 462-466); it
-# reads offline mode as offline_mode() does (litellm_core_utils/offline_mode.py), any case,
+# the process defaults (the .env load, __init__.py line 5) and builds model_cost (line 554). A
+# module that imported it first has done both with whatever was set then, and setting them now
+# cannot undo that. LiteLLM records its mode as litellm_mode (line 86) only after that .env load,
+# so a .env that set LITELLM_MODE would hide the load: require_env refuses a .env that sets
+# either setting. It also records where model_cost came from: is_env_forced is True when
+# get_model_cost_map took the bundled map (get_model_cost_map.py lines 746-750). Offline mode is
+# read as is_offline_mode() reads it (litellm_core_utils/offline_mode.py), in any case and
 # around any whitespace. A LiteLLM without that record is refused.
 if "litellm" in sys.modules:
     try:
@@ -156,11 +158,16 @@ def spent_usd(runs_root: Path) -> float:
         for path in sorted(found[name]):
             for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
                 try:
-                    usd = float(json.loads(line)[field])
+                    usd = json.loads(line)[field]
                 except (ValueError, KeyError, TypeError):
-                    usd = math.nan
-                # NaN fails the comparison, so an unreadable value is refused like a negative one.
-                if not 0 <= usd < math.inf:
+                    usd = None
+                # Only a number counts: bool is an int subclass and a string is no cost, and NaN
+                # fails the comparison, so each is refused like a negative value.
+                if (
+                    isinstance(usd, bool)
+                    or not isinstance(usd, int | float)
+                    or not 0 <= usd < math.inf
+                ):
                     raise ValueError(f"{path}:{n}: {field} is not a finite non-negative number")
                 total += usd
     return total
@@ -190,9 +197,10 @@ def complete(
     timeouts, rate limits and server errors and the cap checked again before each retry; each
     failed attempt logs a JSON warning line, not a row. A response without token counts raises
     MissingUsage, one LiteLLM could not price raises CostUnknown. Such a response, and an attempt
-    that timed out, lost its connection or was interrupted (KeyboardInterrupt, SystemExit), may
-    have been billed: each appends its worst case to `run_dir/unpriced.jsonl`, which the cap
-    counts, instead of a row, and logs a JSON warning line.
+    that timed out, lost its connection or was interrupted (KeyboardInterrupt, SystemExit), and an
+    answer whose row a stop or a failure kept out of calls.jsonl, may have been billed: each
+    appends its worst case to `run_dir/unpriced.jsonl`, which the cap counts, instead of a row,
+    and logs a JSON warning line.
     """
     if max_retries < 1:
         raise ValueError(f"max_retries must be at least 1, got {max_retries}")
@@ -270,32 +278,42 @@ def complete(
             # Ctrl-C (KeyboardInterrupt) or a SystemExit can come after the request went out, so
             # the attempt may have been billed. ponytail: a signal that ends the process without an
             # exception (an unhandled SIGTERM, SIGKILL, an OOM kill) leaves no row, at most one
-            # worst case per kill; book the worst case before each request and settle it after if
-            # runs get killed.
+            # worst case per call in flight; book the worst case before each request and settle it
+            # after if runs get killed.
             _record_unpriced(run_dir, task_id, step, started_at, err, worst)
             raise
     latency_ms = (time.perf_counter() - t0) * 1000
 
     where = f"{model}, task {task_id} step {step}"
+    booked = False
     try:
-        tokens_in, tokens_out, cost = _usage_and_cost(response, where)
-    except (MissingUsage, CostUnknown) as err:
-        # The provider answered, so the call was billed: with no row, its worst case counts.
-        _record_unpriced(run_dir, task_id, step, started_at, err, worst)
+        try:
+            tokens_in, tokens_out, cost = _usage_and_cost(response, where)
+        except (MissingUsage, CostUnknown) as err:
+            # The provider answered, so the call was billed: with no row, its worst case counts.
+            _record_unpriced(run_dir, task_id, step, started_at, err, worst)
+            booked = True
+            raise
+        record = CallRecord(
+            task_id=task_id,
+            step=step,
+            started_at=started_at,
+            latency_ms=latency_ms,
+            tokens_in=tokens_in,
+            tokens_out=tokens_out,
+            cost_usd=cost,
+            cached=False,
+            model=model,
+        )
+        _record(run_dir, record)
+        booked = True
+    except BaseException as err:
+        # The answer is billed: a stop or a failure before its row is in calls.jsonl (Ctrl-C, a
+        # SystemExit, a full disk) books its worst case instead. After a row was written but
+        # before `booked` was set, that counts the call twice, which only lowers the room left.
+        if not booked:
+            _record_unpriced(run_dir, task_id, step, started_at, err, worst)
         raise
-
-    record = CallRecord(
-        task_id=task_id,
-        step=step,
-        started_at=started_at,
-        latency_ms=latency_ms,
-        tokens_in=tokens_in,
-        tokens_out=tokens_out,
-        cost_usd=cost,
-        cached=False,
-        model=model,
-    )
-    _record(run_dir, record)
     if cache_file is not None:
         cache_file.parent.mkdir(parents=True, exist_ok=True)
         content = response.choices[0].message.content

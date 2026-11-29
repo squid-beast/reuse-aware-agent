@@ -656,12 +656,18 @@ def test_task_metrics_refuses_a_call_without_a_finite_cost(tmp_path: Path) -> No
     run = _run(tmp_path, patch)
     calls = run / "calls.jsonl"
     rows = [json.loads(line) for line in calls.read_text(encoding="utf-8").splitlines()]
-    # json.loads reads NaN and Infinity, and a NaN cost passes every comparison of the 1 % check.
-    for cost in (float("nan"), float("inf"), -0.5, True):
+    # json.loads reads NaN and Infinity, and a NaN cost passes every comparison of the 1 % check;
+    # a flag, a null and a numeric string are no cost either.
+    for cost in (float("nan"), float("inf"), -0.5, True, None, "0.25"):
         rows[0]["cost_usd"] = cost
         calls.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
         with pytest.raises(ValueError, match=r"t1: calls.jsonl steps \[1\] have no finite"):
             _measure(run, repo, base, "t1", patch, {"normalize_whitespace"})
+    # A cost of exactly 0 is a finite number >= 0, as spent_usd counts it.
+    rows[0]["cost_usd"] = 0.0
+    calls.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    _traj(run, "t1", 0.625, 3, "Submitted", submission=patch)
+    assert _measure(run, repo, base, "t1", patch, {"normalize_whitespace"})["cost_usd"] == 0.625
 
 
 def test_task_metrics_notes_unpriced_attempts(tmp_path: Path) -> None:
