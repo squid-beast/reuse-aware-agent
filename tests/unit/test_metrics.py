@@ -926,6 +926,12 @@ REFUSALS = {
         ValueError,
         "make grade RUN=run-01",
     ),
+    # With no report in grades/, task_metrics grades nothing: t1's patch would enter as not_graded.
+    "a record without its report": (
+        lambda run: (run / "grades" / REPORT).unlink(),
+        ValueError,
+        r"\(0 there\): make grade RUN=run-01",
+    ),
     "a rerun": (
         lambda run: _edit(_manifest(run), rerun_of="run-00"),
         ValueError,
@@ -998,13 +1004,20 @@ REFUSALS = {
         ValueError,
         r"1 of 2 tasks failed, so nothing is written: t2: KeyError: .*for t2: it never ran",
     ),
+    # One error names every failing task, each with its own exception and message.
+    "two failing tasks": (
+        lambda run: (_traj(run, "t1", 0.88, 3, "RateLimitError"), _never_ran(run)),
+        ValueError,
+        r"run-01: 2 of 2 tasks failed, so nothing is written: t1: ValueError: t1: exit status "
+        r"'RateLimitError'.*; t2: KeyError: .*for t2: it never ran",
+    ),
 }
 
 
 @pytest.mark.parametrize(("edit", "error", "match"), list(REFUSALS.values()), ids=list(REFUSALS))
 def test_T25_eval_refuses(tmp_path: Path, edit: Any, error: type[Exception], match: str) -> None:
-    # Each refusal leaves both CSVs as they were. The failing task is the last one, so a run
-    # appended task by task would have written t1's rows.
+    # Each refusal leaves both CSVs as they were. Where a single task fails, it is the last one,
+    # so a run appended task by task would have written t1's rows.
     argv = _graded(tmp_path)
     before = _csvs(tmp_path)
     edit(tmp_path / "run-01")
