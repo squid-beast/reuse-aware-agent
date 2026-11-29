@@ -539,6 +539,27 @@ def test_answer_kept_out_of_calls_jsonl_counts_its_worst_case(
     _counted_at_worst_case(run_dir, "KeyboardInterrupt", 1, monkeypatch)
 
 
+def test_stop_right_after_the_answer_counts_its_worst_case(
+    run_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A signal can land on the first statement after completion() returns, the latency read:
+    # the second clock reading of the call raises.
+    readings: list[int] = []
+
+    def clock() -> float:
+        readings.append(1)
+        if len(readings) == 2:
+            raise KeyboardInterrupt
+        return 0.0
+
+    with monkeypatch.context() as m:
+        m.setattr(llm, "time", SimpleNamespace(perf_counter=clock))
+        with pytest.raises(KeyboardInterrupt):
+            _call(run_dir, FakeCompletion(_response()))
+    assert not (run_dir / "calls.jsonl").exists()
+    _counted_at_worst_case(run_dir, "KeyboardInterrupt", 1, monkeypatch)
+
+
 def test_cache_write_is_atomic(
     run_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

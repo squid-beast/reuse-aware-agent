@@ -17,10 +17,12 @@ from typing import Any
 # module that imported it first has done both with whatever was set then, and setting them now
 # cannot undo that. LiteLLM records its mode as litellm_mode (line 86) only after that .env load,
 # so a .env that set LITELLM_MODE would hide the load: require_env refuses a .env that sets
-# either setting. It also records where model_cost came from: is_env_forced is True when
-# get_model_cost_map took the bundled map (get_model_cost_map.py lines 746-750). Offline mode is
-# read as is_offline_mode() reads it (litellm_core_utils/offline_mode.py), in any case and
-# around any whitespace. A LiteLLM without that record is refused.
+# either setting. It also records where model_cost came from: is_env_forced is True only when
+# get_model_cost_map was forced to the bundled map without a fetch (get_model_cost_map.py lines
+# 746-750); a failed fetch also falls back to that map but leaves it False (lines 754 and
+# 780-782), and is refused too. Offline mode is read as is_offline_mode() reads it
+# (litellm_core_utils/offline_mode.py), in any case and around any whitespace. A LiteLLM without
+# that record is refused.
 if "litellm" in sys.modules:
     try:
         from litellm.litellm_core_utils.get_model_cost_map import get_model_cost_map_source_info
@@ -200,7 +202,8 @@ def complete(
     that timed out, lost its connection or was interrupted (KeyboardInterrupt, SystemExit), and an
     answer whose row a stop or a failure kept out of calls.jsonl, may have been billed: each
     appends its worst case to `run_dir/unpriced.jsonl`, which the cap counts, instead of a row,
-    and logs a JSON warning line.
+    and logs a JSON warning line. On a full disk that append fails too, and the call is not
+    counted.
     """
     if max_retries < 1:
         raise ValueError(f"max_retries must be at least 1, got {max_retries}")
@@ -247,6 +250,8 @@ def complete(
         _record(run_dir, record)
         return response
 
+    # Set before the first request, so no statement stands between an answer and the try below.
+    booked = False
     for attempt in range(1, max_retries + 1):
         started_at = datetime.now(UTC).isoformat()
         t0 = time.perf_counter()
@@ -282,11 +287,9 @@ def complete(
             # after if runs get killed.
             _record_unpriced(run_dir, task_id, step, started_at, err, worst)
             raise
-    latency_ms = (time.perf_counter() - t0) * 1000
-
-    where = f"{model}, task {task_id} step {step}"
-    booked = False
     try:
+        latency_ms = (time.perf_counter() - t0) * 1000
+        where = f"{model}, task {task_id} step {step}"
         try:
             tokens_in, tokens_out, cost = _usage_and_cost(response, where)
         except (MissingUsage, CostUnknown) as err:
@@ -309,8 +312,9 @@ def complete(
         booked = True
     except BaseException as err:
         # The answer is billed: a stop or a failure before its row is in calls.jsonl (Ctrl-C, a
-        # SystemExit, a full disk) books its worst case instead. After a row was written but
-        # before `booked` was set, that counts the call twice, which only lowers the room left.
+        # SystemExit, a failed write) books its worst case instead, if unpriced.jsonl can still
+        # be written. After a row was written but before `booked` was set, that counts the call
+        # twice, which only lowers the room left.
         if not booked:
             _record_unpriced(run_dir, task_id, step, started_at, err, worst)
         raise
