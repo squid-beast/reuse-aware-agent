@@ -725,3 +725,289 @@ def test_scrub_keeps_the_text_for_a_repo_dir_without_a_name() -> None:
     text = "patch for . at abc: a.py/b.py failed"
     assert metrics._scrub(text, Path(".")) == text
     assert metrics._scrub("x/y.py", Path("/")) == "x/y.py"
+
+
+def _image(task: str, digit: str) -> dict[str, Any]:
+    name = f"swebench/sweb.eval.x86_64.{task}"
+    digest = f"sha256:{digit * 64}"
+    return {"image": f"docker.io/{name}:latest", "id": digest, "repo_digests": [f"{name}@{digest}"]}
+
+
+# The manifest.json of _run's folder as integrations/runner.py writes it, with the grade record of
+# integrations/grader.py; the run fields are formed as in fixtures/runs.csv.
+MANIFEST: dict[str, Any] = {
+    "run_id": "run-01",
+    "started_at_utc": "2026-11-29T08:00:00+00:00",
+    "git_commit": "c" * 40,
+    "poc": "A",
+    "variant": "tfidf",
+    "model": MODEL,
+    "status": "final",
+    "stopped_reason": None,
+    "ended_at_utc": "2026-11-29T08:30:00+00:00",
+    "rerun_of": None,
+    "rerun_of_git_commit": None,
+    "instances": ["t1", "t2"],
+    "tasks": {
+        "t1": {"status": "ran", "exit_status": "Submitted", "wall_s": 20.5, "error": None},
+        "t2": {"status": "ran", "exit_status": "LimitsExceeded", "wall_s": 9.5, "error": None},
+    },
+    "config_sha256": "a" * 64,
+    "dataset_sha256": "b" * 64,
+    "versions": {"python": "3.11.9", "mini-swe-agent": "2.4.6", "litellm": "1.109.1"},
+    "images": {"t1": _image("t1", "1"), "t2": _image("t2", "2")},
+    "limits": {
+        "step_limit": 250,
+        "cost_limit": 1.0,
+        "wall_time_limit_seconds": 1800,
+        "max_tokens": 4096,
+        "spend_cap_usd": 25.0,
+    },
+    "workers": 2,
+    "spent_usd_at_start": 0.0,
+    "grade": {
+        "grade_id": "run-01",
+        "swebench": "5.0.2",
+        "dataset": "SWE-bench/SWE-bench_Verified",
+        "revision": "78f471bf655a3137b2e8a75af1501690ec009ec3",
+        "rows_sha256": "d" * 64,
+        "report": f"grades/{REPORT}",
+        "graded_at_utc": "2026-11-29T09:00:00+00:00",
+        "ambiguous_failure_ids": [],
+    },
+}
+# run-00, a run of the same experiment already in results/: another variant, commit, start, dataset
+# and spend cap, and the image of a task run-01 does not list.
+OLD = {
+    **MANIFEST,
+    "run_id": "run-00",
+    "started_at_utc": "2026-11-28T08:00:00+00:00",
+    "git_commit": "e" * 40,
+    "variant": "baseline",
+    "dataset_sha256": "f" * 64,
+    "limits": {**MANIFEST["limits"], "spend_cap_usd": 20.0},
+    "images": {**MANIFEST["images"], "t9": _image("t9", "9")},
+}
+OLD_ROWS = {
+    "runs.csv": [
+        f"run-00,2026-11-28T08:00:00+00:00,{'e' * 40},A,baseline,{MODEL},t1,unresolved,30.0,4,4,"
+        "4000,100,0.5,250.0,400.0,",
+        f"run-00,2026-11-28T08:00:00+00:00,{'e' * 40},A,baseline,{MODEL},t2,no_patch,,2,2,1800,"
+        "80,0.125,300.0,300.0,LimitsExceeded",
+    ],
+    "reuse.csv": ["run-00,t1,baseline,2,0,0.0,1,0.0,1,0", "run-00,t2,baseline,2,0,0.0,1,0.0,0,0"],
+}
+OTHER_MODEL = "anthropic/claude-sonnet-5-5"
+
+
+def _graded(tmp_path: Path) -> list[str]:
+    # The argv of make eval for _run's folder with MANIFEST, final and graded (t1 resolved, t2 out
+    # of steps). The tasks file names the fixture repo by its path, which ensure_clone takes as it
+    # is; results/ already holds run-00, whose manifest sits beside run-01's folder.
+    repo, base, patch = _repo(tmp_path)
+    run = _run(tmp_path, patch)
+    (run / "manifest.json").write_text(json.dumps(MANIFEST), encoding="utf-8")
+    (tmp_path / "run-00").mkdir()
+    (tmp_path / "run-00" / "manifest.json").write_text(json.dumps(OLD), encoding="utf-8")
+    strict = {"t1": ["normalize_whitespace"], "t2": ["shout"]}
+    tasks = [
+        {
+            "instance_id": task,
+            "repo": str(repo),
+            "base_commit": base,
+            "golden": sorted(GOLDEN),
+            "golden_strict": strict[task],
+        }
+        for task in ("t1", "t2")
+    ]
+    (tmp_path / "tasks.json").write_text(json.dumps({"tasks": tasks}), encoding="utf-8")
+    results = tmp_path / "results"
+    results.mkdir()
+    for name, columns in (("runs.csv", metrics.RUNS_COLUMNS), ("reuse.csv", metrics.REUSE_COLUMNS)):
+        text = "\n".join([",".join(columns), *OLD_ROWS[name]]) + "\n"
+        (results / name).write_text(text, encoding="utf-8")
+    return [
+        *("--run-dir", str(run), "--tasks", str(tmp_path / "tasks.json")),
+        *("--repos", str(tmp_path / "repos"), "--results", str(results)),
+    ]
+
+
+def _csvs(tmp_path: Path) -> list[bytes]:
+    return [(tmp_path / "results" / name).read_bytes() for name in ("runs.csv", "reuse.csv")]
+
+
+def _edit(path: Path, **changes: Any) -> None:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    path.write_text(json.dumps({**data, **changes}), encoding="utf-8")
+
+
+def _call_of_another_model(run: Path) -> None:
+    calls = run / "calls.jsonl"
+    rows = [json.loads(line) for line in calls.read_text(encoding="utf-8").splitlines()]
+    rows[1]["model"] = OTHER_MODEL  # t2's call
+    calls.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+
+
+def _never_ran(run: Path) -> None:
+    preds = json.loads((run / "preds.json").read_text(encoding="utf-8"))
+    del preds["t2"]
+    (run / "preds.json").write_text(json.dumps(preds), encoding="utf-8")
+
+
+def test_T25_eval_appends_a_graded_run_once(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    argv = _graded(tmp_path)
+    metrics.main(argv)
+    # After run-00's rows, one row per task with run-01's run fields, from its manifest.
+    fields = f"run-01,2026-11-29T08:00:00+00:00,{'c' * 40},A,tfidf,{MODEL}"
+    results = tmp_path / "results"
+    assert (results / "runs.csv").read_text(encoding="utf-8").splitlines()[3:] == [
+        f"{fields},t1,resolved,20.4,3,3,6000,180,0.875,200.0,380.0,",
+        f"{fields},t2,no_patch,,1,1,900,40,0.0625,300.0,300.0,LimitsExceeded",
+    ]
+    assert (results / "reuse.csv").read_text(encoding="utf-8").splitlines()[3:] == [
+        "run-01,t1,tfidf,2,1,0.5,1,1.0,3,1",
+        "run-01,t2,tfidf,2,0,0.0,1,0.0,0,0",
+    ]
+    assert json.loads(capsys.readouterr().out) == {
+        "run_id": "run-01",
+        "rows_appended": 2,
+        "outcomes": {"no_patch": 1, "resolved": 1},
+    }
+    # The task repo is cloned once, under --repos.
+    assert len(list((tmp_path / "repos").iterdir())) == 1
+    # A second call finds the run's keys there, and writes nothing.
+    before = _csvs(tmp_path)
+    taken = r"already in .* \[\('run-01', 't1'\), \('run-01', 't2'\)\]"
+    with pytest.raises(ValueError, match=taken):
+        metrics.main(argv)
+    assert _csvs(tmp_path) == before
+
+
+def _manifest(run: Path) -> Path:
+    return run / "manifest.json"
+
+
+def _old(run: Path) -> Path:
+    return run.parent / "run-00" / "manifest.json"
+
+
+# Each change to the folder of _graded, the exception it gives and its message.
+REFUSALS = {
+    "no manifest": (lambda run: _manifest(run).unlink(), FileNotFoundError, "not a run folder"),
+    "a manifest of another folder": (
+        lambda run: _edit(_manifest(run), run_id="run-02"),
+        ValueError,
+        "names run 'run-02', not its folder 'run-01'",
+    ),
+    "stopped": (
+        lambda run: _edit(_manifest(run), status="stopped", stopped_reason="SIGTERM"),
+        ValueError,
+        r"run-01 is stopped \(SIGTERM\)",
+    ),
+    "running": (
+        lambda run: _edit(_manifest(run), status="running"),
+        ValueError,
+        r"run-01 is running \(None\)",
+    ),
+    "no grade record": (
+        lambda run: _edit(_manifest(run), grade=None),
+        ValueError,
+        "make grade RUN=run-01",
+    ),
+    "a record of another report": (
+        lambda run: _edit(_manifest(run), grade={**MANIFEST["grade"], "report": "grades/x.json"}),
+        ValueError,
+        "make grade RUN=run-01",
+    ),
+    "a second report": (
+        lambda run: (run / "grades" / "x.json").write_text("{}", encoding="utf-8"),
+        ValueError,
+        "make grade RUN=run-01",
+    ),
+    "a rerun": (
+        lambda run: _edit(_manifest(run), rerun_of="run-00"),
+        ValueError,
+        "run-01 reruns tasks of run-00",
+    ),
+    "a task the tasks file lacks": (
+        lambda run: _edit(_manifest(run), instances=["t1", "t3"]),
+        KeyError,
+        r"no task \['t3'\]",
+    ),
+    "a subset": (
+        lambda run: _edit(_manifest(run), instances=["t1"]),
+        ValueError,
+        r"run-01 ran \['t1'\], not the tasks",
+    ),
+    "another order": (
+        lambda run: _edit(_manifest(run), instances=["t2", "t1"]),
+        ValueError,
+        r"run-01 ran \['t2', 't1'\], not the tasks",
+    ),
+    "another config": (
+        lambda run: _edit(_old(run), config_sha256="0" * 64),
+        ValueError,
+        "not the experiment of run-00 .*differ in config_sha256",
+    ),
+    "other limits": (
+        lambda run: _edit(_old(run), limits={**OLD["limits"], "step_limit": 100}),
+        ValueError,
+        "not the experiment of run-00 .*differ in limits",
+    ),
+    "other versions": (
+        lambda run: _edit(_old(run), versions={**OLD["versions"], "litellm": "1.109.2"}),
+        ValueError,
+        "not the experiment of run-00 .*differ in versions",
+    ),
+    "other workers": (
+        lambda run: _edit(_old(run), workers=1),
+        ValueError,
+        "not the experiment of run-00 .*differ in workers",
+    ),
+    "another model": (
+        lambda run: _edit(_old(run), model=OTHER_MODEL),
+        ValueError,
+        "not the experiment of run-00 .*differ in model",
+    ),
+    "another image": (
+        lambda run: _edit(_old(run), images={**OLD["images"], "t2": _image("t2", "8")}),
+        ValueError,
+        "not the experiment of run-00 .*differ in the image of t2",
+    ),
+    "no manifest of a run in results": (
+        lambda run: _old(run).unlink(),
+        ValueError,
+        "run-00 is in .*runs.csv, but there is no .*manifest.json",
+    ),
+    "a call of another model": (
+        _call_of_another_model,
+        ValueError,
+        rf"run-01: calls.jsonl holds calls of \['{OTHER_MODEL}'\]",
+    ),
+    "an exit status that is no agent outcome": (
+        lambda run: _traj(run, "t2", 0.0625, 1, "RateLimitError", exception_str="retries used up"),
+        ValueError,
+        r"run-01: 1 of 2 tasks failed, so nothing is written: t2: ValueError: t2: exit status "
+        "'RateLimitError'",
+    ),
+    # The manifest's list decides, not preds.json's keys.
+    "a task that never ran": (
+        _never_ran,
+        ValueError,
+        r"1 of 2 tasks failed, so nothing is written: t2: KeyError: .*for t2: it never ran",
+    ),
+}
+
+
+@pytest.mark.parametrize(("edit", "error", "match"), list(REFUSALS.values()), ids=list(REFUSALS))
+def test_T25_eval_refuses(tmp_path: Path, edit: Any, error: type[Exception], match: str) -> None:
+    # Each refusal leaves both CSVs as they were. The failing task is the last one, so a run
+    # appended task by task would have written t1's rows.
+    argv = _graded(tmp_path)
+    before = _csvs(tmp_path)
+    edit(tmp_path / "run-01")
+    with pytest.raises(error, match=match):
+        metrics.main(argv)
+    assert _csvs(tmp_path) == before

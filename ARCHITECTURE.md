@@ -38,7 +38,7 @@ select → index → retrieve → datasets → [later, on the x86_64 host] run �
 4. **datasets** (PR 5): `make blocks` saves each task's top 5 per retriever, with the golden names among them, to `data/blocks/tfidf.json` and `data/blocks/embeddings.json` (committed). The task files, `data/datasets/{baseline,tfidf,embeddings}/test.parquet`, come only from those blocks and the pinned rows; `make datasets` rebuilds them with no clone and no model. Only `problem_statement` changes, by an appended block.
 5. **run** (PR 7, x86_64 host): `make run` runs one variant with 2 workers through upstream `process_instance`; every model call goes through the adapter; `runs/<id>/manifest.json` records the run.
 6. **grade** (PR 7, x86_64 host): `make grade` runs `swebench eval <harness rows> -p preds.json --run-id <grade id> -j 2 --report-dir grades -i ...` after the row and image checks ([ADR 0003](docs/adr/0003-harness-rows.md)).
-7. **eval** (PR 6): `eval/metrics.py` turns run folders (layout in its docstring) into rows of `results/runs.csv` and `results/reuse.csv` (reuse recall, near-duplicates and new functions, keyed by `run_id` and `task_id`).
+7. **eval** (PR 6): `eval/metrics.py` turns run folders (layout in its docstring) into rows of `results/runs.csv` and `results/reuse.csv` (reuse recall, near-duplicates and new functions, keyed by `run_id` and `task_id`). `make eval RUN=<id>` (PR 7, x86_64 host) appends a final, graded run's rows once.
 8. **report** (PR 1, extended in PR 6): `make report` rebuilds the generated blocks of README.md, `docs/test-cases.md` and `paper/PAPER.md` offline; the results table has one row per run and variant.
 
 ## External services
@@ -60,6 +60,7 @@ select → index → retrieve → datasets → [later, on the x86_64 host] run �
 | `make status` | `RUN=<id>`: per-task progress, spend and the projected cost of a run, read-only and lock-free, also mid-run | 7 |
 | `make grade` | `RUN=<id>`: grades a final run with swebench 5.0.2 on the harness rows after the host, lock, row, image and disk checks; keeps one clean report in `runs/<id>/grades/` and its record in the manifest ([ADR 0003](docs/adr/0003-harness-rows.md)); x86_64 host only | 7 |
 | `make check-images` | pulls each missing task image once, grades the gold patches and writes `data/images.json` (committed); x86_64 host only | 7 |
+| `make eval` | `RUN=<id>`: appends a final, graded run's rows to `results/runs.csv` and `results/reuse.csv` once, or nothing; refuses a stopped, ungraded or rerun folder, a run over other tasks than `data/tasks.json`, and one whose config, limits, versions, workers, model or images differ from a run already in `results/`; on the x86_64 host, where the trajectories are; clones the task repos into `.cache/repos` (GitHub) | 7 |
 | `make report` | rebuilds the generated blocks offline | 1, extended in 6 |
 | `make tasks` | seeded task selection into `data/tasks.json`, written only when all 30 are found (an early stop exits non-zero and leaves the file as it was); needs GitHub and Hugging Face; resumes from `.cache/golden` | 3 |
 | `make blocks` | indexes each task at `base_commit`, saves the top 5 of both retrievers to `data/blocks/` (only once every task is done), then writes the datasets as `make datasets` does; needs GitHub, Hugging Face and the `embeddings` group; caches vectors in `.cache/emb` | 5 |

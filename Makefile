@@ -1,4 +1,4 @@
-.PHONY: setup lint fmt test test-integration smoke run status grade check-images report tasks blocks datasets
+.PHONY: setup lint fmt test test-integration smoke run status grade check-images eval report tasks blocks datasets
 
 VARIANT ?= baseline
 # First recipe line of a target that needs RUN: stops make, before any command, when RUN is empty.
@@ -49,6 +49,11 @@ grade:
 # Pulls each missing task image once, grades the gold patches, writes data/images.json.
 check-images:
 	uv run python -m integrations.grader gold
+
+# On the host, where the trajectories are: appends a final, graded run's rows to results/ once.
+eval:
+	$(need-run)
+	uv run python -m eval.metrics --run-dir runs/$(RUN)
 
 report:
 	uv run python -m eval.report

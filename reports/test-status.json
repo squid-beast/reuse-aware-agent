@@ -94,5 +94,9 @@
   "T24": {
     "integration": "not run",
     "unit": "pass"
+  },
+  "T25": {
+    "integration": "not run",
+    "unit": "pass"
   }
 }

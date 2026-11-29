@@ -245,6 +245,14 @@ TEST_CASES: list[tuple[str, str, str, str, str]] = [
         "image is refused",
     ),
     (
+        "T25",
+        "Eval",
+        "A graded fixture run folder; stopped, ungraded, rerun, subset and mismatched manifests",
+        "`make eval` appends a graded run's rows once, beside runs of the same experiment only",
+        "One row per task with the manifest's run fields; any refusal leaves both CSVs as they "
+        "were",
+    ),
+    (
         "E01",
         "CS1 reuse",
         "30 tasks, baseline and reuse-aware, same model",

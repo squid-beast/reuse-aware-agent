@@ -69,7 +69,7 @@ The golden reuse set of a task holds the functions that the human patch calls on
 
 <!-- tests:start -->
 
-24 pass, 0 fail, 0 skip, 15 not run.
+25 pass, 0 fail, 0 skip, 15 not run.
 
 | ID | Group | Expected behaviour | Status |
 | --- | --- | --- | --- |
@@ -97,6 +97,7 @@ The golden reuse set of a task holds the functions that the human patch calls on
 | T22 | Runner | Unsafe starts are refused; a stop is ordered and booked | pass |
 | T23 | Grader | Grading uses the pinned harness rows and a minimal environment | pass |
 | T24 | Images | Images are fixed by id and gold-checked | pass |
+| T25 | Eval | `make eval` appends a graded run's rows once, beside runs of the same experiment only | pass |
 | E01 | CS1 reuse | Both resolved rates reported | not run |
 | E02 | CS1 reuse | Reuse-aware calls more of the audited golden set | not run |
 | E03 | CS1 reuse | Fewer near-duplicate new functions | not run |

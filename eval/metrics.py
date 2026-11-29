@@ -1,7 +1,11 @@
 """Per-task metrics from a run folder, and the rows they add to results/runs.csv and reuse.csv.
 
-Run folder layout (PR 7 writes it):
+Run folder layout (PR 7 writes it: integrations/runner.py, then make grade):
 
+- `run_dir/manifest.json`: the runner's record of the run: the RUN_FIELDS of its rows, its status
+  (final when every task ran and no stop was requested), its instances in task order, the sha256
+  of its config and dataset, the package versions, images, limits and workers it ran with,
+  rerun_of, and the grader's grade record, whose `report` names the one report in grades/ (main).
 - `run_dir/calls.jsonl`: one row per completed model call, as `integrations.llm.complete`
   writes it (PR 2): task_id, step, started_at, latency_ms, tokens_in, tokens_out, cost_usd,
   cached, model. A row served from the response cache (`cached: true`) makes task_metrics
@@ -18,12 +22,15 @@ Run folder layout (PR 7 writes it):
   159-180) writes info.model_stats.instance_cost and api_calls, info.exit_status ("Submitted"
   when the agent submitted) and info.submission. A step is one model query: the step limit is
   checked against api_calls (lines 132 and 148).
-- `run_dir/grades/`: the harness's run report, copied there. `make_run_report` (SWE-bench v5.0.1,
-  swebench/harness/reporting.py lines 140-176; the same id lists at v4.1.0) writes it as
-  `<model_name_or_path with / as __>.<run_id>.json` with the lists resolved_ids, unresolved_ids,
-  error_ids, empty_patch_ids, completed_ids, incomplete_ids and submitted_ids.
+- `run_dir/grades/`: the harness's run report, which make grade has it write there
+  (`--report-dir`). `make_run_report` (swebench 5.0.2, swebench/harness/reporting.py lines
+  140-176) names it `<model_name_or_path with / as __>.<grade id>.json`, with the lists
+  resolved_ids, unresolved_ids, error_ids, empty_patch_ids, completed_ids, incomplete_ids,
+  submitted_ids, infra_failure_ids and ambiguous_failure_ids; the grader keeps no report with an
+  infrastructure failure.
 """
 
+import argparse
 import ast
 import csv
 import json
@@ -34,6 +41,7 @@ import re
 import statistics
 import sys
 import tempfile
+from collections import Counter
 from datetime import datetime, timedelta
 from importlib.util import decode_source
 from pathlib import Path
@@ -47,6 +55,7 @@ from eval.golden_reuse import (
     GitError,
     PatchError,
     added_lines,
+    ensure_clone,
     fetch_missing,
     functions,
     git,
@@ -381,6 +390,136 @@ def append_rows(results_dir: Path, run: dict[str, str], tasks: list[dict[str, An
             csv.DictWriter(f, fieldnames=cols, lineterminator="\n").writerows(rows[path])
 
 
+def main(argv: list[str] | None = None) -> None:
+    """Append a final, graded run's rows to results/runs.csv and reuse.csv once, or nothing.
+
+    `python -m eval.metrics --run-dir runs/<id>` (make eval), where the trajectories and the task
+    clones are. First the run folder's manifest.json: it names the folder, is final, has the grade
+    record of the one report in grades/ and reruns no other run; its instances are the tasks of
+    the tasks file, in order; it is the experiment of every run already in the results' runs.csv,
+    whose manifest sits beside the folder (the same config, limits but the spend cap, versions,
+    workers and model, and the same image for each task both list); every calls.jsonl row is of
+    its model. Then task_metrics for every task, on its clone under --repos, and one append_rows.
+    Prints one JSON line: the run id, the rows appended and the count per outcome.
+
+    Raises FileNotFoundError without a manifest (or a tasks file, runs.csv or calls.jsonl),
+    KeyError for an instance the tasks file lacks, and ValueError for any other refusal, and when
+    the metrics of any task raise, naming each such task; nothing is written then.
+    """
+    ap = argparse.ArgumentParser(
+        prog="python -m eval.metrics", description="Append a final, graded run's rows, once."
+    )
+    ap.add_argument("--run-dir", type=Path, required=True)
+    ap.add_argument("--tasks", type=Path, default=Path("data/tasks.json"))
+    ap.add_argument("--repos", type=Path, default=Path(".cache/repos"))
+    ap.add_argument("--results", type=Path, default=Path("results"))
+    args = ap.parse_args(argv)
+    run_dir = args.run_dir
+    path = run_dir / "manifest.json"
+    if not path.is_file():
+        raise FileNotFoundError(f"no {path}: not a run folder of integrations.runner")
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    run_id = manifest["run_id"]
+    if run_id != run_dir.name:
+        raise ValueError(f"{path} names run {run_id!r}, not its folder {run_dir.name!r}")
+    if manifest["status"] != "final":
+        raise ValueError(
+            f"{run_id} is {manifest['status']} ({manifest['stopped_reason']}): only a final run "
+            "enters results/; rerun its unfinished tasks under a new run id"
+        )
+    grade, reports = manifest["grade"], sorted((run_dir / "grades").glob("*.json"))
+    # task_metrics reads every report in grades/, so the one there must be the record's.
+    if grade is None or reports != [run_dir / grade["report"]]:
+        raise ValueError(
+            f"{run_id} has no grade record of the one report in grades/ ({len(reports)} there): "
+            f"make grade RUN={run_id} first"
+        )
+    if manifest["rerun_of"] is not None:
+        raise ValueError(
+            f"{run_id} reruns tasks of {manifest['rerun_of']}: merging a rerun into its run's rows "
+            "is not built (owner question 9)"
+        )
+    tasks = json.loads(args.tasks.read_text(encoding="utf-8"))["tasks"]
+    by_id = {task["instance_id"]: task for task in tasks}
+    instances = manifest["instances"]
+    if missing := [iid for iid in instances if iid not in by_id]:
+        raise KeyError(f"{args.tasks} has no task {missing}")
+    # The results table sets each run's resolved share beside the others' as one experiment; a
+    # planned smaller set of tasks has its own tasks file.
+    if instances != [task["instance_id"] for task in tasks]:
+        raise ValueError(f"{run_id} ran {instances}, not the tasks of {args.tasks} in order")
+    _check_experiment(manifest, run_dir.parent, args.results / "runs.csv")
+    models = {row["model"] for row in _read_jsonl(run_dir / "calls.jsonl")}
+    if other := sorted(models - {manifest["model"]}):
+        raise ValueError(
+            f"{run_id}: calls.jsonl holds calls of {other}, not only {manifest['model']}: the "
+            "same model for every variant"
+        )
+    rows, failed = [], []
+    for iid in instances:
+        task = by_id[iid]
+        # Every task before any write: one error names each failing task, and no part of a run
+        # enters results/.
+        try:
+            repo_dir = ensure_clone(task["repo"], args.repos)
+            patch = agent_patch(run_dir, iid)
+            rows.append(
+                task_metrics(
+                    run_dir,
+                    set(task["golden"]),
+                    patch,
+                    task_id=iid,
+                    golden_strict=set(task["golden_strict"]),
+                    repo_dir=repo_dir,
+                    base_commit=task["base_commit"],
+                )
+            )
+        except Exception as err:
+            failed.append((iid, err))
+    if failed:
+        listed = "; ".join(f"{iid}: {type(err).__name__}: {err}" for iid, err in failed)
+        raise ValueError(
+            f"{run_id}: {len(failed)} of {len(instances)} tasks failed, so nothing is written: "
+            f"{listed}"
+        ) from failed[0][1]
+    append_rows(args.results, {k: manifest[k] for k in RUN_FIELDS}, rows)
+    outcomes = dict(sorted(Counter(row["outcome"] for row in rows).items()))
+    print(json.dumps({"run_id": run_id, "rows_appended": len(rows), "outcomes": outcomes}))
+
+
+def _check_experiment(manifest: dict[str, Any], runs: Path, runs_csv: Path) -> None:
+    # A results row carries only RUN_FIELDS, so the manifests show whether the runs in results/
+    # share one model, config, limits and versions (CLAUDE.md). The spend cap is a budget, not
+    # a setting of the agent.
+    def settings(m: dict[str, Any]) -> dict[str, Any]:
+        limits = {k: v for k, v in m["limits"].items() if k != "spend_cap_usd"}
+        return {"config_sha256": m["config_sha256"], "limits": limits} | {
+            k: m[k] for k in ("versions", "workers", "model")
+        }
+
+    with runs_csv.open(newline="", encoding="utf-8") as f:
+        listed = sorted({row["run_id"] for row in csv.DictReader(f)})
+    for other_id in listed:
+        path = runs / other_id / "manifest.json"
+        if not path.is_file():
+            raise ValueError(f"{other_id} is in {runs_csv}, but there is no {path} to compare")
+        other = json.loads(path.read_text(encoding="utf-8"))
+        mine, theirs = settings(manifest), settings(other)
+        differ = [k for k in mine if mine[k] != theirs[k]]
+        images = manifest["images"], other["images"]
+        differ += [
+            f"the image of {iid}"
+            for iid in sorted(images[0].keys() & images[1].keys())
+            if images[0][iid]["id"] != images[1][iid]["id"]
+        ]
+        if differ:
+            raise ValueError(
+                f"{manifest['run_id']} is not the experiment of {other_id} ({path}), as they "
+                f"differ in {', '.join(differ)}: every variant runs with the same model, config, "
+                "limits and versions"
+            )
+
+
 def _is_cost(value: Any) -> bool:
     # bool is an int subclass, and a flag is no cost.
     return isinstance(value, int | float) and not isinstance(value, bool) and 0 <= value < math.inf
@@ -540,3 +679,7 @@ def _scrub(text: str, repo_dir: Path) -> str:
 
 def _log(**fields: Any) -> None:
     print(json.dumps(fields, sort_keys=True), file=sys.stderr, flush=True)
+
+
+if __name__ == "__main__":
+    main()
