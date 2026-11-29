@@ -69,7 +69,7 @@ The golden reuse set of a task holds the functions that the human patch calls on
 
 <!-- tests:start -->
 
-20 pass, 0 fail, 0 skip, 15 not run.
+22 pass, 0 fail, 0 skip, 15 not run.
 
 | ID | Group | Expected behaviour | Status |
 | --- | --- | --- | --- |
@@ -93,6 +93,8 @@ The golden reuse set of a task holds the functions that the human patch calls on
 | T18 | Report | `make report` on a 2-row sample `runs.csv` produces the expected results table | pass |
 | T19 | Agent model | Every model call goes through the adapter, with the bash tool | pass |
 | T20 | LLM adapter | Tools reach the call and the cap; the lock guards the spend files | pass |
+| T21 | Run config | Only keys mini-swe-agent reads; no sampling parameter, secret or mount | pass |
+| T22 | Runner | Unsafe starts are refused; a stop is ordered and booked | pass |
 | E01 | CS1 reuse | Both resolved rates reported | not run |
 | E02 | CS1 reuse | Reuse-aware calls more of the audited golden set | not run |
 | E03 | CS1 reuse | Fewer near-duplicate new functions | not run |

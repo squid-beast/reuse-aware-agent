@@ -1,4 +1,8 @@
-.PHONY: setup lint fmt test test-integration smoke report tasks blocks datasets
+.PHONY: setup lint fmt test test-integration smoke run status report tasks blocks datasets
+
+VARIANT ?= baseline
+# First recipe line of a target that needs RUN: stops make, before any command, when RUN is empty.
+need-run = $(if $(strip $(RUN)),,$(error RUN is not set: make $@ RUN=<run id>))
 
 setup:
 	uv sync
@@ -24,9 +28,19 @@ test-integration:
 	uv run pytest -m integration --junitxml=reports/junit-integration.xml; code=$$?; \
 	uv run python -m eval.report status --suite integration && exit $$code
 
+# Paid: only after the owner's go-ahead. The first task of data/tasks.json; run id smoke-v1 unless RUN is set.
 smoke:
-	@echo "make smoke runs on the x86_64 Linux host, from PR 7; nothing to run here." >&2
-	@exit 1
+	uv run python -m integrations.runner run --variant baseline --run-id $(or $(RUN),smoke-v1) --smoke
+
+# Paid: only after the owner's go-ahead. RUN required; VARIANT, INSTANCES=a,b and RERUN_OF=<run id> optional.
+run:
+	$(need-run)
+	uv run python -m integrations.runner run --variant $(VARIANT) --run-id $(RUN) $(if $(INSTANCES),--instances $(INSTANCES)) $(if $(RERUN_OF),--rerun-of $(RERUN_OF))
+
+# Read-only and lock-free: any machine, also while the run goes on.
+status:
+	$(need-run)
+	uv run python -m integrations.runner status --run-id $(RUN)
 
 report:
 	uv run python -m eval.report

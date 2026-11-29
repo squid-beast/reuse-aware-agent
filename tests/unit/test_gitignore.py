@@ -39,6 +39,7 @@ def _ignored(repo: Path, path: str) -> bool:
         "runs/r2/baseline/raw/x",
         "runs/r1/minisweagent.log",
         "runs/r2/baseline/minisweagent.log",
+        "runs/runner.lock",
     ],
 )
 def test_run_trajectories_raw_output_and_logs_are_ignored(repo: Path, path: str) -> None:
@@ -54,6 +55,7 @@ def test_run_trajectories_raw_output_and_logs_are_ignored(repo: Path, path: str)
         "runs/r2/baseline/calls.jsonl",
         "runs/r2/baseline/preds.json",
         "runs/r2/baseline/unpriced.jsonl",
+        "runs/r1/manifest.json",
     ],
 )
 def test_run_records_and_predictions_are_not_ignored(repo: Path, path: str) -> None:

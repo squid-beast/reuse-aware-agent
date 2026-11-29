@@ -206,6 +206,25 @@ TEST_CASES: list[tuple[str, str, str, str, str]] = [
         "the cache; every append and spend read holds the lock",
     ),
     (
+        "T21",
+        "Run config",
+        "`config/mini.yaml` and broken copies of it",
+        "Only keys mini-swe-agent reads; no sampling parameter, secret or mount",
+        "The file passes; only the listed keys differ from upstream's file and the templates are "
+        "equal; each broken copy raises",
+    ),
+    (
+        "T22",
+        "Runner",
+        "A temporary checkout, a fake task process with the real model class, SIGTERM mid-run, a "
+        "spend-cap hit, a changed image, low disk, a failing or never-started task, a held lock",
+        "Unsafe starts are refused; a stop is ordered and booked",
+        "No run folder after a refusal; queued tasks never start, running ones end `Stopped`, "
+        "every call has its row; the signal handler takes no lock; a failure inside the batch, a "
+        "dead container included, refuses the next task and names its stop reason; the manifest "
+        "lists every task",
+    ),
+    (
         "E01",
         "CS1 reuse",
         "30 tasks, baseline and reuse-aware, same model",
