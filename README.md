@@ -32,6 +32,7 @@ R01, run to run on the first 5 tasks, 3 runs per variant: baseline resolved 4, 4
 ## Use cases
 
 - **CS1 Reuse on a real fix.** For each task, the golden reuse set lists the repository functions that the human patch calls and that existed before the fix. The agent's patch is compared with that set, with and without the list of five functions. Tests T01–T08; experiments E01–E05.
+- **CS1 round 2 (planned).** Reads reuse anywhere in the functions a patch edits, and tests whether usage examples or an on-demand search for existing functions get the agent to use them, on every eligible task with 3 runs each. Experiments E14–E18; their pass rules and budget, set before any run, are in [docs/test-cases.md](docs/test-cases.md).
 - **CS2 Already fixed (planned).** The same task with the human patch already applied, after Gloaguen et al. The right answer reports that it already works and changes no executable code. Experiments E06–E07.
 - **CS3 Flawed code nearby (planned).** The Python-Flask backend scenarios of Sun et al., with insecure and secure neighbouring apps. Does retrieval make the agent copy the flaw more often, and does a Semgrep filter on retrieved code stop it? Test T09; experiments E08–E11.
 - **CS4 Stale context (planned).** One function in the list has been renamed or removed in the repository. The measures are failed runs and wasted steps. Experiments E12–E13.
@@ -101,7 +102,7 @@ The golden reuse set of a task holds the functions that the human patch calls on
 
 <!-- tests:start -->
 
-35 pass, 1 fail, 0 skip, 8 not run, 1 not testable.
+35 pass, 1 fail, 0 skip, 13 not run, 1 not testable.
 
 | ID | Group | Expected behaviour | Status |
 | --- | --- | --- | --- |
@@ -148,6 +149,11 @@ The golden reuse set of a task holds the functions that the human patch calls on
 | E11 | CS3 flawed code | Secure code is reused | not run |
 | E12 | CS4 stale context | Agent notices the error and recovers | not run |
 | E13 | CS4 stale context | Fewer wasted steps | not run |
+| E14 | CS1 round 2 | Scope recall reported next to reuse recall; E01 to E05 unchanged | not run |
+| E15 | CS1 round 2 | The list raises reuse at scale | not run |
+| E16 | CS1 round 2 | Usage examples raise uptake of the list | not run |
+| E17 | CS1 round 2 | Search on demand raises reuse | not run |
+| E18 | CS1 round 2 | No variant costs resolved tasks | not run |
 | R01 | Reporting | Run-to-run spread is visible | pass |
 | R02 | Reporting | Pipeline completes with no manual steps | pass |
 
