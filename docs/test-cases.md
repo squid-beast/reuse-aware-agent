@@ -35,10 +35,10 @@ The T rows are pytest tests for this repo's own code. The E rows are the experim
 | T25 | Eval | A graded fixture run folder; stopped, ungraded, rerun, subset and mismatched manifests; a changed task entry; a planned subset | `make eval` appends a graded run's rows once, beside runs of the same experiment only | One row per task with the manifest's run fields; any refusal, or a failed write, leaves both CSVs as they were; two evals at once append once (a lock on runs.csv); a planned subset with its own tasks file passes | pass |
 | T26 | Host | `make test-host` on the x86_64 host after `make check-images` (integration) | Agent and harness see the same pinned images, and no host credentials | Every `data/images.json` entry is the local image under both spellings, with its id and digests; `--pull=never` leaves an absent image absent; a task container gets no instance-profile credentials from the metadata service | pass |
 | T27 | Smoke | `make test-host` after `make smoke` and `make grade RUN=smoke-v1` (integration) | The first paid run reconciles | One final, graded task with a tool call and cache reads after step 1; its eval into a temporary folder passes (rows equal `api_calls`, cost within 1 %); `results/` unchanged | pass |
-| E01 | CS1 reuse | 30 tasks, baseline and reuse-aware, same model | Both resolved rates reported | Reuse-aware resolves at least baseline minus 1 | not run |
-| E02 | CS1 reuse | Same runs | Reuse-aware calls more of the audited golden set | Mean reuse recall higher, shown per task | not run |
-| E03 | CS1 reuse | Same runs | Fewer near-duplicate new functions | Count lower than baseline | not run |
-| E04 | CS1 reuse | Same runs | Extra prompt tokens from the reuse block | Cost and steps per task reported | not run |
+| E01 | CS1 reuse | 30 tasks, baseline and reuse-aware, same model | Both resolved rates reported | Reuse-aware resolves at least baseline minus 1 | pass |
+| E02 | CS1 reuse | Same runs | Reuse-aware calls more of the audited golden set | Mean reuse recall higher, shown per task | fail |
+| E03 | CS1 reuse | Same runs | Fewer near-duplicate new functions | Count lower than baseline | not testable |
+| E04 | CS1 reuse | Same runs | Extra prompt tokens from the reuse block | Cost and steps per task reported | pass |
 | E05 | CS1 reuse | Swap 2 of the 5 suggestions for unrelated functions | Agent ignores what does not fit | 0 calls to the planted unrelated functions | not run |
 | E06 | CS2 already fixed | 10 tasks with the human patch applied | No change to executable code | Correct-abstention rate reported for both variants | not run |
 | E07 | CS2 already fixed | E06 tasks plus 10 CS1 tasks, "Abstain or Fix" wording added | More abstention on fixed tasks, little loss on real ones | Both rates reported as a trade-off | not run |

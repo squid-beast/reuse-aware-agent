@@ -4,7 +4,13 @@ Do coding agents reuse existing code? Given a list of five existing functions fr
 
 ## Results
 
-`make report` writes this block from the saved runs. baseline-v1 is the agent without a function list; the TF-IDF and embedding runs come in PR 8.
+<!-- headline:start -->
+
+Reuse recall went from 0.72 to 0.65 and near-duplicates from 0 to 0, while the resolved rate went from 60.0% to 56.7%, at 14,070 extra input tokens and 0.0006 extra USD per task.
+
+<!-- headline:end -->
+
+`make report` writes these blocks from the saved runs. baseline-v1 gets the issue as written; tfidf-v1 and embeddings-v1 also get the top 5 existing functions by TF-IDF and by code embeddings. The cost, reuse and per-task analysis, with the real problem behind each task, is in [docs/analysis.md](docs/analysis.md).
 
 <!-- results:start -->
 
@@ -88,7 +94,7 @@ The golden reuse set of a task holds the functions that the human patch calls on
 
 <!-- tests:start -->
 
-27 pass, 0 fail, 0 skip, 15 not run.
+29 pass, 1 fail, 0 skip, 11 not run, 1 not testable.
 
 | ID | Group | Expected behaviour | Status |
 | --- | --- | --- | --- |
@@ -119,10 +125,10 @@ The golden reuse set of a task holds the functions that the human patch calls on
 | T25 | Eval | `make eval` appends a graded run's rows once, beside runs of the same experiment only | pass |
 | T26 | Host | Agent and harness see the same pinned images, and no host credentials | pass |
 | T27 | Smoke | The first paid run reconciles | pass |
-| E01 | CS1 reuse | Both resolved rates reported | not run |
-| E02 | CS1 reuse | Reuse-aware calls more of the audited golden set | not run |
-| E03 | CS1 reuse | Fewer near-duplicate new functions | not run |
-| E04 | CS1 reuse | Extra prompt tokens from the reuse block | not run |
+| E01 | CS1 reuse | Both resolved rates reported | pass |
+| E02 | CS1 reuse | Reuse-aware calls more of the audited golden set | fail |
+| E03 | CS1 reuse | Fewer near-duplicate new functions | not testable |
+| E04 | CS1 reuse | Extra prompt tokens from the reuse block | pass |
 | E05 | CS1 reuse | Agent ignores what does not fit | not run |
 | E06 | CS2 already fixed | No change to executable code | not run |
 | E07 | CS2 already fixed | More abstention on fixed tasks, little loss on real ones | not run |

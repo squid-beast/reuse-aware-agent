@@ -6,7 +6,7 @@ Draft. No experiment has run yet; sections marked "planned" describe work still 
 
 <!-- At most 250 words. make report will fill the number blanks from results/ once the runs exist (PR 8), so no result is typed by hand; the CS2 to CS4 sentence and the repo link are written by hand. -->
 
-Coding agents fix issues fast but may rewrite code that already exists. We ran [model] on [30] SWE-bench Verified tasks with and without a list of existing functions taken from the repository. Reuse recall went from [x] to [y] and near-duplicates from [a] to [b], while the resolved rate went from [c] to [d], at [e] extra tokens and [f] USD per task. [One sentence on CS2 to CS4.] Code, runs and scripts: [repo link].
+Coding agents fix issues fast but may rewrite code that already exists. We ran Claude Haiku 5.5 in mini-swe-agent on 30 SWE-bench Verified tasks with and without a list of five existing functions taken from the repository. <!-- headline:start -->Reuse recall went from 0.72 to 0.65 and near-duplicates from 0 to 0, while the resolved rate went from 60.0% to 56.7%, at 14,070 extra input tokens and 0.0006 extra USD per task.<!-- headline:end --> Already-fixed tasks, flawed code nearby and stale lists are planned as further case studies. Code, runs and scripts: https://github.com/squid-beast/reuse-aware-agent.
 
 ## Keywords
 
@@ -46,7 +46,7 @@ RQ1 is studied on real fixes from SWE-bench Verified (case study CS1). RQ2 uses 
 
 ## Method
 
-This section states the design. The code for each step lands in the pull request named in brackets; the task selection (PR 3), the retrieval blocks (PR 5) and the baseline run (PR 7) have run so far.
+This section states the design. The code for each step lands in the pull request named in brackets; the task selection (PR 3), the retrieval blocks (PR 5) and the baseline, TF-IDF and embedding runs (PR 7) have run so far; the planted check (E05) has not.
 
 - **Tasks.** `princeton-nlp/SWE-bench_Verified`, split `test`, revision `c104f840cc67f8b6eec6f759ebc8b2693d585d4a`. A seeded draw of 30 tasks whose audited golden set is not empty (PR 3).
 - **Golden reuse set.** From the human patch: the functions called on added lines that were defined before the patch and are not defined by it. It leaves out builtins called by bare name, calls through a name imported from the standard library or a third-party package, dunder names, and builtin-type method names (`str`, `list`, `dict`, ...) unless they are called on `self`, `cls`, `super()` or a name imported from the repo. Calls are read statically from the changed lines and matched by name. A stricter set, per file the calls added minus the calls removed, is kept alongside, and the set without the builtin-type method rule for audit (PR 3).

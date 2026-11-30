@@ -2,6 +2,7 @@
 
 Newest first. One line per task: date · what changed.
 
+- 2026-11-30 · Add the results analysis to make report: docs/analysis.md holds the E01 to E04 checks, the cost and reuse of each run and the 30 tasks with the real problem behind each (data/task_notes.json); the headline fills the README and the abstract; E01 to E04 take their status in docs/test-cases.md; T17 passes
 - 2026-11-30 · Evaluate tfidf-v1 and embeddings-v1: 30 rows each in results/, with eval/ unchanged since baseline-v1's eval (Q10) and no refusal in any of the three runs (Q11); the numbers are in the README results table
 - 2026-11-30 · Add run embeddings-v1 (PR 8): 30 tasks, final, graded with swebench 5.0.2 on the ADR 0003 rows; not evaluated until the owner decides Q10 and Q11
 - 2026-11-30 · Add run tfidf-v1 (PR 8): 30 tasks, final, graded with swebench 5.0.2 on the ADR 0003 rows; not evaluated until the owner decides Q10 and Q11

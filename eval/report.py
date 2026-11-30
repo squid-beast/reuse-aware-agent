@@ -9,6 +9,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
+from eval import analysis
 from eval.metrics import OUTCOMES
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -452,6 +453,20 @@ def replace_block(text: str, name: str, body: str) -> str:
     return f"{text[:i]}{start}\n\n{body.strip()}\n\n{text[j:]}"
 
 
+def replace_inline(text: str, name: str, body: str) -> str:
+    """Replace the text between the markers of `name` with `body`, adding no line break.
+
+    For a sentence inside a paragraph, such as the abstract's headline. Raises ValueError if a
+    marker is missing.
+    """
+    start, end = f"<!-- {name}:start -->", f"<!-- {name}:end -->"
+    i = text.find(start)
+    j = text.find(end, i)
+    if i < 0 or j < 0:
+        raise ValueError(f"missing {start if i < 0 else end}")
+    return f"{text[:i]}{start}{body.strip()}{text[j:]}"
+
+
 def results_table(root: Path) -> str:
     """Return the results block: one row per (run_id, variant) of results/runs.csv.
 
@@ -530,9 +545,12 @@ def build(root: Path) -> None:
     """Write the generated blocks of README.md, docs/test-cases.md and paper/PAPER.md.
 
     Reads reports/test-status.json under `root`; if it is missing, every id is `not run`.
-    README.md and paper/PAPER.md get results_table in their results block. Raises ValueError
-    for a status id with no row in TEST_CASES. Writes no times, durations or dates, so a
-    second run gives identical bytes.
+    README.md and paper/PAPER.md get results_table in their results block. When
+    docs/analysis.md exists, it gets eval.analysis.render in its analysis block, the headline
+    sentence goes into the headline block of README.md and, inline, of paper/PAPER.md, and E01
+    to E04 take their status from eval.analysis.checks. Raises ValueError for a status id with
+    no row in TEST_CASES. Writes no times, durations or dates, so a second run gives identical
+    bytes.
     """
     status = _read_status(root)
     # A test whose id has no row would vanish from every table without a word.
@@ -540,17 +558,35 @@ def build(root: Path) -> None:
     if unknown:
         raise ValueError(f"test ids with no row in TEST_CASES: {', '.join(unknown)}")
     results = results_table(root)
-    rows = [(*case, combined_status(status.get(case[0], {}).values())) for case in TEST_CASES]
+    readme_blocks = {"results": results}
+    verdicts: dict[str, str] = {}
+    headline = None
+    if (root / analysis.ANALYSIS).exists():
+        inputs = analysis.load(root)
+        verdicts = analysis.checks(inputs)
+        headline = analysis.headline(inputs)
+        readme_blocks["headline"] = headline
+        _rewrite(root / analysis.ANALYSIS, {"analysis": analysis.render(inputs)})
+    rows = [
+        (*case, verdicts.get(case[0]) or combined_status(status.get(case[0], {}).values()))
+        for case in TEST_CASES
+    ]
     counts = Counter(row[-1] for row in rows)
-    summary = ", ".join(f"{counts[s]} {s}" for s in ("pass", "fail", "skip", NOT_RUN)) + "."
+    # An experiment's "not testable" has no place among the test statuses, so it is counted after.
+    shown = ("pass", "fail", "skip", NOT_RUN, *sorted(set(counts) - {*PRECEDENCE, NOT_RUN}))
+    summary = ", ".join(f"{counts[s]} {s}" for s in shown) + "."
     readme_table = _table(
         ("ID", "Group", "Expected behaviour", "Status"), [(r[0], r[1], r[3], r[5]) for r in rows]
     )
     tests = f"{summary}\n\n{readme_table}"
-    _rewrite(root / "README.md", {"results": results, "tests": tests})
+    _rewrite(root / "README.md", {**readme_blocks, "tests": tests})
     header = ("ID", "Group", "Setup / input", "Expected behaviour", "Pass when", "Status")
     _rewrite(root / "docs" / "test-cases.md", {"status": _table(header, rows)})
-    _rewrite(root / "paper" / "PAPER.md", {"results": results})
+    paper = root / "paper" / "PAPER.md"
+    _rewrite(paper, {"results": results})
+    if headline is not None:
+        text = paper.read_text(encoding="utf-8")
+        paper.write_text(replace_inline(text, "headline", headline), encoding="utf-8")
 
 
 def _read_status(root: Path) -> dict[str, dict[str, str]]:
