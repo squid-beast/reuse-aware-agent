@@ -2,6 +2,7 @@
 
 Newest first. One line per task: date · what changed.
 
+- 2026-11-30 · Add run oracle-v1 (exploratory, not pre-registered): 30 tasks on the oracle list, final, graded with swebench 5.0.2 on the ADR 0003 rows and evaluated with eval/ unchanged (Q10); refused tasks (Q11): none
 - 2026-11-30 · Add run planted-v1 (E05): the first 10 tasks (data/tasks-e05.json) on the planted list, final, graded with swebench 5.0.2 on the ADR 0003 rows and evaluated with eval/ unchanged (Q10); refused tasks (Q11): none
 - 2026-11-30 · Add the oracle list (exploratory, not pre-registered): `make derived-blocks` also lists each task's audited golden functions (at most 5; a name defined more than once by the definition in a file the human patch edits, else the most similar), filled to 5 from the embedding list and ordered by similarity, in data/blocks/oracle.json; the runner gets the oracle variant; T30 passes
 - 2026-11-30 · Add the E05 planted list: `make derived-blocks` keeps the embedding list's top 3 for the first 10 tasks and adds 2 functions drawn with seed 0 from the bottom similarity decile (a name defined once, not golden, absent from the human patch, outside the files it edits), committed in data/blocks/planted.json; the runner gets the planted variant and `TASKS=` for a planned subset's tasks file (data/tasks-e05.json, tasks-r01.json, tasks-r02.json: the first 10, 5 and 2 tasks), which `make eval` takes too; data/tasks.json unchanged; T22, T25, T29 pass
