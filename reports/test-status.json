@@ -130,7 +130,7 @@
     "unit": "not run"
   },
   "T27": {
-    "host": "skip",
+    "host": "pass",
     "integration": "not run",
     "unit": "not run"
   }

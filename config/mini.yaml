@@ -136,9 +136,10 @@ agent:
     - You CANNOT continue working (reading, editing, testing) in any way on this task after submitting.
     </CRITICAL>
     </instructions>
-  step_limit: 250
-  # USD per task, the smoke run's budget; checked before each call, so one call can pass it.
-  cost_limit: 1.0
+  step_limit: 100  # set at Gate A: the binding limit, the same for every variant
+  # USD per task, set at Gate A as a safety net above a 100-step task's cost; checked before
+  # each call, so one call can pass it.
+  cost_limit: 0.5
   # Below the container's lifetime (container_timeout, 2h), so a task ends before it does.
   wall_time_limit_seconds: 1800
 
