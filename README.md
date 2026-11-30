@@ -180,6 +180,20 @@ The golden reuse set of a task holds the functions that the human patch calls on
 
 Claude Code wrote the code from a written plan; a separate review agent checked every task; Lohith Kumar Neerukonda reviews it, runs the experiments and checks the results.
 
+## References
+
+Full entries are in the paper draft's [References](paper/PAPER.md#references).
+
+- [SWE-bench: Can Language Models Resolve Real-World GitHub Issues?](https://openreview.net/forum?id=VTF8yNQM66), Jimenez et al., ICLR 2024: the task format, and the `swebench` harness that grades every run.
+- [Introducing SWE-bench Verified](https://openai.com/index/introducing-swe-bench-verified/), Chowdhury et al., OpenAI 2024: the 500 tasks the 30 are drawn from.
+- [SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering](https://arxiv.org/abs/2405.15793), Yang et al., NeurIPS 2024: the team and paper behind mini-swe-agent, the agent every variant runs, which asks to be cited through it.
+- [CoRNStack: High-Quality Contrastive Data for Better Code Retrieval and Reranking](https://arxiv.org/abs/2412.01007), Suresh et al., ICLR 2025: CodeRankEmbed, the code embedding model of the embedding list.
+- [Scikit-learn: Machine Learning in Python](https://jmlr.org/papers/v12/pedregosa11a.html), Pedregosa et al., JMLR 2011: the TF-IDF list.
+- [Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks](https://arxiv.org/abs/1908.10084), Reimers and Gurevych, EMNLP 2019: sentence-transformers, which runs CodeRankEmbed.
+- [Coding Agents Don't Know When to Act](https://arxiv.org/abs/2605.07769), Gloaguen et al., 2026: the already-fixed setting of CS2.
+- [Coding Agents Propagate Vulnerabilities in Code Bases](https://arxiv.org/abs/2611.11455), Sun et al., 2026: the Flask scenarios of CS3.
+- [Retrieval First: An Empirical Study of LLM-Based Type Inference in JavaScript](https://doi.org/10.1109/SCAM71261.2026.00011), Negru and Olsthoorn, SCAM 2026: retrieval before generation, the idea the reuse list applies.
+
 ## Cite
 
 Cite this repository with [CITATION.cff](CITATION.cff). The paper draft is [paper/PAPER.md](paper/PAPER.md).
