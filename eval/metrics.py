@@ -3,9 +3,10 @@
 Run folder layout (PR 7 writes it: integrations/runner.py, then make grade):
 
 - `run_dir/manifest.json`: the runner's record of the run: the RUN_FIELDS of its rows, its status
-  (final when every task ran and no stop was requested), its instances in task order, the sha256
-  of its config and dataset, the package versions, images, limits and workers it ran with,
-  rerun_of, and the grader's grade record, whose `report` names the one report in grades/ (main).
+  (final when every task ran and no stop interrupted one), its instances in task order, the
+  sha256 of each task's entry, of the model path's code, of its config and of its dataset, the
+  package versions, images, limits and workers it ran with, rerun_of, and the grader's grade
+  record, whose `report` names the one report in grades/ (main).
 - `run_dir/calls.jsonl`: one row per completed model call, as `integrations.llm.complete`
   writes it (PR 2): task_id, step, started_at, latency_ms, tokens_in, tokens_out, cost_usd,
   cached, model. A row served from the response cache (`cached: true`) makes task_metrics
@@ -33,6 +34,8 @@ Run folder layout (PR 7 writes it: integrations/runner.py, then make grade):
 import argparse
 import ast
 import csv
+import fcntl
+import hashlib
 import json
 import math
 import os
@@ -362,6 +365,11 @@ def task_metrics(
     }
 
 
+def task_sha256(task: dict[str, Any]) -> str:
+    """Return the sha256 of a task's entry in a tasks file, as a run's manifest records it."""
+    return hashlib.sha256(json.dumps(task, sort_keys=True).encode()).hexdigest()
+
+
 def append_rows(results_dir: Path, run: dict[str, str], tasks: list[dict[str, Any]]) -> None:
     """Append one row per task to results_dir/runs.csv and results_dir/reuse.csv.
 
@@ -369,25 +377,40 @@ def append_rows(results_dir: Path, run: dict[str, str], tasks: list[dict[str, An
     variant, model) and each of `tasks` a task_metrics dict. Each file keeps its header's
     columns in order; None is written as an empty cell. Raises KeyError for a missing column
     and ValueError, before writing anything, when a file's header is not RUNS_COLUMNS or
-    REUSE_COLUMNS, or when a (run_id, task_id) is already in a file or twice in `tasks`.
+    REUSE_COLUMNS, or when a (run_id, task_id) is already in a file or twice in `tasks`. When a
+    write fails (any exception, a Ctrl-C too), both files are cut back to their old size before
+    the exception goes on. Holds an exclusive flock on runs.csv meanwhile.
     """
     files = {results_dir / "runs.csv": RUNS_COLUMNS, results_dir / "reuse.csv": REUSE_COLUMNS}
     merged = [{**run, **t} for t in tasks]
     rows = {path: [{c: m[c] for c in cols} for m in merged] for path, cols in files.items()}
-    seen: set[tuple[str, str]] = set()
-    for path, cols in files.items():
-        with path.open(newline="", encoding="utf-8") as f:
-            reader = csv.DictReader(f)
-            if tuple(reader.fieldnames or ()) != cols:
-                raise ValueError(f"{path}: the header is not {','.join(cols)}")
-            seen.update((r["run_id"], r["task_id"]) for r in reader)
-    keys = [(run["run_id"], t["task_id"]) for t in tasks]
-    taken = sorted({k for k in keys if k in seen or keys.count(k) > 1})
-    if taken:
-        raise ValueError(f"(run_id, task_id) already in {results_dir} or repeated: {taken}")
-    for path, cols in files.items():
-        with path.open("a", newline="", encoding="utf-8") as f:
-            csv.DictWriter(f, fieldnames=cols, lineterminator="\n").writerows(rows[path])
+    # An exclusive flock on runs.csv from the key read to the end of the append and any rollback:
+    # two make eval of one run would both pass the check, or one's rollback would cut the
+    # other's rows.
+    with (results_dir / "runs.csv").open("rb") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        seen: set[tuple[str, str]] = set()
+        for path, cols in files.items():
+            with path.open(newline="", encoding="utf-8") as f:
+                reader = csv.DictReader(f)
+                if tuple(reader.fieldnames or ()) != cols:
+                    raise ValueError(f"{path}: the header is not {','.join(cols)}")
+                seen.update((r["run_id"], r["task_id"]) for r in reader)
+        keys = [(run["run_id"], t["task_id"]) for t in tasks]
+        taken = sorted({k for k in keys if k in seen or keys.count(k) > 1})
+        if taken:
+            raise ValueError(f"(run_id, task_id) already in {results_dir} or repeated: {taken}")
+        # A crash or a full disk between the two files would leave results/ half written, and every
+        # later make eval of the run would refuse ("already in"): put each file back as it was.
+        sizes = {path: path.stat().st_size for path in files}
+        try:
+            for path, cols in files.items():
+                with path.open("a", newline="", encoding="utf-8") as f:
+                    csv.DictWriter(f, fieldnames=cols, lineterminator="\n").writerows(rows[path])
+        except BaseException:
+            for path, size in sizes.items():
+                os.truncate(path, size)
+            raise
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -396,11 +419,11 @@ def main(argv: list[str] | None = None) -> None:
     `python -m eval.metrics --run-dir runs/<id>` (make eval), where the trajectories and the task
     clones are. First the run folder's manifest.json: it names the folder, is final, has the grade
     record of the one report in grades/ and reruns no other run; its instances are the tasks of
-    the tasks file, in order; it is the experiment of every run already in the results' runs.csv,
-    whose manifest sits beside the folder (the same config, limits but the spend cap, versions,
-    workers and model, and the same image for each task both list); every calls.jsonl row is of
-    its model. Then task_metrics for every task, on its clone under --repos, and one append_rows.
-    Prints one JSON line: the run id, the rows appended and the count per outcome.
+    the tasks file, in order, each entry the one it ran with (its task_sha256); it is the
+    experiment of every run already in the results' runs.csv, whose manifest sits beside the
+    folder (check_experiment); every calls.jsonl row is of its model. Then task_metrics for every
+    task, on its clone under --repos, and one append_rows. Prints one JSON line: the run id, the
+    rows appended and the count per outcome.
 
     Raises FileNotFoundError without a manifest (or a tasks file, runs.csv or calls.jsonl),
     KeyError for an instance the tasks file lacks, and ValueError for any other refusal, and when
@@ -437,7 +460,7 @@ def main(argv: list[str] | None = None) -> None:
     if manifest["rerun_of"] is not None:
         raise ValueError(
             f"{run_id} reruns tasks of {manifest['rerun_of']}: merging a rerun into its run's rows "
-            "is not built (owner question 9)"
+            "is not built (owner question Q2 in docs/runbook.md)"
         )
     tasks = json.loads(args.tasks.read_text(encoding="utf-8"))["tasks"]
     by_id = {task["instance_id"]: task for task in tasks}
@@ -448,7 +471,13 @@ def main(argv: list[str] | None = None) -> None:
     # planned smaller set of tasks has its own tasks file.
     if instances != [task["instance_id"] for task in tasks]:
         raise ValueError(f"{run_id} ran {instances}, not the tasks of {args.tasks} in order")
-    _check_experiment(manifest, run_dir.parent, args.results / "runs.csv")
+    # Scored against the entries it ran with: a changed golden set would change its reuse rows.
+    recorded = manifest["task_sha256"]
+    if changed := [iid for iid in instances if recorded.get(iid) != task_sha256(by_id[iid])]:
+        raise ValueError(
+            f"{run_id}: the entries of {changed} in {args.tasks} are not the ones it ran with"
+        )
+    check_experiment(manifest, run_dir.parent, args.results / "runs.csv")
     models = {row["model"] for row in _read_jsonl(run_dir / "calls.jsonl")}
     if other := sorted(models - {manifest["model"]}):
         raise ValueError(
@@ -487,15 +516,36 @@ def main(argv: list[str] | None = None) -> None:
     print(json.dumps({"run_id": run_id, "rows_appended": len(rows), "outcomes": outcomes}))
 
 
-def _check_experiment(manifest: dict[str, Any], runs: Path, runs_csv: Path) -> None:
-    # A results row carries only RUN_FIELDS, so the manifests show whether the runs in results/
-    # share one model, config, limits and versions (CLAUDE.md). The spend cap is a budget, not
-    # a setting of the agent.
+def check_experiment(
+    manifest: dict[str, Any],
+    runs: Path,
+    runs_csv: Path,
+    grade: dict[str, Any] | None = None,
+) -> None:
+    """Raise ValueError, naming the run and what differs, unless `manifest` is the experiment of
+    every run in `runs_csv`, read from that run's runs/<run_id>/manifest.json under `runs`.
+
+    A results row carries only RUN_FIELDS, so the manifests show whether the runs in results/
+    share one model, config, limits and versions (CLAUDE.md): the same config_sha256, limits but
+    the spend cap (a budget, not a setting of the agent), versions, workers, model and
+    code_sha256; for each task both list, the same image id and task_sha256, so a planned
+    smaller set passes; and, when both have a grade record, its swebench, revision and
+    rows_sha256. `grade` is the record a run without one will get (the same three keys): the
+    runner passes it before any spend, and it stands in wherever the manifest's own `grade` is
+    None. The runner calls this before a run's folder exists, and make eval before it writes a
+    row. FileNotFoundError without `runs_csv`, which the repo commits; ValueError for a run
+    listed there without its manifest.
+    """
+
     def settings(m: dict[str, Any]) -> dict[str, Any]:
         limits = {k: v for k, v in m["limits"].items() if k != "spend_cap_usd"}
         return {"config_sha256": m["config_sha256"], "limits": limits} | {
-            k: m[k] for k in ("versions", "workers", "model")
+            k: m[k] for k in ("versions", "workers", "model", "code_sha256")
         }
+
+    def per_task(m: dict[str, Any]) -> dict[str, dict[str, str]]:
+        images = {iid: image["id"] for iid, image in m["images"].items()}
+        return {"the image": images, "the task entry": m["task_sha256"]}
 
     with runs_csv.open(newline="", encoding="utf-8") as f:
         listed = sorted({row["run_id"] for row in csv.DictReader(f)})
@@ -506,17 +556,27 @@ def _check_experiment(manifest: dict[str, Any], runs: Path, runs_csv: Path) -> N
         other = json.loads(path.read_text(encoding="utf-8"))
         mine, theirs = settings(manifest), settings(other)
         differ = [k for k in mine if mine[k] != theirs[k]]
-        images = manifest["images"], other["images"]
+        mine, theirs = per_task(manifest), per_task(other)
         differ += [
-            f"the image of {iid}"
-            for iid in sorted(images[0].keys() & images[1].keys())
-            if images[0][iid]["id"] != images[1][iid]["id"]
+            f"{name} of {iid}"
+            for name in mine
+            for iid in sorted(mine[name].keys() & theirs[name].keys())
+            if mine[name][iid] != theirs[name][iid]
         ]
+        # A run before its grade has no record, only the one it will get; one in results/
+        # always has.
+        mine_grade = manifest["grade"] if manifest["grade"] is not None else grade
+        if mine_grade is not None and other["grade"] is not None:
+            differ += [
+                f"the grade's {k}"
+                for k in ("swebench", "revision", "rows_sha256")
+                if mine_grade[k] != other["grade"][k]
+            ]
         if differ:
             raise ValueError(
                 f"{manifest['run_id']} is not the experiment of {other_id} ({path}), as they "
-                f"differ in {', '.join(differ)}: every variant runs with the same model, config, "
-                "limits and versions"
+                f"differ in {', '.join(differ)}: every variant runs with the same model, code, "
+                "config, limits, versions, images and task entries, and is graded alike"
             )
 
 

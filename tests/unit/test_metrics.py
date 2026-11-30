@@ -1,7 +1,10 @@
+import csv
+import hashlib
 import json
 import signal
 import subprocess
 import tempfile
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -640,6 +643,107 @@ def test_append_rows(tmp_path: Path) -> None:
     assert (tmp_path / "runs.csv").read_bytes() == before[0]
 
 
+def test_T25_append_rows_rolls_back_a_failed_write(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A full disk or a crash between runs.csv and reuse.csv would leave results/ half written,
+    # and every later make eval of the run would refuse ("already in").
+    for name, columns in (("runs.csv", metrics.RUNS_COLUMNS), ("reuse.csv", metrics.REUSE_COLUMNS)):
+        (tmp_path / name).write_text(",".join(columns) + "\n", encoding="utf-8")
+    run = {
+        "run_id": "run-01",
+        "started_at_utc": "2026-11-28T09:00:00+00:00",
+        "git_commit": "c" * 40,
+        "poc": "A",
+        "variant": "tfidf",
+        "model": MODEL,
+    }
+    # Without the run's own fields, so the rows carry them and, with no rollback, the second
+    # append below meets the real "already in" rule.
+    task = {
+        c: None
+        for c in (*metrics.RUNS_COLUMNS, *metrics.REUSE_COLUMNS)
+        if c not in metrics.RUN_FIELDS
+    }
+    task |= {"task_id": "t1", "outcome": "resolved", "resolved": True, "error": ""}
+    files = [tmp_path / "runs.csv", tmp_path / "reuse.csv"]
+    before = [path.read_bytes() for path in files]
+
+    class FullDisk(csv.DictWriter):
+        def writerows(self, rows: Any) -> None:
+            super().writerows(rows)
+            # After the bytes went to the file, as a flush that fails on close would.
+            if tuple(self.fieldnames) == metrics.REUSE_COLUMNS:
+                raise OSError(28, "No space left on device")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(metrics.csv, "DictWriter", FullDisk)
+        with pytest.raises(OSError, match="No space left"):
+            metrics.append_rows(tmp_path, run, [task])
+    assert [path.read_bytes() for path in files] == before
+    # Nothing is left in either file, so the run appends once the disk has room.
+    metrics.append_rows(tmp_path, run, [task])
+    assert all(len(path.read_text(encoding="utf-8").splitlines()) == 2 for path in files)
+
+
+def test_T25_append_rows_holds_a_lock_from_the_key_read_to_the_append(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Two make eval of one run, both past the "already in" check before either appends, would
+    # write the rows twice. flock contends between open() calls, as between two processes.
+    for name, columns in (("runs.csv", metrics.RUNS_COLUMNS), ("reuse.csv", metrics.REUSE_COLUMNS)):
+        (tmp_path / name).write_text(",".join(columns) + "\n", encoding="utf-8")
+    run = {
+        "run_id": "run-01",
+        "started_at_utc": "2026-11-28T09:00:00+00:00",
+        "git_commit": "c" * 40,
+        "poc": "A",
+        "variant": "tfidf",
+        "model": MODEL,
+    }
+    task = {
+        c: None
+        for c in (*metrics.RUNS_COLUMNS, *metrics.REUSE_COLUMNS)
+        if c not in metrics.RUN_FIELDS
+    }
+    task |= {"task_id": "t1", "outcome": "resolved", "resolved": True, "error": ""}
+    # Each thread's first key read waits, up to 1 s, for the other's: without a lock both have
+    # read before either appends.
+    barrier = threading.Barrier(2, timeout=1)
+    waited: set[int] = set()
+    real_reader = csv.DictReader
+
+    class Reader(real_reader):  # type: ignore[valid-type, misc]
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            super().__init__(*args, **kwargs)
+            if threading.get_ident() not in waited:
+                waited.add(threading.get_ident())
+                try:
+                    barrier.wait()
+                except threading.BrokenBarrierError:
+                    pass
+
+    monkeypatch.setattr(metrics.csv, "DictReader", Reader)
+    outcomes: list[str] = []
+
+    def append() -> None:
+        try:
+            metrics.append_rows(tmp_path, run, [task])
+            outcomes.append("appended")
+        except ValueError as err:
+            outcomes.append(str(err))
+
+    threads = [threading.Thread(target=append) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert sorted(o[:8] for o in outcomes) == ["(run_id,", "appended"]
+    assert "already in" in next(o for o in outcomes if o != "appended")
+    for name in ("runs.csv", "reuse.csv"):
+        assert len((tmp_path / name).read_text(encoding="utf-8").splitlines()) == 2
+
+
 def test_task_metrics_refuses_a_folder_with_two_attempts(tmp_path: Path) -> None:
     repo, base, patch = _repo(tmp_path)
     run = _run(tmp_path, patch)
@@ -753,6 +857,7 @@ MANIFEST: dict[str, Any] = {
         "t2": {"status": "ran", "exit_status": "LimitsExceeded", "wall_s": 9.5, "error": None},
     },
     "config_sha256": "a" * 64,
+    "code_sha256": {"integrations/llm.py": "1" * 64, "integrations/agent_model.py": "2" * 64},
     "dataset_sha256": "b" * 64,
     "versions": {"python": "3.11.9", "mini-swe-agent": "2.4.6", "litellm": "1.109.1"},
     "images": {"t1": _image("t1", "1"), "t2": _image("t2", "2")},
@@ -800,15 +905,18 @@ OLD_ROWS = {
 OTHER_MODEL = "anthropic/claude-sonnet-5-5"
 
 
+def _entry_sha256(task: dict[str, Any]) -> str:
+    # What the runner records per task: the sha256 of its tasks-file entry with sorted keys.
+    return hashlib.sha256(json.dumps(task, sort_keys=True).encode()).hexdigest()
+
+
 def _graded(tmp_path: Path) -> list[str]:
     # The argv of make eval for _run's folder with MANIFEST, final and graded (t1 resolved, t2 out
     # of steps). The tasks file names the fixture repo by its path, which ensure_clone takes as it
-    # is; results/ already holds run-00, whose manifest sits beside run-01's folder.
+    # is; results/ already holds run-00, whose manifest sits beside run-01's folder. Both
+    # manifests record the sha256 of each task entry they ran with, which holds that path.
     repo, base, patch = _repo(tmp_path)
     run = _run(tmp_path, patch)
-    (run / "manifest.json").write_text(json.dumps(MANIFEST), encoding="utf-8")
-    (tmp_path / "run-00").mkdir()
-    (tmp_path / "run-00" / "manifest.json").write_text(json.dumps(OLD), encoding="utf-8")
     strict = {"t1": ["normalize_whitespace"], "t2": ["shout"]}
     tasks = [
         {
@@ -821,6 +929,13 @@ def _graded(tmp_path: Path) -> list[str]:
         for task in ("t1", "t2")
     ]
     (tmp_path / "tasks.json").write_text(json.dumps({"tasks": tasks}), encoding="utf-8")
+    entries = {task["instance_id"]: _entry_sha256(task) for task in tasks}
+    manifest = {**MANIFEST, "task_sha256": entries}
+    (run / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    # run-00 also ran t9, which run-01 does not list.
+    old = {**OLD, "task_sha256": {**entries, "t9": "9" * 64}}
+    (tmp_path / "run-00").mkdir()
+    (tmp_path / "run-00" / "manifest.json").write_text(json.dumps(old), encoding="utf-8")
     results = tmp_path / "results"
     results.mkdir()
     for name, columns in (("runs.csv", metrics.RUNS_COLUMNS), ("reuse.csv", metrics.REUSE_COLUMNS)):
@@ -846,6 +961,24 @@ def _call_of_another_model(run: Path) -> None:
     rows = [json.loads(line) for line in calls.read_text(encoding="utf-8").splitlines()]
     rows[1]["model"] = OTHER_MODEL  # t2's call
     calls.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+
+
+def _changed_task_entry(run: Path) -> None:
+    # The tasks file changed after the run: t2's entry is not the one it ran with.
+    path = run.parent / "tasks.json"
+    tasks = json.loads(path.read_text(encoding="utf-8"))
+    tasks["tasks"][1]["golden_strict"] = ["merge"]
+    path.write_text(json.dumps(tasks), encoding="utf-8")
+
+
+def _old_task_entry(run: Path) -> None:
+    # run-00 ran t2 with another entry.
+    old = json.loads(_old(run).read_text(encoding="utf-8"))
+    _edit(_old(run), task_sha256={**old["task_sha256"], "t2": "0" * 64})
+
+
+def _old_grade(key: str, value: str) -> Any:
+    return lambda run: _edit(_old(run), grade={**MANIFEST["grade"], key: value})
 
 
 def _never_ran(run: Path) -> None:
@@ -883,6 +1016,50 @@ def test_T25_eval_appends_a_graded_run_once(
     with pytest.raises(ValueError, match=taken):
         metrics.main(argv)
     assert _csvs(tmp_path) == before
+
+
+def test_T25_eval_takes_a_planned_subset(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # PR 8's planted run: a smaller set of tasks, each with its entry unchanged, in its own tasks
+    # file, beside run-00, which ran more tasks.
+    argv = _graded(tmp_path)
+    tasks = json.loads((tmp_path / "tasks.json").read_text(encoding="utf-8"))["tasks"]
+    (tmp_path / "planted.json").write_text(json.dumps({"tasks": tasks[:1]}), encoding="utf-8")
+    argv[argv.index("--tasks") + 1] = str(tmp_path / "planted.json")
+    run = tmp_path / "run-01"
+    recorded = json.loads(_manifest(run).read_text(encoding="utf-8"))
+    _edit(
+        _manifest(run),
+        instances=["t1"],
+        tasks={"t1": recorded["tasks"]["t1"]},
+        task_sha256={"t1": recorded["task_sha256"]["t1"]},
+        images={"t1": recorded["images"]["t1"]},
+    )
+    metrics.main(argv)
+    assert json.loads(capsys.readouterr().out)["rows_appended"] == 1
+    with (tmp_path / "results" / "runs.csv").open(newline="", encoding="utf-8") as f:
+        keys = [(row["run_id"], row["task_id"]) for row in csv.DictReader(f)]
+    assert keys == [("run-00", "t1"), ("run-00", "t2"), ("run-01", "t1")]
+
+
+def test_T25_check_experiment_compares_the_grade_to_come(tmp_path: Path) -> None:
+    # A run before its grade has none; the one it will get stands in, so the runner compares it
+    # with the grade of every run in results/ before any spend.
+    _graded(tmp_path)
+    runs, runs_csv = tmp_path, tmp_path / "results" / "runs.csv"
+    own = json.loads((tmp_path / "run-01" / "manifest.json").read_text(encoding="utf-8"))
+    start = {**own, "grade": None}
+    keys = ("swebench", "revision", "rows_sha256")
+    to_come = {k: MANIFEST["grade"][k] for k in keys}
+    metrics.check_experiment(start, runs, runs_csv, to_come)
+    # Without it there is nothing to compare, as before.
+    metrics.check_experiment(start, runs, runs_csv)
+    for key, value in (("swebench", "5.0.3"), ("revision", "0" * 40), ("rows_sha256", "0" * 64)):
+        with pytest.raises(ValueError, match=f"not the experiment of run-00 .*the grade's {key}"):
+            metrics.check_experiment(start, runs, runs_csv, {**to_come, key: value})
+    # A manifest's own record is the one compared.
+    metrics.check_experiment(own, runs, runs_csv, {**to_come, "rows_sha256": "0" * 64})
 
 
 def _manifest(run: Path) -> Path:
@@ -982,6 +1159,39 @@ REFUSALS = {
         ValueError,
         "not the experiment of run-00 .*differ in the image of t2",
     ),
+    # The run is scored against the task entries it ran with.
+    "a changed task entry": (
+        _changed_task_entry,
+        ValueError,
+        r"run-01: the entries of \['t2'\] in .*tasks.json are not the ones it ran with",
+    ),
+    "other code": (
+        lambda run: _edit(
+            _old(run), code_sha256={**MANIFEST["code_sha256"], "integrations/llm.py": "0" * 64}
+        ),
+        ValueError,
+        "not the experiment of run-00 .*differ in code_sha256",
+    ),
+    "another task entry": (
+        _old_task_entry,
+        ValueError,
+        "not the experiment of run-00 .*differ in the task entry of t2",
+    ),
+    "another harness version": (
+        _old_grade("swebench", "5.0.3"),
+        ValueError,
+        "not the experiment of run-00 .*differ in the grade's swebench",
+    ),
+    "another harness revision": (
+        _old_grade("revision", "0" * 40),
+        ValueError,
+        "not the experiment of run-00 .*differ in the grade's revision",
+    ),
+    "other harness rows": (
+        _old_grade("rows_sha256", "0" * 64),
+        ValueError,
+        "not the experiment of run-00 .*differ in the grade's rows_sha256",
+    ),
     "no manifest of a run in results": (
         lambda run: _old(run).unlink(),
         ValueError,
@@ -1024,3 +1234,78 @@ def test_T25_eval_refuses(tmp_path: Path, edit: Any, error: type[Exception], mat
     with pytest.raises(error, match=match):
         metrics.main(argv)
     assert _csvs(tmp_path) == before
+
+
+def test_T25_eval_refuses_without_results_runs_csv(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The repo commits results/runs.csv: a missing one is never taken for no run in results/.
+    argv = _graded(tmp_path)
+    started: list[str] = []
+
+    def no_task_metric(*args: Any, **kwargs: Any) -> None:
+        # Recorded as well as raised: main() wraps each task's error into its own.
+        started.append("ensure_clone")
+        raise AssertionError("a task metric started before the runs.csv check")
+
+    monkeypatch.setattr(metrics, "ensure_clone", no_task_metric)
+    (tmp_path / "results" / "runs.csv").unlink()
+    reuse = (tmp_path / "results" / "reuse.csv").read_bytes()
+    with pytest.raises(FileNotFoundError, match="runs.csv"):
+        metrics.main(argv)
+    assert started == []
+    assert (tmp_path / "results" / "reuse.csv").read_bytes() == reuse
+
+
+@pytest.mark.parametrize(
+    "error",
+    [OSError(28, "No space left on device"), KeyboardInterrupt()],
+    ids=["OSError", "KeyboardInterrupt"],
+)
+def test_T25_eval_rolls_back_a_failed_write(
+    error: BaseException, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    argv = _graded(tmp_path)
+    before = _csvs(tmp_path)
+
+    class Failing(csv.DictWriter):
+        def writerows(self, rows: Any) -> None:
+            super().writerows(rows)
+            if tuple(self.fieldnames) == metrics.REUSE_COLUMNS:
+                raise error
+
+    with monkeypatch.context() as patched:
+        patched.setattr(metrics.csv, "DictWriter", Failing)
+        with pytest.raises(type(error)):
+            metrics.main(argv)
+    assert _csvs(tmp_path) == before
+    metrics.main(argv)
+    assert len(_csvs(tmp_path)[0].decode().splitlines()) == 5
+
+
+def test_T25_append_rows_rolls_back_a_ctrl_c(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name, columns in (("runs.csv", metrics.RUNS_COLUMNS), ("reuse.csv", metrics.REUSE_COLUMNS)):
+        (tmp_path / name).write_text(",".join(columns) + "\n", encoding="utf-8")
+    run = {k: "x" for k in metrics.RUN_FIELDS} | {"run_id": "run-01"}
+    task = {
+        c: None
+        for c in (*metrics.RUNS_COLUMNS, *metrics.REUSE_COLUMNS)
+        if c not in metrics.RUN_FIELDS
+    }
+    task |= {"task_id": "t1", "outcome": "resolved", "resolved": True, "error": ""}
+    files = [tmp_path / "runs.csv", tmp_path / "reuse.csv"]
+    before = [path.read_bytes() for path in files]
+
+    class Interrupted(csv.DictWriter):
+        def writerows(self, rows: Any) -> None:
+            super().writerows(rows)
+            if tuple(self.fieldnames) == metrics.REUSE_COLUMNS:
+                raise KeyboardInterrupt
+
+    with monkeypatch.context() as patched:
+        patched.setattr(metrics.csv, "DictWriter", Interrupted)
+        with pytest.raises(KeyboardInterrupt):
+            metrics.append_rows(tmp_path, run, [task])
+    assert [path.read_bytes() for path in files] == before

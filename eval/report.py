@@ -138,11 +138,14 @@ TEST_CASES: list[tuple[str, str, str, str, str]] = [
         "T12",
         "LLM adapter",
         "A fake model call that always fails (two timeouts, then a server error); each "
-        "retryable error once; a spend cap with room for one attempt",
+        "retryable error once; rejections with and without `Retry-After`; a spend cap with room "
+        "for one attempt",
         "Retries stop at the cap",
-        "At most 3 attempts, then the error is raised; each timeout or dropped connection adds "
-        "its worst case to `unpriced.jsonl`, a rate limit nothing; a retry past `SPEND_CAP_USD` "
-        "is refused",
+        "At most 3 attempts, then the error is raised; waits of 2 s and 4 s after a timeout, "
+        "dropped connection (also an httpx `ReadError` or `RemoteProtocolError` behind a server "
+        "error) or Cloudflare 520, 522 or 524 (`APIError`), else 30 s and 90 s or a "
+        "longer `Retry-After` up to 300 s; each of those three adds its worst case to "
+        "`unpriced.jsonl`, a rate limit nothing; a retry past `SPEND_CAP_USD` is refused",
     ),
     (
         "T13",
@@ -199,8 +202,10 @@ TEST_CASES: list[tuple[str, str, str, str, str]] = [
         "Every model call goes through the adapter, with the bash tool",
         "`api_calls` equals the task's `calls.jsonl` rows and `instance_cost` their cost; "
         "messages reach the call without `extra`, the last one cache-marked; a stop or the spend "
-        "cap ends the task with a status that is no agent outcome; dropped keys raise; the config "
-        "folder is set before mini-swe-agent loads",
+        "cap ends the task with a status that is no agent outcome; the cap, an adapter fault, "
+        "a provider error after the retries and a refused key, account or model (raised once, "
+        "no retry) request a stop; dropped keys raise; the config folder is set before "
+        "mini-swe-agent loads",
     ),
     (
         "T20",
@@ -222,13 +227,18 @@ TEST_CASES: list[tuple[str, str, str, str, str]] = [
     (
         "T22",
         "Runner",
-        "A temporary checkout, a fake task process with the real model class, SIGTERM mid-run, a "
-        "spend-cap hit, a changed image, low disk, a failing or never-started task, a held lock",
+        "A temporary checkout, a fake task process with the real model class, a signal mid-run "
+        "or after the last call, a spend-cap hit, a provider outage, a changed image, low disk, a "
+        "failing, exiting or never-started task, a held lock, a crashed run, runs in `results/`",
         "Unsafe starts are refused; a stop is ordered and booked",
-        "No run folder after a refusal; queued tasks never start, running ones end `Stopped`, "
-        "every call has its row; the signal handler takes no lock; a failure inside the batch, a "
-        "dead container included, refuses the next task and names its stop reason; the manifest "
-        "lists every task",
+        "No run folder after a refusal, another experiment than a run in `results/` (settings, "
+        "lock and the grade to come included), another key in `.env` or a base URL included; "
+        "queued tasks never start, running ones end `Stopped`, every call has its row; the "
+        "signal handler takes no lock; a failure inside the batch, a dead container or an outage "
+        "included, refuses the next task and names its stop reason; a late signal leaves the run "
+        "final, whatever a task ended with that requests no stop; a rerun takes only marked "
+        "tasks, a crashed run's unfinished ones too, and none another rerun already has; the "
+        "manifest lists every task",
     ),
     (
         "T23",
@@ -236,27 +246,31 @@ TEST_CASES: list[tuple[str, str, str, str, str]] = [
         "A final run folder, a fake harness, harness rows with a changed column, reports with "
         "failures",
         "Grading uses the pinned harness rows and a minimal environment",
-        "The exact command and environment without the key; a changed row or rows file, a used "
-        "grade id, a second report, an infra failure or a harness error the patch does not "
-        "explain raises; `grades/` keeps one clean report",
+        "The exact command and environment without the key; a run that is not final, a changed "
+        "row or rows file, a used grade id, a second report, an infra failure, a task in the "
+        "wrong list for its patch or a harness error the patch does not explain raises; "
+        "`grades/` keeps one clean report; a record whose report is gone is graded again",
     ),
     (
         "T24",
         "Images",
         "Canned `docker` output; gold reports with a resolved, an unresolved and an infra-failed "
-        "task",
+        "task, a gold patch that does not apply and an empty one",
         "Images are fixed by id and gold-checked",
         "Names match the harness convention; an absent image is told apart from a Docker "
-        "failure; `data/images.json` records id, digests, size and verdict; a missing or changed "
-        "image is refused",
+        "failure; `data/images.json` records id, digests, size and every verdict; a task without "
+        "a resolved gold patch, a missing or changed image, or a harness image other than the "
+        "agent's, is refused",
     ),
     (
         "T25",
         "Eval",
-        "A graded fixture run folder; stopped, ungraded, rerun, subset and mismatched manifests",
+        "A graded fixture run folder; stopped, ungraded, rerun, subset and mismatched manifests; "
+        "a changed task entry; a planned subset",
         "`make eval` appends a graded run's rows once, beside runs of the same experiment only",
-        "One row per task with the manifest's run fields; any refusal leaves both CSVs as they "
-        "were",
+        "One row per task with the manifest's run fields; any refusal, or a failed write, leaves "
+        "both CSVs as they were; two evals at once append once (a lock on runs.csv); a planned "
+        "subset with its own tasks file passes",
     ),
     (
         "T26",

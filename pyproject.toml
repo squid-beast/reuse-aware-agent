@@ -5,6 +5,7 @@ description = "POC A: do coding agents reuse existing repo functions on SWE-benc
 requires-python = ">=3.11,<3.12"
 dependencies = [
     "datasets==5.2.0",
+    "httpx==0.28.1",
     "litellm==1.109.1",
     "mini-swe-agent==2.4.6",
     "numpy==2.4.6",

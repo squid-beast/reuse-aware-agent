@@ -5,6 +5,7 @@ import re
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, NoReturn
 
@@ -78,7 +79,9 @@ class FakeEnvironment:
         return {}
 
 
-def _reply(command: str | None, call_id: str = "toolu_1", cost: float | None = 0.001) -> Any:
+def _reply(
+    command: str | None, call_id: str = "toolu_1", cost: float | None = 0.001, tokens_in: int = 100
+) -> Any:
     # A real ModelResponse, as LiteLLM returns one; with no command, an answer without a tool call.
     message: dict[str, Any] = {"role": "assistant", "content": "THOUGHT: next step"}
     if command is not None:
@@ -93,7 +96,7 @@ def _reply(command: str | None, call_id: str = "toolu_1", cost: float | None = 0
     response = litellm.ModelResponse(
         model=MODEL,
         choices=[{"message": message, "finish_reason": "tool_calls" if command else "stop"}],
-        usage={"prompt_tokens": 100, "completion_tokens": 20, "total_tokens": 120},
+        usage={"prompt_tokens": tokens_in, "completion_tokens": 20, "total_tokens": tokens_in + 20},
     )
     # Set after construction: ModelResponse drops a hidden_params argument.
     response._hidden_params = {"response_cost": cost}
@@ -196,8 +199,130 @@ def test_T19_no_retry_above_the_adapter(run_dir: Path, monkeypatch: pytest.Monke
     with pytest.raises(litellm.BadRequestError):
         _model(run_dir, bad).query(MESSAGES)
     assert len(bad.calls) == 1
-    # A provider error ends the task with its class name; it requests no stop.
+    # A BadRequestError is not retried and requests no stop, unlike a refused key, account or
+    # model (test_T19_a_refused_...).
     assert agent_model.stop_reason() is None
+
+
+def test_T19_provider_outage_stops_the_batch(
+    run_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # complete()'s waits cut to none, so backoff_sleep returns at once; T12 pins them.
+    monkeypatch.setattr(llm, "_BACKOFF_S", 0.0)
+    monkeypatch.setattr(llm, "_REJECTED_BACKOFF_S", 0.0)
+    for cls in llm._RETRYABLE:
+        _clear_stop()
+        # APIError alone takes a status code.
+        extra = {"status_code": 524} if cls is litellm.APIError else {}
+        error = cls(message="boom", model=MODEL, llm_provider="anthropic", **extra)
+        down = FakeCompletion(error, error, error)
+        with pytest.raises(cls):
+            _model(run_dir, down).query(MESSAGES)
+        # Its 3 attempts are used up: every later task would meet the same outage.
+        assert len(down.calls) == 3
+        assert agent_model.STOP.is_set() and agent_model.STOP_REASONS == ["provider"], cls
+
+
+def test_T19_a_cloudflare_524_stops_the_batch(
+    run_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Anthropic's 520, 522 and 524 arrive as APIError, a provider outage like the mapped ones.
+    monkeypatch.setattr(llm, "_BACKOFF_S", 0.0)
+    error = litellm.APIError(
+        status_code=524, message="timeout", model=MODEL, llm_provider="anthropic"
+    )
+    down = FakeCompletion(error, error, error)
+    with pytest.raises(litellm.APIError):
+        _model(run_dir, down).query(MESSAGES)
+    assert len(down.calls) == 3
+    assert agent_model.STOP.is_set() and agent_model.STOP_REASONS == ["provider"]
+
+
+def test_T19_a_refused_key_account_or_model_stops_the_batch(
+    run_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A key, account or model the provider refuses fails every later task the same way. Each is
+    # raised once: not retried, and not booked as maybe billed.
+    from litellm.llms.anthropic.common_utils import AnthropicError
+
+    monkeypatch.setattr(llm, "_BACKOFF_S", 0.0)
+    monkeypatch.setattr(llm, "_REJECTED_BACKOFF_S", 0.0)
+    refused = {
+        401: litellm.AuthenticationError,
+        402: litellm.PaymentRequiredError,
+        403: litellm.PermissionDeniedError,
+        404: litellm.NotFoundError,
+    }
+    for status, cls in refused.items():
+        _clear_stop()
+        provider_error = AnthropicError(status_code=status, message="refused", headers={})
+        try:
+            litellm.exception_type(
+                model=MODEL, custom_llm_provider="anthropic", original_exception=provider_error
+            )
+        except Exception as err:
+            error = err
+        assert type(error) is cls, status
+        down = FakeCompletion(error, error, error)
+        with pytest.raises(cls):
+            _model(run_dir, down).query(MESSAGES)
+        assert len(down.calls) == 1, cls
+        assert agent_model.STOP.is_set() and agent_model.STOP_REASONS == ["provider"], cls
+    assert not (run_dir / "unpriced.jsonl").exists()
+
+
+def _torn_spend_row(run_dir: Path, mp: pytest.MonkeyPatch) -> FakeCompletion:
+    other = run_dir.parent / "other" / "calls.jsonl"
+    other.parent.mkdir(parents=True)
+    other.write_text('{"cost_usd": 0.', encoding="utf-8")
+    return FakeCompletion()
+
+
+def _unreadable_runs(run_dir: Path, mp: pytest.MonkeyPatch) -> FakeCompletion:
+    def walk_fails(root: Path) -> float:
+        raise PermissionError(13, "Permission denied", str(root))
+
+    mp.setattr(llm, "spent_usd", walk_fails)
+    return FakeCompletion()
+
+
+def _no_cap(run_dir: Path, mp: pytest.MonkeyPatch) -> FakeCompletion:
+    # Neither exported nor in the (temporary) ROOT/.env.
+    mp.delenv("SPEND_CAP_USD")
+    return FakeCompletion()
+
+
+# Faults of the adapter or the host, not of the task: each would fail every later task too.
+ADAPTER_FAULTS: dict[str, tuple[Callable[[Path, pytest.MonkeyPatch], Any], type[Exception]]] = {
+    "an answer LiteLLM could not price": (
+        lambda run_dir, mp: FakeCompletion(_reply("ls", cost=None)),
+        llm.CostUnknown,
+    ),
+    "an answer without token counts": (
+        lambda run_dir, mp: FakeCompletion(_reply("ls", tokens_in=0)),
+        llm.MissingUsage,
+    ),
+    "a torn spend row under runs/": (_torn_spend_row, ValueError),
+    "SPEND_CAP_USD unset": (_no_cap, env_module.MissingEnv),
+    "an unreadable folder under runs/": (_unreadable_runs, PermissionError),
+}
+
+
+@pytest.mark.parametrize("case", sorted(ADAPTER_FAULTS))
+def test_T19_adapter_faults_stop_the_batch(
+    case: str, run_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    setup, error = ADAPTER_FAULTS[case]
+    with pytest.raises(error):
+        _model(run_dir, setup(run_dir, monkeypatch)).query(MESSAGES)
+    assert agent_model.STOP.is_set() and agent_model.STOP_REASONS == ["error"]
+
+
+def test_T19_no_provider_error_is_an_oserror() -> None:
+    # query() stops the batch on any OSError as a host fault, before it looks for a provider
+    # error: no class it treats as one may be an OSError, or a provider outage would be one too.
+    provider = (*llm._RETRYABLE, *agent_model._REFUSED)
+    assert [c for c in provider if issubclass(c, OSError)] == []
 
 
 def test_T19_stop_and_spend_cap(
@@ -260,6 +385,7 @@ def test_T19_stop_and_spend_cap(
     with pytest.raises(agent_model.Stopped):
         _model(run_dir, stop_then_time_out).query(MESSAGES)
     # At once: the backoff wakes on the stop instead of sleeping 2 s.
+    # gstack-timing-ok: half the 2 s backoff it guards against; the path takes milliseconds here.
     assert time.monotonic() - started < 1.0
     assert len(calls) == 1
     # The unpriced answer above, then the timed-out attempt.

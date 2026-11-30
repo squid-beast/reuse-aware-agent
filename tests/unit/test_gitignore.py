@@ -62,3 +62,8 @@ def test_run_trajectories_raw_output_and_logs_are_ignored(repo: Path, path: str)
 )
 def test_run_records_and_predictions_are_not_ignored(repo: Path, path: str) -> None:
     assert not _ignored(repo, path)
+
+
+@pytest.mark.parametrize("path", ["runs/r/manifest.json.ab12cd.tmp", "data/images.json.ab12cd.tmp"])
+def test_a_write_json_temp_file_a_kill_left_is_ignored(repo: Path, path: str) -> None:
+    assert _ignored(repo, path)

@@ -3,6 +3,7 @@ import json
 import logging
 import math
 import os
+import re
 import sys
 import tempfile
 import threading
@@ -61,6 +62,7 @@ if (
         "unset them, or set those values"
     )
 
+import httpx
 import litellm
 
 from integrations.env import ROOT, require_env
@@ -71,7 +73,9 @@ litellm.suppress_debug_info = True
 # Every run of this checkout lives under runs/, at any depth, so the cap counts all of it.
 RUNS_ROOT = ROOT / "runs"
 # Timeout does not subclass litellm.APIConnectionError, so each is listed. Anthropic's 529
-# "overloaded" arrives as InternalServerError, a 502 as BadGatewayError.
+# "overloaded" arrives as InternalServerError, a 502 as BadGatewayError; its 520, 522 and 524
+# (Cloudflare) match none of the mapped classes and arrive as APIError, which subclasses none of
+# these and none of them subclasses it (litellm 1.109.1).
 _RETRYABLE = (
     litellm.Timeout,
     litellm.RateLimitError,
@@ -79,11 +83,25 @@ _RETRYABLE = (
     litellm.InternalServerError,
     litellm.ServiceUnavailableError,
     litellm.BadGatewayError,
+    litellm.APIError,
 )
 # A timed-out request may still have been processed, and a connection can drop after the request
-# went out, so either may be billed. A rate limit or a server error rejected the request.
-_MAYBE_BILLED = (litellm.Timeout, litellm.APIConnectionError)
+# went out, so either may be billed; so may an APIError, as a 524 is a timeout after the request
+# reached the provider. A rate limit or a server error rejected the request.
+_MAYBE_BILLED = (litellm.Timeout, litellm.APIConnectionError, litellm.APIError)
+# LiteLLM 1.109.1's sync Anthropic route maps any httpx error without a status code to
+# AnthropicError(500), so a lost answer arrives as InternalServerError, like a rejected request;
+# only the exception chain tells them apart. These two mean the request went out and the answer
+# did not come back. A ConnectError never sent it, and a real HTTP 500 is an HTTPStatusError.
+_LOST_ANSWER = (httpx.ReadError, httpx.RemoteProtocolError)
+# The waits before a retry: 2 s, then 4 s, after an error that may have been billed; 30 s, then
+# 90 s, after a rejected request, which an outage repeats for minutes, or the provider's
+# Retry-After when that is longer; never more than _MAX_WAIT_S.
 _BACKOFF_S = 2.0
+_REJECTED_BACKOFF_S = 30.0
+_MAX_WAIT_S = 300.0
+# Retry-After in whole or fractional seconds; an HTTP-date is read as no value.
+_SECONDS = re.compile(r"[0-9]+(?:\.[0-9]+)?")
 # The files under runs/ that record spend, and the field that holds it.
 _SPEND_FILES = (("calls.jsonl", "cost_usd"), ("unpriced.jsonl", "estimate_usd"))
 # One appender or spend reader at a time in this process: worker threads share runs/, so two
@@ -207,15 +225,19 @@ def complete(
     before any call, when `spent_usd(RUNS_ROOT)` plus this call's worst case would pass
     SPEND_CAP_USD; CostUnknown if `litellm.model_cost` has no price for `model`. Then the cache,
     only when `cache_dir` or LLM_CACHE_DIR is set: a hit makes no call and records cost 0.
-    Otherwise `completion` gets at most `max_retries` attempts, with exponential backoff on
-    timeouts, rate limits and server errors and the cap checked again before each retry; each
-    failed attempt logs a JSON warning line, not a row. A response without token counts raises
+    Otherwise `completion` gets at most `max_retries` attempts. A retry follows a timeout, a lost
+    connection (an APIConnectionError, or an httpx ReadError or RemoteProtocolError anywhere in the
+    error's chain), an APIError (Anthropic's 520, 522 and 524), a rate limit or a server error:
+    2 s, then 4 s, after the first three, which may have been billed; 30 s, then 90 s, after the
+    others, or the provider's Retry-After header in seconds when longer, at most 300 s. Every
+    wait goes through `sleep`, and the cap is checked again before each retry; each failed
+    attempt logs a JSON warning line, not a row. A response without token counts raises
     MissingUsage, one LiteLLM could not price raises CostUnknown. Such a response, and an attempt
-    that timed out, lost its connection or was interrupted (KeyboardInterrupt, SystemExit), and an
-    answer whose row a stop or a failure kept out of calls.jsonl, may have been billed: each
-    appends its worst case to `run_dir/unpriced.jsonl`, which the cap counts, instead of a row,
-    and logs a JSON warning line. On a full disk that append fails too, and the call is not
-    counted.
+    that timed out, lost its connection, raised an APIError or was interrupted (KeyboardInterrupt,
+    SystemExit), and an answer whose row a stop or a failure kept out of calls.jsonl, may have
+    been billed: each appends its worst case to `run_dir/unpriced.jsonl`, which the cap counts,
+    instead of a row, and logs a JSON warning line. On a full disk that
+    append fails too, and the call is not counted.
     """
     if tools is not None and (cache_dir is not None or os.environ.get("LLM_CACHE_DIR", "").strip()):
         raise ValueError(
@@ -291,11 +313,11 @@ def complete(
             # also leaves its worst case in unpriced.jsonl.
             failed = {"task_id": task_id, "step": step, "model": model, "attempt": attempt}
             log.warning("llm attempt failed", extra={**failed, "error": type(err).__name__})
-            if isinstance(err, _MAYBE_BILLED):
+            if _maybe_billed(err):
                 _record_unpriced(run_dir, task_id, step, started_at, err, worst)
             if attempt == max_retries or not isinstance(err, _RETRYABLE):
                 raise
-            sleep(_BACKOFF_S * 2 ** (attempt - 1))
+            sleep(_wait_s(err, attempt))
             # The spend may have grown since the last check, by this attempt's estimate or by
             # other runs.
             _check_spend(cap, worst)
@@ -375,6 +397,36 @@ def _check_spend(cap: float, worst: float) -> None:
         )
 
 
+def _maybe_billed(err: BaseException) -> bool:
+    if isinstance(err, _MAYBE_BILLED):
+        return True
+    # Walks __cause__ and __context__ to the end; `seen` stops a cycle.
+    seen: set[int] = set()
+    link: BaseException | None = err
+    while link is not None and id(link) not in seen:
+        if isinstance(link, _LOST_ANSWER):
+            return True
+        seen.add(id(link))
+        link = link.__cause__ or link.__context__
+    return False
+
+
+def _wait_s(err: Exception, attempt: int) -> float:
+    if _maybe_billed(err):
+        return _BACKOFF_S * 2 ** (attempt - 1)
+    # LiteLLM keeps the provider's response headers on every error it maps as
+    # litellm_response_headers (litellm_core_utils/exception_mapping_utils.py lines 2559 and
+    # 2909). A missing or bad value counts as 0.
+    retry_after = 0.0
+    headers = getattr(err, "litellm_response_headers", None)
+    if isinstance(headers, Mapping):
+        named = (str(v).strip() for k, v in headers.items() if str(k).lower() == "retry-after")
+        value = next(named, "")
+        if _SECONDS.fullmatch(value):
+            retry_after = float(value)
+    return min(max(_REJECTED_BACKOFF_S * 3 ** (attempt - 1), retry_after), _MAX_WAIT_S)
+
+
 def _usage_and_cost(response: Any, where: str) -> tuple[int, int, float]:
     usage = getattr(response, "usage", None)
     tokens_in = getattr(usage, "prompt_tokens", None)
@@ -393,7 +445,9 @@ def _usage_and_cost(response: Any, where: str) -> tuple[int, int, float]:
 
 
 def _spend_cap() -> float:
-    raw = require_env(["SPEND_CAP_USD"])["SPEND_CAP_USD"]
+    # os.environ, not the .env: the runner loaded that once at start, and a key added to the file
+    # since (litellm reads ANTHROPIC_BASE_URL on every call) must not reach the next call.
+    raw = require_env(["SPEND_CAP_USD"], env=os.environ)["SPEND_CAP_USD"]
     try:
         cap = float(raw)
     except ValueError:

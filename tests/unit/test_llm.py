@@ -10,6 +10,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, NoReturn
 
+import httpx
 import pytest
 
 from integrations import env as env_module
@@ -399,6 +400,155 @@ def test_T12_retry_cap_three(
     assert len(refused.calls) == 1
 
 
+def _anthropic_error(status: int, headers: dict[str, str] | None = None) -> Exception:
+    # An HTTP error as LiteLLM's Anthropic handler raises it, with the response's headers
+    # (llms/anthropic/chat/handler.py lines 661-672), mapped as completion() maps it.
+    from litellm.llms.anthropic.common_utils import AnthropicError
+
+    provider_error = AnthropicError(status_code=status, message="error", headers=headers or {})
+    try:
+        litellm.exception_type(
+            model=MODEL, custom_llm_provider="anthropic", original_exception=provider_error
+        )
+    except Exception as err:
+        return err
+    raise AssertionError("exception_type raised nothing")
+
+
+def test_T12_rejected_requests_wait_longer(run_dir: Path) -> None:
+    # A rate limit, an overload (529) or a server error rejected the request, and an outage
+    # repeats it for minutes: 30 s before the second attempt and 90 s before the third.
+    mapped = {
+        429: litellm.RateLimitError,
+        529: litellm.InternalServerError,
+        500: litellm.InternalServerError,
+        502: litellm.BadGatewayError,
+        503: litellm.ServiceUnavailableError,
+    }
+    for status, cls in mapped.items():
+        errors = (_anthropic_error(status), _anthropic_error(status))
+        assert all(type(e) is cls for e in errors), status
+        sleeps: list[float] = []
+        _call(run_dir, FakeCompletion(*errors, _response()), sleep=sleeps.append)
+        assert sleeps == [30.0, 90.0], status
+
+    def waits(*retry_after: str) -> list[float]:
+        errors = [_anthropic_error(429, {"Retry-After": value}) for value in retry_after]
+        sleeps: list[float] = []
+        _call(run_dir, FakeCompletion(*errors, _response()), sleep=sleeps.append)
+        return sleeps
+
+    # The provider's Retry-After when it is longer, in whole or fractional seconds.
+    assert waits("120", "45.5") == [120.0, 90.0]
+    assert waits("31.5", "90.25") == [31.5, 90.25]
+    # Never more than 300 s.
+    assert waits("1000", "300.5") == [300.0, 300.0]
+    # An HTTP-date, or a value that is no number of seconds, counts as 0.
+    assert waits("Wed, 21 Oct 2026 07:28:00 GMT", "soon") == [30.0, 90.0]
+    assert waits("inf", "1e3") == [30.0, 90.0]
+    assert waits("", "-5") == [30.0, 90.0]
+
+    # A timeout or a dropped connection may have been billed: still 2 s, then 4 s, whatever
+    # header the error carries; after a rejected request, the wait is the attempt's.
+    dropped = litellm.APIConnectionError(message="boom", model=MODEL, llm_provider="anthropic")
+    dropped.litellm_response_headers = {"retry-after": "120"}
+    timeout = litellm.Timeout(message="boom", model=MODEL, llm_provider="anthropic")
+    for first, second, expected in (
+        (timeout, dropped, [2.0, 4.0]),
+        (timeout, _anthropic_error(429), [2.0, 90.0]),
+    ):
+        sleeps = []
+        _call(run_dir, FakeCompletion(first, second, _response()), sleep=sleeps.append)
+        assert sleeps == expected
+
+
+@pytest.mark.parametrize(
+    ("error", "billed"),
+    [
+        # The request went out and the answer was lost: maybe billed.
+        (httpx.ReadError("connection reset"), True),
+        (httpx.RemoteProtocolError("server disconnected"), True),
+        # Never sent: nothing was billed.
+        (httpx.ConnectError("refused"), False),
+    ],
+    ids=["ReadError", "RemoteProtocolError", "ConnectError"],
+)
+def test_T12_lost_answer_is_maybe_billed_through_litellms_real_error_path(
+    run_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    error: Exception,
+    billed: bool,
+) -> None:
+    # litellm 1.109.1's Anthropic handler turns any httpx error with no status_code into
+    # AnthropicError(500), which maps to InternalServerError: only the exception chain tells a
+    # lost answer from a connection that never opened. No network: the HTTP layer raises.
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "dummy-key-for-a-patched-http-layer")
+    monkeypatch.delenv("ANTHROPIC_BASE_URL", raising=False)
+    posts: list[str] = []
+
+    def post(self: Any, url: str, **kwargs: Any) -> NoReturn:
+        posts.append(url)
+        raise error
+
+    monkeypatch.setattr(litellm.llms.custom_httpx.http_handler.HTTPHandler, "post", post)
+    sleeps: list[float] = []
+    with pytest.raises(litellm.InternalServerError):
+        llm.complete(
+            MESSAGES, model=MODEL, run_dir=run_dir, task_id="t-1", step=1, sleep=sleeps.append
+        )
+    assert len(posts) == 3
+    if billed:
+        assert sleeps == [2.0, 4.0]
+        _counted_at_worst_case(run_dir, "InternalServerError", 3, monkeypatch)
+    else:
+        assert sleeps == [30.0, 90.0]
+        assert not (run_dir / "unpriced.jsonl").exists()
+
+
+def test_T12_real_http_500_stays_a_rejected_request(
+    run_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # An HTTPStatusError in the chain is an answer the provider gave: rejected, not lost.
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "dummy-key-for-a-patched-http-layer")
+    monkeypatch.delenv("ANTHROPIC_BASE_URL", raising=False)
+    request = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
+    monkeypatch.setattr(
+        httpx.Client, "send", lambda self, req, **kw: httpx.Response(500, request=request, text="x")
+    )
+    sleeps: list[float] = []
+    with pytest.raises(litellm.InternalServerError):
+        llm.complete(
+            MESSAGES, model=MODEL, run_dir=run_dir, task_id="t-1", step=1, sleep=sleeps.append
+        )
+    assert sleeps == [30.0, 90.0]
+    assert not (run_dir / "unpriced.jsonl").exists()
+
+
+def test_T12_cloudflare_524_is_retried_as_maybe_billed(run_dir: Path) -> None:
+    # Anthropic's 520, 522 and 524 (Cloudflare) arrive as APIError, which no mapped class is. A
+    # 524 is a timeout after the request reached the provider, so it may have been billed.
+    errors = [_anthropic_error(524) for _ in range(3)]
+    assert all(type(e) is litellm.APIError for e in errors)
+    failing = FakeCompletion(*errors)
+    sleeps: list[float] = []
+    with pytest.raises(litellm.APIError):
+        _call(run_dir, failing, sleep=sleeps.append)
+    assert len(failing.calls) == 3
+    assert sleeps == [2.0, 4.0]
+    rows = _rows(run_dir / "unpriced.jsonl")
+    assert [(r["error"], r["estimate_usd"]) for r in rows] == [("APIError", _worst())] * 3
+
+
+def test_T12_retry_after_is_read_from_litellm_headers_only(run_dir: Path) -> None:
+    # LiteLLM's exception_type sets litellm_response_headers on every error it maps: a header
+    # only on the error's own response is not read.
+    err = litellm.RateLimitError(message="boom", model=MODEL, llm_provider="anthropic")
+    err.response = SimpleNamespace(headers={"retry-after": "120"})
+    sleeps: list[float] = []
+    _call(run_dir, FakeCompletion(err, _response()), sleep=sleeps.append)
+    assert sleeps == [30.0]
+
+
 def test_T12_last_attempt_timeout_is_counted(run_dir: Path) -> None:
     # The last attempt's timeout or lost connection is raised at once, and it may still have been
     # billed.
@@ -462,6 +612,22 @@ def test_T13_spend_cap_refuses_next_call(run_dir: Path, monkeypatch: pytest.Monk
         (other / "unpriced.jsonl").write_text('{"estimate_usd": 0.5}\n' + bad + "\n", "utf-8")
         with pytest.raises(ValueError, match=r"r/unpriced\.jsonl:2: estimate_usd"):
             llm.spent_usd(other.parent)
+
+
+def test_T13_env_file_is_read_once_not_before_each_call(
+    run_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The runner's start-time check loads .env; a key added to it during a run (litellm reads
+    # ANTHROPIC_BASE_URL on every Anthropic call) must not reach the next call.
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", "unset-after-test")
+    monkeypatch.delenv("ANTHROPIC_BASE_URL")
+    dotenv = tmp_path / ".env"
+    dotenv.write_text("SPEND_CAP_USD=10\n", encoding="utf-8")
+    env_module.require_env(["SPEND_CAP_USD"])
+    with dotenv.open("a", encoding="utf-8") as f:
+        f.write("ANTHROPIC_BASE_URL=http://example.invalid\n")
+    _call(run_dir, FakeCompletion(_response()))
+    assert "ANTHROPIC_BASE_URL" not in os.environ
 
 
 def test_T13_spend_cap_refuses_spend_it_cannot_see(

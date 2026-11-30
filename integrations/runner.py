@@ -38,6 +38,7 @@ os.environ["MSWEA_GLOBAL_CONFIG_DIR"] = os.environ.get(
 os.environ["MSWEA_SILENT_STARTUP"] = os.environ.get("MSWEA_SILENT_STARTUP", "").strip() or "1"
 
 import pyarrow.parquet as pq
+from dotenv import dotenv_values
 from minisweagent.agents.default import AgentConfig
 from minisweagent.config import get_config_from_spec
 from minisweagent.environments.docker import DockerEnvironmentConfig
@@ -47,7 +48,8 @@ from minisweagent.utils.log import add_file_handler
 
 from data.make_dataset import with_reuse_block
 from eval.golden_reuse import Func, git
-from eval.metrics import AGENT_OUTCOMES
+from eval.metrics import AGENT_OUTCOMES, check_experiment, task_sha256
+from eval.select_tasks import HARNESS_REVISION
 from integrations import agent_model
 
 MODEL = "anthropic/claude-haiku-5-5"
@@ -61,6 +63,9 @@ MIN_FREE_GB = 15
 RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 # On the host these come from .env only.
 DOTENV_ONLY = ("ANTHROPIC_API_KEY", "SPEND_CAP_USD")
+# The model path's code, which config_sha256 does not cover (complete()'s retries and cap, the
+# model class's stop rules), by repo path: the files of the modules this process runs.
+CODE = {"integrations/llm.py": llm, "integrations/agent_model.py": agent_model}
 CONFIG = ROOT / "config" / "mini.yaml"
 TASKS = ROOT / "data" / "tasks.json"
 DATASETS = ROOT / "data" / "datasets"
@@ -72,6 +77,9 @@ LOCK_FILE = llm.RUNS_ROOT / "runner.lock"
 CONTAINERD_ROOT = Path("/var/lib/containerd")
 # Only the local, gold-checked images run: no mount, variable or network flag, and no pull.
 RUN_ARGS = ["--rm", "--pull=never"]
+# The signals run_batch handles: each only requests a stop, under its own name.
+_SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+_SIGNAL_NAMES = frozenset(s.name for s in _SIGNALS)
 SECRET_NAME = re.compile("KEY|TOKEN|SECRET|PASSWORD", re.IGNORECASE)
 # A docker CLI call the daemon failed: SWE-bench 5.0.2's container_unavailable signature
 # (swebench/harness/infra_failure.py lines 44-48).
@@ -126,12 +134,19 @@ def run(
     """Run `variant` on the tasks of data/tasks.json, or `instances` of them, in runs/<run_id>.
 
     Before the folder exists, in order: the host, the lock, the environment (the key and the cap
-    from .env only, no mini-swe-agent setting, the cache off), the run id, a clean tree, the
-    config and the package versions, the dataset and the selection (the committed treatment),
-    a rerun's match with the run it reruns, the gold-checked images, the free space and the room
-    under the spend cap. Each raises. Then run_batch and the final manifest, which this returns:
-    `final` when every task ran and no stop was requested, else `stopped`. `process` stands in
-    for mini-swe-agent's process_instance in tests.
+    from .env only, nothing else in .env, no base URL in the shell, no mini-swe-agent setting, the
+    cache off), the run id, a clean tree, the config and the package versions, the dataset and
+    the selection (the committed treatment, against data/images.json), the gold-checked images, a
+    rerun's match with the run it reruns, the free space, the room under the spend cap, and the
+    experiment of every run in results/runs.csv (eval.metrics.check_experiment), including the
+    grade the run will get: the lock's swebench, the harness revision and the rows sha256 of
+    data/images.json. Each raises. The manifest records each task's entry (task_sha256) and the
+    model path's code (code_sha256) beside the sha256 of the config and the dataset. Then
+    run_batch and the final manifest, which this returns: `final` when every task ran, every stop
+    reason is a signal's name and no task exited Stopped (a signal after the last model calls
+    interrupted nothing), else `stopped`; stopped_reason is the first stop reason of a stopped
+    run and None for a final one. `process` stands in for mini-swe-agent's process_instance in
+    tests.
     """
     require_host()
     lock = hold_lock()
@@ -142,7 +157,10 @@ def run(
         config = get_config_from_spec(CONFIG)
         check_config(config)
         versions = _versions()
-        rows, dataset_sha256 = _selected_rows(variant, instances)
+        tasks_file = json.loads(TASKS.read_text(encoding="utf-8"))["tasks"]
+        ids = [task["instance_id"] for task in tasks_file]
+        rows, dataset_sha256 = _selected_rows(variant, instances, ids)
+        entries = {task["instance_id"]: task for task in tasks_file}
         recorded = _recorded_images()
         _check_treatment(variant, rows, recorded)
         manifest: dict[str, Any] = {
@@ -158,6 +176,10 @@ def run(
             "rerun_of_git_commit": None,
             "instances": [row["instance_id"] for row in rows],
             "tasks": {},
+            "task_sha256": {
+                row["instance_id"]: task_sha256(entries[row["instance_id"]]) for row in rows
+            },
+            "code_sha256": {name: _sha256(Path(module.__file__)) for name, module in CODE.items()},
             "config_sha256": _sha256(CONFIG),
             "dataset_sha256": dataset_sha256,
             "versions": versions,
@@ -179,6 +201,11 @@ def run(
             "max_tokens": max_tokens,
             "spend_cap_usd": cap,
         }
+        # Before the folder and any spend: make eval would refuse such a run only after it was
+        # paid for.
+        check_experiment(
+            manifest, llm.RUNS_ROOT, ROOT / "results" / "runs.csv", _grade_to_come(recorded)
+        )
         manifest["spent_usd_at_start"] = spent
         manifest["started_at_utc"] = _now()
         # From the folder's first write to its last, a signal only requests a stop: one after the
@@ -191,10 +218,15 @@ def run(
                 tasks = run_batch(
                     rows, run_dir, config, manifest["images"], process=process or process_instance
                 )
+            # Read once: a signal after this read only adds a reason the manifest leaves out, so
+            # its status and stopped_reason always agree.
+            reasons = tuple(agent_model.STOP_REASONS)
+            final_status = _final_status(tasks, reasons)
             manifest |= {
                 "tasks": tasks,
-                "status": _final_status(tasks),
-                "stopped_reason": agent_model.stop_reason(),
+                "status": final_status,
+                # A final run records no stop: any came after its tasks' last model calls.
+                "stopped_reason": next(iter(reasons), None) if final_status == "stopped" else None,
                 "ended_at_utc": _now(),
             }
             write_json(run_dir / "manifest.json", manifest)
@@ -219,7 +251,8 @@ def run_batch(
     append their name to the stop reasons; within 1 s the main loop then wakes the backoff
     sleeps and cancels the queued tasks. Each task is refused once a stop is requested, or when
     its image changed or the disk is short (both request a stop), and runs with its own copy of
-    `config`; an exception, or an environment that never started or failed, requests a stop.
+    `config`; an exception (a SystemExit past the task too), or an environment that never
+    started or failed, requests a stop.
     An entry is {status, exit_status, wall_s, error}, status ran, environment, refused, cancelled
     or error, and error only an exception's class name.
     """
@@ -257,16 +290,18 @@ def run_batch(
     return entries
 
 
-def status(run_id: str) -> dict:
+def status(run_id: str, *, ended: bool = False) -> dict:
     """Return the progress of runs/<run_id>, read-only and lock-free, also while it runs.
 
     Per task: a preds entry, a trajectory, the exit status (the trajectory's, else the
     manifest's) and whether it needs a rerun (a task status other than ran, or an exit status
     that is no agent outcome; while the manifest has no status for it, also a finished task
-    without a trajectory or with a Docker daemon error). Then the count per exit status; the
-    folder's spend, from complete rows only, as the runner may be appending; the finished tasks,
-    the mean per finished task, that mean over every instance, and the seconds since the start
-    (to the end, once there is one).
+    without a trajectory or with a Docker daemon error). `ended` says the run's process is gone
+    though its manifest still reads running: then that rule judges a task with no preds entry
+    too, so one without a trajectory (never started, or in flight) needs a rerun. Then the count
+    per exit status; the folder's spend, from complete rows only, as the runner may be
+    appending; the finished tasks, the mean per finished task, that mean over every instance,
+    and the seconds since the start (to the end, once there is one).
     """
     if not RUN_ID.fullmatch(run_id):
         raise ValueError(f"run id {run_id!r} must match {RUN_ID.pattern}")
@@ -287,8 +322,10 @@ def status(run_id: str) -> dict:
         # still holds where the ignored trajectory is missing, as on a clone. Until the run ends,
         # the files decide.
         broken = entry is None and (traj is None or _daemon_error(traj["messages"]))
+        # After a crash, a task without a preds entry still has a trajectory when the kill came
+        # between process_instance's last two writes: one that shows an agent outcome is no rerun.
         rerun = (entry is not None and entry["status"] != "ran") or (
-            finished and (broken or exit_status not in AGENT_OUTCOMES)
+            (finished or ended) and (broken or exit_status not in AGENT_OUTCOMES)
         )
         tasks[iid] = {
             "preds": iid in preds,
@@ -426,8 +463,11 @@ def local_image(ref: str) -> dict | None:
 
     RuntimeError when docker fails, so a failure is never taken for an absent image.
     """
+    # docker image ls matches its argument against the short name only, so the docker.io/ name
+    # mini-swe-agent starts lists nothing (checked on Docker 27.5); inspect takes either spelling.
+    short = ref.removeprefix("docker.io/").removeprefix("library/")
     try:
-        if not _docker("image", "ls", "--quiet", "--no-trunc", ref).strip():
+        if not _docker("image", "ls", "--quiet", "--no-trunc", short).strip():
             return None
         found = json.loads(_docker("image", "inspect", ref))[0]
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as err:
@@ -485,7 +525,7 @@ class _Progress:
 @contextmanager
 def _stop_on_signals() -> Iterator[None]:
     # Inside, SIGINT, SIGTERM and SIGHUP only request a stop; the old handlers come back after.
-    old = {s: signal.signal(s, _on_signal) for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
+    old = {s: signal.signal(s, _on_signal) for s in _SIGNALS}
     try:
         yield
     finally:
@@ -536,6 +576,11 @@ def _task(
         wall_s = None if t0 is None else round(time.monotonic() - t0, 1)
         # Only the class name: a message can name a host path, and the manifest is committed.
         return _entry("error", progress.exit_statuses.get(iid), wall_s, type(err).__name__)
+    except BaseException:
+        # A SystemExit or KeyboardInterrupt leaves the task for its future, and this worker takes
+        # its next task before the main loop reads that future: stop that one at its start check.
+        agent_model.request_stop("error")
+        raise
     exit_status = progress.exit_statuses.get(iid)
     if failed:
         # On gold-checked local images the host is failing, and the next task would fail too.
@@ -553,21 +598,30 @@ def _entry(
     return {"status": status, "exit_status": exit_status, "wall_s": wall_s, "error": error}
 
 
-def _final_status(tasks: dict[str, dict]) -> str:
-    # The task that hits the spend cap ends SpendCapExceeded, not Stopped, so a requested stop
-    # alone also makes a run stopped.
+def _final_status(tasks: dict[str, dict], reasons: tuple[str, ...]) -> str:
+    # A signal that came after every task's last model call interrupted nothing. The spend cap,
+    # an outage, an error, the environment, an image or the disk each keep the run stopped, and
+    # so does a task a signal ended (Stopped). A task that ended with an error that requests no
+    # stop (BadRequestError) has no agent outcome with or without a signal, so it decides nothing.
     ran = all(entry["status"] == "ran" for entry in tasks.values())
-    return "final" if ran and agent_model.stop_reason() is None else "stopped"
+    only_signals = all(r in _SIGNAL_NAMES for r in reasons)
+    cut = any(entry["exit_status"] == "Stopped" for entry in tasks.values())
+    return "final" if ran and only_signals and not cut else "stopped"
 
 
 def _daemon_error(messages: list[dict]) -> bool:
     # A container that died mid-task raises nothing: each docker exec comes back as an
-    # observation with the CLI's text, and the agent goes on to a limit.
-    return any(
-        m.get("role") == "tool"
-        and str(m.get("extra", {}).get("raw_output", "")).strip().startswith(DAEMON_ERRORS)
-        for m in messages
-    )
+    # observation with the CLI's text and a nonzero return code (-1 for an exception;
+    # minisweagent/environments/docker.py lines 125-134), and the agent goes on to a limit. The
+    # container stays dead, so only the last command can show it: an earlier line, or a command
+    # whose output merely starts with the text and exits 0, says nothing about the host.
+    tools = [m for m in messages if m.get("role") == "tool"]
+    if not tools:
+        return False
+    extra = tools[-1].get("extra", {})
+    code = extra.get("returncode")
+    failed = isinstance(code, int) and code != 0
+    return failed and str(extra.get("raw_output", "")).strip().startswith(DAEMON_ERRORS)
 
 
 @contextmanager
@@ -596,6 +650,20 @@ def _check_env() -> None:
             "mini-swe-agent's config folder): on the host they come from .env only"
         )
     require_env(DOTENV_ONLY)
+    # The host's .env holds the key and the cap and nothing else: a base URL, a proxy or a
+    # LiteLLM setting there would route or log the calls this run pays for. Names only, never a
+    # value. The file require_env loads.
+    if other := sorted(k for k in dotenv_values(ROOT / ".env") if k not in DOTENV_ONLY):
+        raise RuntimeError(
+            f"{ROOT / '.env'} sets {', '.join(other)} besides {', '.join(DOTENV_ONLY)}: on the "
+            "host it holds those two and nothing else"
+        )
+    # litellm 1.109.1's chat route for an Anthropic call reads both (main.py lines 3172-3173).
+    if routed := [k for k in ("ANTHROPIC_API_BASE", "ANTHROPIC_BASE_URL") if k in os.environ]:
+        raise RuntimeError(
+            f"{', '.join(routed)} is set: it would send the calls this run pays for elsewhere "
+            "than Anthropic's API; unset it"
+        )
     # After .env, so a value set there is refused too.
     allowed = ("MSWEA_GLOBAL_CONFIG_DIR", "MSWEA_SILENT_STARTUP")
     if extra := sorted(k for k in os.environ if k.startswith("MSWEA_") and k not in allowed):
@@ -624,37 +692,51 @@ def _clean_head() -> str:
     # Only a finished run's new files may wait, untracked, under runs/: git_commit must describe
     # the code that runs, and a deleted or edited committed spend file would take its spend out
     # of the cap.
-    out = git("status", "--porcelain=v1", "-z", "--untracked-files=all", cwd=ROOT)
-    entries, refused, i = out.split("\0")[:-1], [], 0
-    while i < len(entries):
-        entry = entries[i]
-        # A rename or a copy names its source in the next field.
-        i += 2 if entry[0] in "RC" else 1
-        if not (entry.startswith("?? ") and entry[3:].startswith("runs/")):
-            refused.append(entry)
+    # --no-renames: every entry is one field, as -z otherwise gives a rename two.
+    out = git("status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all", cwd=ROOT)
+    refused = [e for e in out.split("\0")[:-1] if not e.startswith("?? runs/")]
     if refused:
         raise RuntimeError(f"the checkout is not clean, commit first: {refused}")
     return git("rev-parse", "HEAD", cwd=ROOT).strip()
 
 
-def _versions() -> dict[str, str]:
+def _locked() -> dict[str, str]:
     lock = tomllib.loads(UV_LOCK.read_text(encoding="utf-8"))
-    locked = {p["name"]: p["version"] for p in lock["package"]}
-    versions = {"python": platform.python_version()}
+    return {p["name"]: p["version"] for p in lock["package"]}
+
+
+def _versions() -> dict[str, str]:
+    locked = _locked()
+    # The lock's sha256 too: every package of the run (the harness's dependencies, a sandbox
+    # library) is pinned by it, so a run on another lock is another experiment.
+    versions = {"python": platform.python_version(), "uv.lock": _sha256(UV_LOCK)}
     for name in ("mini-swe-agent", "litellm"):
         versions[name] = metadata.version(name)
         if versions[name] != locked.get(name):
             raise RuntimeError(
-                f"{name} {versions[name]} is installed, uv.lock has {locked.get(name)}: sync the "
-                "venv from uv.lock (uv sync --frozen)"
+                f"{name} {versions[name]} is installed, uv.lock has {locked.get(name)}: uv sync "
+                "--frozen --no-group embeddings --group harness"
             )
     return versions
 
 
-def _selected_rows(variant: str, instances: list[str] | None) -> tuple[list[dict], str]:
+def _grade_to_come(recorded: dict) -> dict[str, str]:
+    # The three fields of the grade record that check_experiment compares, as the grader will
+    # write them (integrations/grader.py grade()): the lock's swebench, the harness revision and
+    # the rows sha256 the gold check graded. The grader imports this module, so it cannot be
+    # called from here.
+    return {
+        "swebench": _locked()["swebench"],
+        "revision": HARNESS_REVISION,
+        "rows_sha256": recorded["rows_sha256"],
+    }
+
+
+def _selected_rows(
+    variant: str, instances: list[str] | None, ids: list[str]
+) -> tuple[list[dict], str]:
     if variant not in VARIANTS:
         raise ValueError(f"variant {variant!r} is not one of {list(VARIANTS)}")
-    ids = [t["instance_id"] for t in json.loads(TASKS.read_text(encoding="utf-8"))["tasks"]]
     path = DATASETS / variant / "test.parquet"
     if not path.is_file():
         raise FileNotFoundError(f"no {path}: run make datasets")
@@ -741,22 +823,46 @@ def _check_rerun(rerun_of: str, new: dict) -> str:
     if not RUN_ID.fullmatch(rerun_of) or not (llm.RUNS_ROOT / rerun_of / "manifest.json").is_file():
         raise ValueError(f"--rerun-of {rerun_of!r}: no such run")
     old = json.loads((llm.RUNS_ROOT / rerun_of / "manifest.json").read_text(encoding="utf-8"))
-    marked = status(rerun_of)["tasks"]
+    # Under this process's lock, a manifest that still reads running is a run that ended without
+    # settling (SIGKILL, OOM, a reboot, a failed final write).
+    marked = status(rerun_of, ended=old["status"] == "running")["tasks"]
     ids = new["instances"]
     problems = []
     if unlisted := [i for i in ids if i not in old["instances"]]:
         problems.append(f"it does not list {unlisted}")
     if done := [i for i in ids if i in marked and not marked[i]["rerun"]]:
         problems.append(f"its status does not mark {done} for a rerun")
+    # The owner reruns the newest folder: a task another run folder already reruns is not paid
+    # for twice.
+    for path in sorted(llm.RUNS_ROOT.glob("*/manifest.json")):
+        other = json.loads(path.read_text(encoding="utf-8"))
+        again = [i for i in ids if i in other["instances"]]
+        if other["rerun_of"] == rerun_of and again:
+            name = other["run_id"]
+            problems.append(
+                f"run {name} already reruns {again} of {rerun_of}: rerun {name} instead"
+            )
     problems += [
         f"{k} differs"
-        for k in ("variant", "config_sha256", "dataset_sha256", "versions")
+        for k in (
+            "variant",
+            "model",
+            "workers",
+            "config_sha256",
+            "dataset_sha256",
+            "versions",
+            "code_sha256",
+        )
         if old[k] != new[k]
     ]
     if changed := [
         i for i in ids if i in old["images"] and old["images"][i]["id"] != new["images"][i]["id"]
     ]:
         problems.append(f"the image of {changed} differs")
+    if changed := [
+        i for i in ids if i in old["task_sha256"] and old["task_sha256"][i] != new["task_sha256"][i]
+    ]:
+        problems.append(f"the task entry of {changed} differs")
     if problems:
         raise ValueError(f"--rerun-of {rerun_of}: {'; '.join(problems)}")
     return old["git_commit"]

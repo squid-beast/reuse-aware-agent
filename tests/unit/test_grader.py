@@ -69,8 +69,10 @@ REAL_VERSION = metadata.version
 
 
 class FakeDocker:
-    # The docker CLI as the runner's _docker calls it, over a table of local images by reference;
-    # a pull moves an image from `registry` into it. A command in `failing` exits non-zero.
+    # The docker CLI as the runner's _docker calls it, over a table of local images by short
+    # name; a pull moves an image from `registry` into it. A command in `failing` exits non-zero.
+    # As the real one does (Docker 27.5), `image ls` matches only the short name, so a docker.io/
+    # name lists nothing, and `image inspect` takes either spelling.
     def __init__(self, local: dict[str, dict]) -> None:
         self.local = local
         self.registry: dict[str, dict] = {}
@@ -86,9 +88,9 @@ class FakeDocker:
         if command == "ls":
             return self.local[ref]["Id"] + "\n" if ref in self.local else ""
         if command == "inspect":
-            if ref not in self.local:
+            if (short := ref.removeprefix("docker.io/")) not in self.local:
                 raise subprocess.CalledProcessError(1, ["docker", *args])
-            return json.dumps([self.local[ref]])
+            return json.dumps([self.local[short]])
         if command == "pull":
             self.pull_timeouts.append(timeout)
             self.local[ref] = self.registry.pop(ref)
@@ -136,9 +138,11 @@ class FakeHarness:
             elif outcome == "timeout":
                 test_output += TIMEOUT_TAIL
             elif outcome == "error":
-                # Neither marker as the harness writes it: in the applied diff, and in the output
+                # Neither marker as the harness writes it: in the applied diff, which the log
+                # holds (a diff line that quotes the logger's whole line too), and in the output
                 # before its end.
                 instance_log += "Git diff before:\n+print('>>>>> Patch Apply Failed')\n"
+                instance_log += "+2026-11-29 09:41:02,000 - INFO - >>>>> Patch Apply Failed\n"
                 test_output += "Timeout error: 5 seconds exceeded.\nError creating container\n"
             (folder / "run_instance.log").write_text(instance_log, encoding="utf-8")
             (folder / "test_output.txt").write_text(test_output, encoding="utf-8")
@@ -423,6 +427,11 @@ def _stopped(repo: SimpleNamespace, mp: pytest.MonkeyPatch, tmp: Path) -> None:
     _edit(repo.run_dir / "manifest.json", lambda m: m.update(status="stopped", stopped_reason="x"))
 
 
+def _running(repo: SimpleNamespace, mp: pytest.MonkeyPatch, tmp: Path) -> None:
+    # A run still going, or one whose process died before its final manifest.
+    _edit(repo.run_dir / "manifest.json", lambda m: m.update(status="running", tasks={}))
+
+
 def _graded(repo: SimpleNamespace, mp: pytest.MonkeyPatch, tmp: Path) -> None:
     name = "anthropic__claude-haiku-5-5.r1-20261128T080000Z.json"
     _write_json(repo.run_dir / "grades" / name, {})
@@ -477,6 +486,7 @@ REFUSALS: dict[str, tuple[Case, type[Exception], str]] = {
     "not the x86_64 host": (_not_linux, RuntimeError, "x86_64 Linux host"),
     "lock held": (_lock_held, RuntimeError, "holds"),
     "stopped run": (_stopped, ValueError, "grade a final run"),
+    "running run": (_running, ValueError, "r1 is running (None): grade a final run"),
     "graded already": (_graded, ValueError, "graded already"),
     "low disk": (_low_disk, RuntimeError, "low disk"),
     "no preds entry": (_no_preds_entry, ValueError, f"no entry for ['{IDS[1]}']"),
@@ -585,21 +595,46 @@ def test_T23_rows_check_before_a_grade(case: str, repo: SimpleNamespace) -> None
     assert repo.harness.calls == []
 
 
-# (outcomes, exit code, whether a report is written, what the error names)
-FAILED_REPORTS: dict[str, tuple[dict[str, str], int, bool, str]] = {
-    "infra failure": ({IDS[0]: "infra"}, 0, True, f"{IDS[0]}: infra failure (out_of_memory)"),
-    "a task in no list": ({IDS[1]: "missing"}, 0, True, f"{IDS[1]}: in no result list"),
-    "a task in two lists": ({IDS[1]: "twice"}, 0, True, f"{IDS[1]}: in resolved_ids and error_ids"),
-    "an unexplained harness error": ({IDS[2]: "error"}, 0, True, f"{IDS[2]}: harness error"),
-    "exit 1": ({}, 1, True, "exited 1"),
-    "no report": ({}, 0, False, "no report"),
+# (outcomes, exit code, whether a report is written, the tasks whose patch is empty, what the
+# error names)
+FAILED_REPORTS: dict[str, tuple[dict[str, str], int, bool, tuple[str, ...], str]] = {
+    "infra failure": ({IDS[0]: "infra"}, 0, True, (), f"{IDS[0]}: infra failure (out_of_memory)"),
+    "a task in no list": ({IDS[1]: "missing"}, 0, True, (), f"{IDS[1]}: in no result list"),
+    "a task in two lists": (
+        {IDS[1]: "twice"},
+        0,
+        True,
+        (),
+        f"{IDS[1]}: in resolved_ids and error_ids",
+    ),
+    "an unexplained harness error": ({IDS[2]: "error"}, 0, True, (), f"{IDS[2]}: harness error"),
+    "a patch in empty_patch_ids": (
+        {IDS[0]: "empty"},
+        0,
+        True,
+        (),
+        f"{IDS[0]}: in empty_patch_ids with a patch",
+    ),
+    "an empty patch in resolved_ids": (
+        {IDS[1]: "resolved"},
+        0,
+        True,
+        (IDS[1],),
+        f"{IDS[1]}: in resolved_ids with an empty patch",
+    ),
+    "exit 1": ({}, 1, True, (), "exited 1"),
+    "no report": ({}, 0, False, (), "no report"),
 }
 
 
 @pytest.mark.parametrize("case", sorted(FAILED_REPORTS))
 def test_T23_report_checks(case: str, repo: SimpleNamespace) -> None:
-    outcomes, code, writes, pattern = FAILED_REPORTS[case]
+    outcomes, code, writes, empty, pattern = FAILED_REPORTS[case]
     repo.harness.outcomes, repo.harness.code, repo.harness.writes_report = outcomes, code, writes
+    preds = _read_json(repo.run_dir / "preds.json")
+    for iid in empty:
+        preds[iid]["model_patch"] = ""
+    _write_json(repo.run_dir / "preds.json", preds)
     with pytest.raises(RuntimeError, match=re.escape(pattern)):
         grader.grade(repo.run_dir)
     # grades/ stays empty, so a regrade can keep its one report; the rejected one is kept.
@@ -629,6 +664,19 @@ def test_T23_report_checks_name_a_repeat(
     assert len(list((repo.run_dir / "raw" / "harness" / "rejected").glob("*.json"))) == 3
 
 
+def test_T23_a_truncated_earlier_report_only_costs_the_repeat_note(
+    repo: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo.harness.outcomes = {IDS[0]: "infra"}
+    with pytest.raises(RuntimeError, match="run it again"):
+        grader.grade(repo.run_dir)
+    (earlier,) = (repo.run_dir / "raw" / "harness" / "rejected").glob("*.json")
+    earlier.write_text('{"resolved_ids": [', encoding="utf-8")
+    monkeypatch.setattr(grader, "_now", lambda: datetime(2026, 11, 29, 10, 0, tzinfo=UTC))
+    with pytest.raises(RuntimeError, match="run it again"):
+        grader.grade(repo.run_dir)
+
+
 def test_T23_report_checks_keep_one_clean_report(repo: SimpleNamespace) -> None:
     # A report no grade record names, left by a grade that ended before its checks.
     stray = repo.run_dir / "grades" / "anthropic__claude-haiku-5-5.r1-20261128T080000Z.json"
@@ -649,6 +697,38 @@ def test_T23_report_checks_keep_one_clean_report(repo: SimpleNamespace) -> None:
     # Graded once: the record's report is there.
     with pytest.raises(ValueError, match="graded already"):
         grader.grade(repo.run_dir)
+
+
+def test_T23_regrade_when_the_report_is_gone(repo: SimpleNamespace) -> None:
+    # The record names a report grades/ no longer holds, as after a deletion: graded again under
+    # a new grade id, and the old record replaced.
+    old_id = "r1-20261128T080000Z"
+    old = {
+        **_record_of([]),
+        "grade_id": old_id,
+        "report": f"grades/{MODEL.replace('/', '__')}.{old_id}.json",
+    }
+    _edit(repo.run_dir / "manifest.json", lambda m: m.update(grade=old))
+    record = grader.grade(repo.run_dir)
+    assert record == _record_of([]) and record["grade_id"] != old_id
+    assert _read_json(repo.run_dir / "manifest.json")["grade"] == record
+    assert sorted(p.name for p in (repo.run_dir / "grades").iterdir()) == [REPORT]
+
+
+def test_T23_failed_regrade_keeps_the_old_record(repo: SimpleNamespace) -> None:
+    # The record names a report grades/ no longer holds, and the regrade meets an infra failure:
+    # the old record stays, grades/ stays empty, the new report is kept as rejected.
+    old_id = "r1-20261128T080000Z"
+    report = f"grades/{MODEL.replace('/', '__')}.{old_id}.json"
+    old = {**_record_of([]), "grade_id": old_id, "report": report}
+    _edit(repo.run_dir / "manifest.json", lambda m: m.update(grade=old))
+    repo.harness.outcomes = {IDS[0]: "infra"}
+    with pytest.raises(RuntimeError, match="does not settle every task"):
+        grader.grade(repo.run_dir)
+    assert _read_json(repo.run_dir / "manifest.json")["grade"] == old
+    assert list((repo.run_dir / "grades").glob("*")) == []
+    rejected = repo.run_dir / "raw" / "harness" / "rejected"
+    assert [p.name for p in rejected.glob("*.json")] == [REPORT]
 
 
 def test_T24_image_names() -> None:
@@ -677,6 +757,14 @@ def test_T24_local_image(monkeypatch: pytest.MonkeyPatch) -> None:
         ("image", "inspect", ref),
     ]
     assert runner.local_image(_image(IDS[1])) is None
+    # mini-swe-agent's docker.io/ name: image ls lists it by its short name, which is all the
+    # real one matches, and inspect reads it under the name as given.
+    docker.calls.clear()
+    assert runner.local_image(f"docker.io/{ref}") == runner.local_image(ref)
+    assert docker.calls[:2] == [
+        ("image", "ls", "--quiet", "--no-trunc", ref),
+        ("image", "inspect", f"docker.io/{ref}"),
+    ]
     # A Docker failure is never taken for an absent image, which the gold check would pull.
     for failing in ("ls", "inspect"):
         docker.failing = {failing}
@@ -748,6 +836,59 @@ def test_T24_gold_check(
     }
 
 
+def test_T24_gold_check_records_every_verdict(repo: SimpleNamespace) -> None:
+    # A gold patch that does not apply is a harness error the patch explains, and an empty one
+    # is not run: both settle their task, are recorded in data/images.json and then named.
+    pinned, harness = copy.deepcopy(repo.pinned_rows), copy.deepcopy(repo.harness_rows)
+    for rows in (pinned, harness):
+        rows[2]["patch"] = ""
+    write_subset(pinned, grader.PINNED_ROWS.parent)
+    write_subset(harness, grader.HARNESS_ROWS.parent)
+    repo.harness.outcomes = {IDS[0]: "apply", IDS[2]: "empty"}
+    repo.images.unlink()
+    named = f"gold patch does not resolve: {[IDS[0], IDS[2]]}"
+    with pytest.raises(RuntimeError, match=re.escape(named)):
+        grader.gold_check()
+    written = _read_json(repo.images)
+    assert {iid: record["gold"] for iid, record in written["images"].items()} == {
+        IDS[0]: "error",
+        IDS[1]: "resolved",
+        IDS[2]: "empty_patch",
+    }
+
+
+def test_T24_gold_check_records_a_timed_out_gold_patch(repo: SimpleNamespace) -> None:
+    # A gold patch past the eval timeout is a harness error the patch explains: recorded, named.
+    repo.harness.outcomes = {IDS[0]: "timeout"}
+    repo.images.unlink()
+    named = f"gold patch does not resolve: {[IDS[0]]}"
+    with pytest.raises(RuntimeError, match=re.escape(named)):
+        grader.gold_check()
+    assert _read_json(repo.images)["images"][IDS[0]]["gold"] == "error"
+
+
+def test_T24_gold_check_refuses_another_image_than_the_agents(repo: SimpleNamespace) -> None:
+    # The harness's image is checked against the name mini-swe-agent starts the container from
+    # (its dataset rows carry no image field), before any pull: a gold check on another image
+    # would vouch for nothing the agent runs on.
+    repo.images.unlink()
+    rows = copy.deepcopy(repo.harness_rows)
+    other = {IDS[0]: "swebench/other-a:latest", IDS[2]: "swebench/other-b:latest"}
+    for row in rows:
+        row["image"] = other.get(row["instance_id"], row["image"])
+    write_subset(rows, grader.HARNESS_ROWS.parent)
+    # Absent locally, so a pull would be the next step.
+    repo.docker.registry.update({name: repo.docker.local[_image(i)] for i, name in other.items()})
+    with pytest.raises(RuntimeError) as raised:
+        grader.gold_check()
+    message = str(raised.value)
+    for iid, name in other.items():
+        assert f"{iid}: harness image {name} is not the agent's {_image(iid)}" in message
+    assert IDS[1] not in message
+    assert [c for c in repo.docker.calls if c[0] == "pull"] == []
+    assert repo.harness.calls == [] and not repo.images.exists()
+
+
 def _pull_fails(repo: SimpleNamespace, mp: pytest.MonkeyPatch, tmp: Path) -> None:
     absent = _image(IDS[2])
     repo.docker.registry[absent] = repo.docker.local.pop(absent)
@@ -802,3 +943,131 @@ def test_T24_gold_check_refusals(
         assert repo.docker.calls == [] and repo.harness.calls == []
     if case in ("low disk", "a pull fails"):
         assert repo.harness.calls == []
+
+
+# --- The untested cells of the completed state matrix (review pass 3, state-machines) ---
+
+
+# A regrade that fails keeps the old record, its report path and grades/ as they were; only the
+# rejected report moves aside.
+@pytest.mark.parametrize("case", sorted(FAILED_REPORTS))
+def test_T23_failed_regrade_keeps_the_old_record_for_each_failure(
+    case: str, repo: SimpleNamespace
+) -> None:
+    old = {**_record_of([]), "grade_id": "r1-20261128T080000Z", "report": "grades/gone.json"}
+    _edit(repo.run_dir / "manifest.json", lambda m: m.update(grade=old))
+    outcomes, code, writes, empty, pattern = FAILED_REPORTS[case]
+    repo.harness.outcomes, repo.harness.code, repo.harness.writes_report = outcomes, code, writes
+    for iid in empty:
+        _edit(repo.run_dir / "preds.json", lambda p, i=iid: p[i].update(model_patch=""))
+    with pytest.raises(RuntimeError, match=re.escape(pattern)):
+        grader.grade(repo.run_dir)
+    assert _read_json(repo.run_dir / "manifest.json")["grade"] == old
+    assert list((repo.run_dir / "grades").glob("*")) == []
+    rejected = repo.run_dir / "raw" / "harness" / "rejected"
+    assert sorted(p.name for p in rejected.glob("*.json")) == ([REPORT] if writes else [])
+
+
+def test_T23_repeat_note_compares_the_newest_rejected_report(
+    repo: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for hour, failing in ((9, IDS[0]), (10, IDS[1])):
+        repo.harness.outcomes = {failing: "infra"}
+        monkeypatch.setattr(grader, "_now", lambda h=hour: datetime(2026, 11, 29, h, 0, tzinfo=UTC))
+        with pytest.raises(RuntimeError, match="run it again"):
+            grader.grade(repo.run_dir)
+    repo.harness.outcomes = {IDS[0]: "infra"}
+    monkeypatch.setattr(grader, "_now", lambda: datetime(2026, 11, 29, 11, 0, tzinfo=UTC))
+    with pytest.raises(RuntimeError, match="run it again") as raised:
+        grader.grade(repo.run_dir)
+    assert "same tasks" not in str(raised.value)
+
+
+def test_T23_regrade_moves_a_stray_beside_a_gone_record(repo: SimpleNamespace) -> None:
+    old_id = "r1-20261128T080000Z"
+    report = f"grades/{MODEL.replace('/', '__')}.{old_id}.json"
+    _edit(
+        repo.run_dir / "manifest.json",
+        lambda m: m.update(grade={**_record_of([]), "grade_id": old_id, "report": report}),
+    )
+    stray = repo.run_dir / "grades" / "anthropic__claude-haiku-5-5.r1-20261128T090000Z.json"
+    _write_json(stray, {})
+    record = grader.grade(repo.run_dir)
+    assert sorted(p.name for p in (repo.run_dir / "grades").iterdir()) == [REPORT]
+    rejected = repo.run_dir / "raw" / "harness" / "rejected"
+    assert sorted(p.name for p in rejected.iterdir()) == [stray.name]
+    assert _read_json(repo.run_dir / "manifest.json")["grade"] == record
+
+
+# Pinned absent on purpose: grade never reads data/images.json's gold verdict. make run refuses a
+# task without a resolved gold verdict (runner._images), so one here would be a second, staler gate.
+GOLD_VERDICTS = {
+    "unresolved": lambda data: data["images"][IDS[1]].update(gold="unresolved"),
+    "error": lambda data: data["images"][IDS[1]].update(gold="error"),
+    "empty_patch": lambda data: data["images"][IDS[1]].update(gold="empty_patch"),
+    "no_record": lambda data: data["images"].pop(IDS[1]),
+}
+
+
+@pytest.mark.parametrize("case", sorted(GOLD_VERDICTS))
+def test_T23_grade_reads_no_gold_verdict(case: str, repo: SimpleNamespace) -> None:
+    _edit(repo.images, GOLD_VERDICTS[case])
+    assert grader.grade(repo.run_dir) == _record_of([])
+    assert len(repo.harness.calls) == 1
+
+
+def test_T23_grade_without_data_images_json_refuses(repo: SimpleNamespace) -> None:
+    repo.images.unlink()
+    before = _files(repo.run_dir), (repo.run_dir / "manifest.json").read_bytes()
+    with pytest.raises(FileNotFoundError, match="images.json"):
+        grader.grade(repo.run_dir)
+    assert repo.harness.calls == []
+    assert (_files(repo.run_dir), (repo.run_dir / "manifest.json").read_bytes()) == before
+
+
+# A gold check that fails after it began leaves the earlier data/images.json byte for byte.
+@pytest.mark.parametrize("case", ["an infra failure", "a task with no verdict", "exit 2"])
+def test_T24_failed_gold_check_keeps_the_earlier_record(
+    case: str, repo: SimpleNamespace, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    before = repo.images.read_bytes()
+    setup, error, pattern = GOLD_REFUSALS[case]
+    setup(repo, monkeypatch, tmp_path)
+    with pytest.raises(error, match=re.escape(pattern)):
+        grader.gold_check()
+    assert repo.images.read_bytes() == before
+
+
+def test_T23_grade_refuses_an_absent_local_image(repo: SimpleNamespace) -> None:
+    del repo.docker.local[_image(IDS[0])]
+    before = _files(repo.run_dir), (repo.run_dir / "manifest.json").read_bytes()
+    with pytest.raises(RuntimeError, match=re.escape(IDS[0])):
+        grader.grade(repo.run_dir)
+    assert repo.harness.calls == []
+    assert (_files(repo.run_dir), (repo.run_dir / "manifest.json").read_bytes()) == before
+
+
+def test_T24_gold_check_records_a_changed_image_id(repo: SimpleNamespace) -> None:
+    repo.docker.local[_image(IDS[0])]["Id"] = "sha256:" + "e" * 64
+    grader.gold_check()
+    assert _read_json(repo.images)["images"][IDS[0]]["id"] == "sha256:" + "e" * 64
+
+
+def test_T24_gold_check_records_the_digests_found(repo: SimpleNamespace) -> None:
+    repo.docker.local[_image(IDS[0])]["RepoDigests"] = []
+    grader.gold_check()
+    assert _read_json(repo.images)["images"][IDS[0]]["repo_digests"] == []
+
+
+def test_T24_gold_check_records_rewritten_rows(repo: SimpleNamespace) -> None:
+    for rows, path in (
+        (repo.pinned_rows, grader.PINNED_ROWS),
+        (repo.harness_rows, grader.HARNESS_ROWS),
+    ):
+        rows = copy.deepcopy(rows)
+        rows[0]["hints_text"] = "Later."
+        write_subset(rows, path.parent)
+    grader.gold_check()
+    written = _read_json(repo.images)
+    assert written["rows_sha256"] == _sha256(grader.HARNESS_ROWS)
+    assert written["pinned_rows_sha256"] == _sha256(grader.PINNED_ROWS)

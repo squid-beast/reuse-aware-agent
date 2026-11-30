@@ -9,8 +9,8 @@ setup:
 	uv run pre-commit install
 
 lint:
-	uv run ruff check .
-	uv run ruff format --check .
+	uv run --no-sync ruff check .
+	uv run --no-sync ruff format --check .
 
 fmt:
 	uv run ruff check --fix .
@@ -20,8 +20,8 @@ fmt:
 # The old junit file goes first, so a run that writes none fails instead of reusing stale results.
 test:
 	rm -f reports/junit.xml
-	uv run pytest --junitxml=reports/junit.xml; code=$$?; \
-	uv run python -m eval.report status --suite unit && exit $$code
+	uv run --no-sync pytest --junitxml=reports/junit.xml; code=$$?; \
+	uv run --no-sync python -m eval.report status --suite unit && exit $$code
 
 # This machine's integration tests; the x86_64 host's own are make test-host's.
 test-integration:
@@ -34,38 +34,38 @@ test-integration:
 test-host:
 	@test "$$(uname -sm)" = "Linux x86_64" || { echo "make test-host runs on the x86_64 Linux host only" >&2; exit 1; }
 	rm -f reports/junit-host.xml
-	uv run pytest -m integration tests/integration/test_host.py --junitxml=reports/junit-host.xml; code=$$?; \
-	uv run python -m eval.report status --suite host && exit $$code
+	uv run --no-sync pytest -m integration tests/integration/test_host.py --junitxml=reports/junit-host.xml; code=$$?; \
+	uv run --no-sync python -m eval.report status --suite host && exit $$code
 
 # Paid: only after the owner's go-ahead. The first task of data/tasks.json; run id smoke-v1 unless RUN is set.
 smoke:
-	uv run python -m integrations.runner run --variant baseline --run-id $(or $(RUN),smoke-v1) --smoke
+	uv run --no-sync python -m integrations.runner run --variant baseline --run-id $(or $(RUN),smoke-v1) --smoke
 
 # Paid: only after the owner's go-ahead. RUN required; VARIANT, INSTANCES=a,b and RERUN_OF=<run id> optional.
 run:
 	$(need-run)
-	uv run python -m integrations.runner run --variant $(VARIANT) --run-id $(RUN) $(if $(INSTANCES),--instances $(INSTANCES)) $(if $(RERUN_OF),--rerun-of $(RERUN_OF))
+	uv run --no-sync python -m integrations.runner run --variant $(VARIANT) --run-id $(RUN) $(if $(INSTANCES),--instances $(INSTANCES)) $(if $(RERUN_OF),--rerun-of $(RERUN_OF))
 
 # Read-only and lock-free: any machine, also while the run goes on.
 status:
 	$(need-run)
-	uv run python -m integrations.runner status --run-id $(RUN)
+	uv run --no-sync python -m integrations.runner status --run-id $(RUN)
 
 grade:
 	$(need-run)
-	uv run python -m integrations.grader grade --run-id $(RUN)
+	uv run --no-sync python -m integrations.grader grade --run-id $(RUN)
 
 # Pulls each missing task image once, grades the gold patches, writes data/images.json.
 check-images:
-	uv run python -m integrations.grader gold
+	uv run --no-sync python -m integrations.grader gold
 
 # On the host, where the trajectories are: appends a final, graded run's rows to results/ once.
 eval:
 	$(need-run)
-	uv run python -m eval.metrics --run-dir runs/$(RUN)
+	uv run --no-sync python -m eval.metrics --run-dir runs/$(RUN)
 
 report:
-	uv run python -m eval.report
+	uv run --no-sync python -m eval.report
 
 # Needs network (GitHub, Hugging Face); resumable through .cache/golden.
 tasks:
@@ -79,4 +79,4 @@ blocks:
 # The datasets from the committed blocks and the pinned rows, and the harness rows of ADR 0003
 # (Hugging Face): no clone, no model. The run host uses this, so its hardware cannot change a top 5.
 datasets:
-	uv run python -m data.make_dataset --tasks data/tasks.json --datasets-only
+	uv run --no-sync python -m data.make_dataset --tasks data/tasks.json --datasets-only

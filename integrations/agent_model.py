@@ -34,6 +34,15 @@ from minisweagent.models.utils.cache_control import set_cache_control
 STOP_REASONS: list[str] = []
 # Wakes backoff_sleep. Set by request_stop, and after a signal by whoever watches STOP_REASONS.
 STOP = threading.Event()
+# A key, account or model the provider refuses (401, 402, 403, 404 on Anthropic, as LiteLLM
+# 1.109.1 maps them): every later task fails the same way, so each requests the provider stop.
+# None is retried or booked as maybe billed in complete().
+_REFUSED = (
+    llm.litellm.AuthenticationError,
+    llm.litellm.PaymentRequiredError,
+    llm.litellm.PermissionDeniedError,
+    llm.litellm.NotFoundError,
+)
 # LitellmModelConfig's default (minisweagent/models/litellm_model.py lines 40-43).
 _OBSERVATION_TEMPLATE = (
     "{% if output.exception_info %}<exception>{{output.exception_info}}</exception>\n{% endif %}"
@@ -88,8 +97,10 @@ class AdapterModel:
 
     Duck-typed to mini-swe-agent's Model protocol, as its test models are. Every request goes
     through integrations.llm.complete with the bash tool, so it is capped, booked in calls.jsonl
-    and retried only there (at most 3 attempts); there is no retry above it. `completion` is for
-    tests; mini-swe-agent's get_model passes none.
+    and retried only there (at most 3 attempts); there is no retry above it. The spend cap, an
+    adapter or host fault, a retryable provider error after those attempts and a provider
+    refusal of the key, account or model each request a stop (spend_cap, error, provider) before
+    the error ends the task. `completion` is for tests; mini-swe-agent's get_model passes none.
     """
 
     def __init__(self, *, completion: Callable[..., Any] | None = None, **kwargs: Any) -> None:
@@ -148,10 +159,17 @@ class AdapterModel:
         except llm.SpendCapExceeded:
             request_stop("spend_cap")
             raise
-        except (ValueError, MissingEnv, llm.CostUnknown, llm.MissingUsage):
-            # A fault of the adapter or the host, not of the task: every later task would fail
-            # the same way after its container started.
+        except (ValueError, MissingEnv, OSError, llm.CostUnknown, llm.MissingUsage):
+            # A fault of the adapter or the host, not of the task (OSError: an unreadable folder
+            # under runs/, a failed calls.jsonl append): every later task would fail the same way
+            # after its container started.
             request_stop("error")
+            raise
+        except (*llm._RETRYABLE, *_REFUSED):
+            # A retryable error is raised only once complete()'s attempts are used up: the
+            # provider is out, and every later task would meet the same outage, one task at a
+            # time. A refusal is raised at once and would meet every later task too.
+            request_stop("provider")
             raise
         # The value complete() checked and wrote as this call's cost_usd, so instance_cost and
         # calls.jsonl agree.

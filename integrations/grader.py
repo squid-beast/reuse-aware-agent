@@ -5,7 +5,6 @@ import os
 import re
 import subprocess
 import sys
-import tomllib
 from collections import Counter
 from datetime import UTC, datetime
 from importlib import metadata
@@ -49,8 +48,12 @@ _SETTLED = ("resolved_ids", "unresolved_ids", "error_ids", "empty_patch_ids")
 # The only harness errors that are the patch's: swebench 5.0.2's run_instance.log line when no
 # command applies the patch (harness/run_evaluation.py line 332, in the format of logger.py line
 # 41), and what it appends to test_output.txt when the eval script runs past its timeout (line
-# 376). Anchored, so a patch or a test output that quotes them is no match.
-_APPLY_FAILED = re.compile(r"^\S+ \S+ - INFO - >>>>> Patch Apply Failed", re.MULTILINE)
+# 376). Anchored, so a patch or a test output that quotes them is no match: the log line on the
+# logger's timestamp (asctime's default format), which no line of the applied diff the same log
+# holds can start with, as a diff line starts with +, - or a space.
+_APPLY_FAILED = re.compile(
+    r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d{3} - INFO - >>>>> Patch Apply Failed", re.MULTILINE
+)
 _TIMED_OUT = re.compile(r"\n\nTimeout error: \d+ seconds exceeded\.\Z")
 # A task image is 1.1-1.5 GB compressed: 30 minutes is under 1 MB/s.
 PULL_TIMEOUT_S = 1800
@@ -160,7 +163,7 @@ def grade(run_dir: Path) -> dict:
             raise
         manifest["grade"] = {
             "grade_id": grade_id,
-            "swebench": _locked_version("swebench"),
+            "swebench": runner._locked()["swebench"],
             "dataset": HARNESS_DATASET,
             "revision": HARNESS_REVISION,
             "rows_sha256": runner._sha256(HARNESS_ROWS),
@@ -179,10 +182,12 @@ def gold_check() -> dict:
     """Pull each missing task image once, grade the gold patches, write data/images.json; return
     its content.
 
-    First the host, the lock and check_rows for the tasks of data/tasks.json; then per task the
-    free space, and a pull when its image is absent. The harness report must settle every task
-    as a grade's must, else RuntimeError and data/images.json is not written. After writing it,
-    RuntimeError names the tasks whose gold patch does not resolve, which the runner refuses.
+    First the host, the lock, check_rows for the tasks of data/tasks.json and each harness image
+    against the name mini-swe-agent starts its container from (RuntimeError naming each
+    mismatch, before any pull); then per task the free space, and a pull when its image is
+    absent. The harness report must settle every task as a grade's must, else RuntimeError and
+    data/images.json is not written. After writing it, RuntimeError names the tasks whose gold
+    patch does not resolve, which the runner refuses.
     """
     runner.require_host()
     lock = runner.hold_lock()
@@ -196,6 +201,21 @@ def gold_check() -> dict:
             "pinned_rows_sha256": runner._sha256(PINNED_ROWS),
         }
         rows = {row["instance_id"]: row for row in harness}
+        # The name mini-swe-agent starts the container from (the agent's dataset rows carry no
+        # image field), before any pull: a check of another image vouches for nothing the agent
+        # runs on.
+        agent = {
+            iid: runner.get_swebench_docker_image_name({"instance_id": iid}).removeprefix(
+                "docker.io/"
+            )
+            for iid in ids
+        }
+        if other := [
+            f"{iid}: harness image {rows[iid]['image']} is not the agent's {agent[iid]}"
+            for iid in ids
+            if rows[iid]["image"] != agent[iid]
+        ]:
+            raise RuntimeError(f"{'; '.join(other)}: nothing is pulled or graded")
         local = {}
         for iid in ids:
             if (free := runner.free_gb()) < runner.MIN_FREE_GB:
@@ -247,7 +267,7 @@ def gold_check() -> dict:
             },
             **graded,
             "revision": HARNESS_REVISION,
-            "swebench": _locked_version("swebench"),
+            "swebench": runner._locked()["swebench"],
         }
         runner.write_json(IMAGES, checked)
         if failed := [iid for iid in ids if checked["images"][iid]["gold"] != "resolved"]:
@@ -315,7 +335,7 @@ def _harness(argv: list[str], cwd: Path, env: dict[str, str], log: Path) -> int:
         raise FileNotFoundError(
             f"no {argv[0]}: uv sync --frozen --no-group embeddings --group harness"
         )
-    if (installed := metadata.version("swebench")) != (locked := _locked_version("swebench")):
+    if (installed := metadata.version("swebench")) != (locked := runner._locked()["swebench"]):
         raise RuntimeError(
             f"swebench {installed} is installed, uv.lock has {locked}: uv sync --frozen "
             "--no-group embeddings --group harness"
@@ -419,11 +439,6 @@ def _rows(path: Path) -> list[dict]:
 def _cell(row: dict, column: str) -> object:
     value = row[column]
     return json.loads(value) if column in _TEST_LISTS and isinstance(value, str) else value
-
-
-def _locked_version(name: str) -> str:
-    lock = tomllib.loads(runner.UV_LOCK.read_text(encoding="utf-8"))
-    return {package["name"]: package["version"] for package in lock["package"]}[name]
 
 
 def _move(path: Path, folder: Path) -> None:
