@@ -2,6 +2,7 @@
 
 Newest first. One line per task: date · what changed.
 
+- 2026-11-30 · Add run tfidf-v1 (PR 8): 30 tasks, final, graded with swebench 5.0.2 on the ADR 0003 rows; not evaluated until the owner decides Q10 and Q11
 - 2026-11-30 · Update README and paper for the baseline run: the README gets the host run commands and the workspace-key note, and the paper's method says the baseline ran
 - 2026-11-30 · Add baseline run results: runs/baseline-v1 (30 tasks, final, graded with swebench 5.0.2 on the ADR 0003 rows) and its rows in results/; the numbers are in the README results table
 - 2026-11-29 · Add smoke run and set limits: runs/smoke-v1 (the first task of data/tasks.json, sphinx-doc__sphinx-9591, graded; T27 passes); Gate A sets agent.step_limit 100 (the binding limit) and agent.cost_limit 0.5 (a safety net) in config/mini.yaml for every variant, since 3 × the smoke's cost would have bound before the step limit; model.max_tokens stays 4096 (no truncated answer). Two earlier smoke attempts stopped at their first call with a 400 (the API key was not scoped to a workspace), booked nothing and are kept outside the repo
