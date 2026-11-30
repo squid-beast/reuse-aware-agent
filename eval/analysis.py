@@ -10,6 +10,7 @@ import csv
 import json
 import math
 import statistics
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -146,7 +147,8 @@ def render(inputs: Inputs) -> str:
         headline(inputs),
         "## Pre-registered checks",
         _checks_table(inputs, s),
-        _pairs(inputs),
+        "## Paired tests",
+        _paired_table(inputs),
         "## Cost",
         _cost_table(s),
         _extra(inputs, s),
@@ -164,12 +166,52 @@ def render(inputs: Inputs) -> str:
     return "\n\n".join(p for p in parts if p)
 
 
-def _ready(inputs: Inputs) -> bool:
+def exact_p(a: int, b: int) -> float:
+    """Return the exact two-sided p of `a` against `b` under a fair coin: 1.0 when both are 0.
+
+    The sign test on the tasks whose reuse recall went up (a) or down (b), and the exact McNemar
+    test on the tasks only one of two runs resolved: both are this binomial test.
+    """
+    tail = sum(math.comb(a + b, k) for k in range(min(a, b) + 1))
+    return min(1.0, 2 * tail / 2 ** (a + b))
+
+
+def paired(inputs: Inputs, variant: str) -> dict[str, float] | None:
+    """Return `variant` against the baseline, task by task; None until both have every task, graded.
+
+    up, down and same count the tasks whose reuse recall went up, down or stayed (a task with no
+    recall in either run is left out), recall_p is their sign test; both, only_base, only_run and
+    neither count the tasks each resolved, resolved_p is the exact McNemar test.
+    """
+    if not _ready(inputs, ("baseline", variant)):
+        return None
+    b, v = inputs.runs["baseline"], inputs.runs[variant]
+    pairs = [
+        (float(b[t]["reuse_recall"]), float(v[t]["reuse_recall"]))
+        for t in b
+        if b[t]["reuse_recall"] != "" and v[t]["reuse_recall"] != ""
+    ]
+    up, down = sum(y > x for x, y in pairs), sum(y < x for x, y in pairs)
+    won = Counter((b[t]["outcome"] == "resolved", v[t]["outcome"] == "resolved") for t in b)
+    return {
+        "up": up,
+        "down": down,
+        "same": len(pairs) - up - down,
+        "recall_p": exact_p(up, down),
+        "both": won[True, True],
+        "only_base": won[True, False],
+        "only_run": won[False, True],
+        "neither": won[False, False],
+        "resolved_p": exact_p(won[True, False], won[False, True]),
+    }
+
+
+def _ready(inputs: Inputs, variants: tuple[str, ...] = ("baseline", JUDGED)) -> bool:
     n = len(inputs.tasks)
     return all(
         len(rows := inputs.runs.get(v, {})) == n
         and not any(r["outcome"] in UNGRADED for r in rows.values())
-        for v in ("baseline", JUDGED)
+        for v in variants
     )
 
 
@@ -218,28 +260,59 @@ def _checks_table(inputs: Inputs, s: dict[str, dict]) -> str:
         )
 
     tie = "Fewer than the baseline's; a tie at 0 is not testable"
+    p = paired(inputs, JUDGED)
     rows = [
         ("E01", "Resolved tasks", "At least the baseline's count minus 1", *cells(resolved)),
         ("E02", "Mean reuse recall", "Higher than the baseline's", *cells(_recall)),
         ("E03", "Near-duplicate new functions", tie, *cells(lambda x: f"{x['near']:.0f}")),
         ("E04", "Input tokens / USD / steps per task", "Reported", *cells(per_task)),
     ]
-    header = ("ID", "Measure", "Pass rule", *(f"`{RUNS[v]}`" for v in order), "Status")
-    return _table(header, [(*r, status.get(r[0], "not run")) for r in rows])
-
-
-def _pairs(inputs: Inputs) -> str:
-    if not _ready(inputs):
-        return ""
-    b, j = inputs.runs["baseline"], inputs.runs[JUDGED]
-    won = {t: (b[t]["outcome"] == "resolved", j[t]["outcome"] == "resolved") for t in b}
-    pairs = ((True, True), (True, False), (False, True), (False, False))
-    count = {k: sum(v == k for v in won.values()) for k in pairs}
-    return (
-        f"Task by task, against `{RUNS['baseline']}`: both resolved {count[(True, True)]}, "
-        f"only the baseline {count[(True, False)]}, only `{RUNS[JUDGED]}` "
-        f"{count[(False, True)]}, neither {count[(False, False)]}."
+    tests = {
+        "E01": f"McNemar exact p {p['resolved_p']:.3f}" if p else NA,
+        "E02": f"sign test p {p['recall_p']:.3f}" if p else NA,
+    }
+    header = (
+        "ID",
+        "Measure",
+        "Pass rule",
+        *(f"`{RUNS[v]}`" for v in order),
+        "Paired test",
+        "Status",
     )
+    return _table(header, [(*r, tests.get(r[0], NA), status.get(r[0], "not run")) for r in rows])
+
+
+def _paired_table(inputs: Inputs) -> str:
+    rows = []
+    for v in LISTS:
+        if (p := paired(inputs, v)) is None:
+            continue
+        rows.append(
+            (
+                f"`{RUNS[v]}`",
+                " / ".join(f"{p[k]:.0f}" for k in ("up", "down", "same")),
+                f"{p['recall_p']:.3f}",
+                " / ".join(f"{p[k]:.0f}" for k in ("both", "only_base", "only_run", "neither")),
+                f"{p['resolved_p']:.3f}",
+            )
+        )
+    note = (
+        f"Each list run against `{RUNS['baseline']}`, task by task. Reuse recall went up, down or "
+        "stayed the same on each task (a task with no recall in either run is left out); the "
+        "exact two-sided sign test asks whether the tasks that changed lean one way. Resolved "
+        "counts the tasks both runs, only the baseline, only the list run and neither resolved; "
+        "the exact two-sided McNemar test asks the same of the tasks only one resolved. E01 to "
+        "E04 keep their pre-registered pass rules; these p values stand beside them, at n = "
+        f"{len(inputs.tasks)} tasks."
+    )
+    header = (
+        "Run",
+        "Recall up / down / same",
+        "Sign test p",
+        "Resolved both / only baseline / only run / neither",
+        "McNemar exact p",
+    )
+    return f"{note}\n\n{_table(header, rows)}" if rows else NA
 
 
 def _cost_table(s: dict[str, dict]) -> str:

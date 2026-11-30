@@ -12,14 +12,21 @@ Reuse recall went from 0.72 to 0.65 and near-duplicates from 0 to 0, while the r
 
 ## Pre-registered checks
 
-| ID | Measure | Pass rule | `baseline-v1` | `embeddings-v1` | `tfidf-v1` | Status |
-| --- | --- | --- | --- | --- | --- | --- |
-| E01 | Resolved tasks | At least the baseline's count minus 1 | 18 of 30 | 17 of 30 | 20 of 30 | pass |
-| E02 | Mean reuse recall | Higher than the baseline's | 0.72 | 0.65 | 0.69 | fail |
-| E03 | Near-duplicate new functions | Fewer than the baseline's; a tie at 0 is not testable | 0 | 0 | 0 | not testable |
-| E04 | Input tokens / USD / steps per task | Reported | 70,448 / 0.0038 / 9.1 | 84,518 / 0.0044 / 9.4 | 89,592 / 0.0045 / 9.6 | pass |
+| ID | Measure | Pass rule | `baseline-v1` | `embeddings-v1` | `tfidf-v1` | Paired test | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| E01 | Resolved tasks | At least the baseline's count minus 1 | 18 of 30 | 17 of 30 | 20 of 30 | McNemar exact p 1.000 | pass |
+| E02 | Mean reuse recall | Higher than the baseline's | 0.72 | 0.65 | 0.69 | sign test p 0.625 | fail |
+| E03 | Near-duplicate new functions | Fewer than the baseline's; a tie at 0 is not testable | 0 | 0 | 0 | n/a | not testable |
+| E04 | Input tokens / USD / steps per task | Reported | 70,448 / 0.0038 / 9.1 | 84,518 / 0.0044 / 9.4 | 89,592 / 0.0045 / 9.6 | n/a | pass |
 
-Task by task, against `baseline-v1`: both resolved 17, only the baseline 1, only `embeddings-v1` 0, neither 12.
+## Paired tests
+
+Each list run against `baseline-v1`, task by task. Reuse recall went up, down or stayed the same on each task (a task with no recall in either run is left out); the exact two-sided sign test asks whether the tasks that changed lean one way. Resolved counts the tasks both runs, only the baseline, only the list run and neither resolved; the exact two-sided McNemar test asks the same of the tasks only one resolved. E01 to E04 keep their pre-registered pass rules; these p values stand beside them, at n = 30 tasks.
+
+| Run | Recall up / down / same | Sign test p | Resolved both / only baseline / only run / neither | McNemar exact p |
+| --- | --- | --- | --- | --- |
+| `tfidf-v1` | 3 / 3 / 24 | 1.000 | 18 / 0 / 2 / 10 | 0.500 |
+| `embeddings-v1` | 1 / 3 / 26 | 0.625 | 17 / 1 / 0 / 12 | 1.000 |
 
 ## Cost
 

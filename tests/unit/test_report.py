@@ -410,7 +410,12 @@ def test_T17_analysis_checks_headline_and_tasks(tmp_path: Path) -> None:
         "0.0100 / 0.0200 / 0.0200 |"
     ) in block
     assert "| psf/requests | Requests: another bug. | 1 | TF-IDF | ✗ / ✓ / ✗ |" in block
-    assert "both resolved 1, only the baseline 0, only `embeddings-v1` 0, neither 1." in block
+    # Paired, against the baseline: embeddings' recall rose on one task and held on the other,
+    # tfidf's fell on one; tfidf and the baseline each resolved a task the other did not.
+    assert "| `tfidf-v1` | 0 / 1 / 1 | 1.000 | 0 / 1 / 1 / 0 | 1.000 |" in block
+    assert "| `embeddings-v1` | 1 / 0 / 1 | 1.000 | 1 / 0 / 0 / 1 | 1.000 |" in block
+    assert "| 1 of 2 | 1 of 2 | 1 of 2 | McNemar exact p 1.000 | pass |" in block
+    assert "| 0.75 | 1.00 | 0.25 | sign test p 1.000 | pass |" in block
     assert "`embeddings-v1` +500 input tokens and +0.0100 USD" in block
 
 
@@ -471,11 +476,47 @@ def test_T17_analysis_waits_for_both_graded_runs() -> None:
     assert analysis.headline(alone) == analysis.HEADLINE_BLANK
     assert (
         "| E01 | Resolved tasks | At least the baseline's count minus 1 | 2 of 2 | n/a | n/a "
-        "| not run |" in analysis.render(alone)
+        "| n/a | not run |" in analysis.render(alone)
     )
     ungraded = _inputs(baseline, [_row(ANALYSIS_TASKS[0], "patch_error"), _row(ANALYSIS_TASKS[1])])
     assert analysis.checks(ungraded) == {}
     assert analysis.headline(ungraded) == analysis.HEADLINE_BLANK
+
+
+@pytest.mark.parametrize(
+    ("a", "b", "p"),
+    [
+        # embeddings-v1 against baseline-v1: recall up on 1 task, down on 3.
+        (1, 3, 0.625),
+        (3, 1, 0.625),
+        (0, 5, 0.0625),
+        (1, 9, 0.021484375),
+        (2, 2, 1.0),
+        # No task changed, or one did: nothing to test.
+        (0, 0, 1.0),
+        (1, 0, 1.0),
+    ],
+)
+def test_T17_exact_paired_p(a: int, b: int, p: float) -> None:
+    assert analysis.exact_p(a, b) == pytest.approx(p, abs=1e-12)
+
+
+def test_T17_paired_counts_skip_tasks_without_recall() -> None:
+    baseline = [_row(ANALYSIS_TASKS[0], recall=""), _row(ANALYSIS_TASKS[1], "unresolved", "0.5")]
+    judged = [_row(ANALYSIS_TASKS[0], "unresolved", "1.0"), _row(ANALYSIS_TASKS[1], recall="0.0")]
+    got = analysis.paired(_inputs(baseline, judged), analysis.JUDGED)
+    assert got == {
+        "up": 0,
+        "down": 1,
+        "same": 0,
+        "recall_p": 1.0,
+        "both": 0,
+        "only_base": 1,
+        "only_run": 1,
+        "neither": 0,
+        "resolved_p": 1.0,
+    }
+    assert analysis.paired(_inputs(baseline, None), analysis.JUDGED) is None
 
 
 def test_T17_analysis_notes_must_match_tasks(tmp_path: Path) -> None:
