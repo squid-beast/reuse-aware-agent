@@ -9,11 +9,18 @@ from collections import Counter
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
+from eval import analysis
 from eval.metrics import OUTCOMES
 
 ROOT = Path(__file__).resolve().parent.parent
 STATUS_FILE = Path("reports/test-status.json")
-JUNIT = {"unit": Path("reports/junit.xml"), "integration": Path("reports/junit-integration.xml")}
+# One status column per suite: a suite run on one machine never replaces another machine's
+# results (update_status replaces a suite whole), so the x86_64 host's tests have their own.
+JUNIT = {
+    "unit": Path("reports/junit.xml"),
+    "integration": Path("reports/junit-integration.xml"),
+    "host": Path("reports/junit-host.xml"),
+}
 RUNS_CSV = Path("results/runs.csv")
 REUSE_CSV = Path("results/reuse.csv")
 NO_RUNS = "No runs yet."
@@ -132,11 +139,14 @@ TEST_CASES: list[tuple[str, str, str, str, str]] = [
         "T12",
         "LLM adapter",
         "A fake model call that always fails (two timeouts, then a server error); each "
-        "retryable error once; a spend cap with room for one attempt",
+        "retryable error once; rejections with and without `Retry-After`; a spend cap with room "
+        "for one attempt",
         "Retries stop at the cap",
-        "At most 3 attempts, then the error is raised; each timeout or dropped connection adds "
-        "its worst case to `unpriced.jsonl`, a rate limit nothing; a retry past `SPEND_CAP_USD` "
-        "is refused",
+        "At most 3 attempts, then the error is raised; waits of 2 s and 4 s after a timeout, "
+        "dropped connection (also an httpx `ReadError` or `RemoteProtocolError` behind a server "
+        "error) or Cloudflare 520, 522 or 524 (`APIError`), else 30 s and 90 s or a "
+        "longer `Retry-After` up to 300 s; each of those three adds its worst case to "
+        "`unpriced.jsonl`, a rate limit nothing; a retry past `SPEND_CAP_USD` is refused",
     ),
     (
         "T13",
@@ -184,6 +194,101 @@ TEST_CASES: list[tuple[str, str, str, str, str]] = [
         "A 2-row sample `results/runs.csv`",
         "`make report` on a 2-row sample `runs.csv` produces the expected results table",
         "Table equals the expected one",
+    ),
+    (
+        "T19",
+        "Agent model",
+        "mini-swe-agent's agent loop with the repo model class, a fake model call (one reply "
+        "without a tool call) and a fake environment; the module imported in a clean subprocess",
+        "Every model call goes through the adapter, with the bash tool",
+        "`api_calls` equals the task's `calls.jsonl` rows and `instance_cost` their cost; "
+        "messages reach the call without `extra`, the last one cache-marked; a stop or the spend "
+        "cap ends the task with a status that is no agent outcome; the cap, an adapter fault, "
+        "a provider error after the retries and a refused key, account or model (raised once, "
+        "no retry) request a stop; dropped keys raise; the config folder is set before "
+        "mini-swe-agent loads",
+    ),
+    (
+        "T20",
+        "LLM adapter",
+        "Calls with and without tools; a cap between their worst cases; tools with the cache on; "
+        "spend files read and written",
+        "Tools reach the call and the cap; the lock guards the spend files",
+        "Only a call with tools passes them; the schema counts in the worst case; ValueError with "
+        "the cache; every append and spend read holds the lock",
+    ),
+    (
+        "T21",
+        "Run config",
+        "`config/mini.yaml` and broken copies of it",
+        "Only keys mini-swe-agent reads; no sampling parameter, secret or mount",
+        "The file passes; only the listed keys differ from upstream's file and the templates are "
+        "equal; each broken copy raises",
+    ),
+    (
+        "T22",
+        "Runner",
+        "A temporary checkout, a fake task process with the real model class, a signal mid-run "
+        "or after the last call, a spend-cap hit, a provider outage, a changed image, low disk, a "
+        "failing, exiting or never-started task, a held lock, a crashed run, runs in `results/`",
+        "Unsafe starts are refused; a stop is ordered and booked",
+        "No run folder after a refusal, another experiment than a run in `results/` (settings, "
+        "lock and the grade to come included), another key in `.env` or a base URL included; "
+        "queued tasks never start, running ones end `Stopped`, every call has its row; the "
+        "signal handler takes no lock; a failure inside the batch, a dead container or an outage "
+        "included, refuses the next task and names its stop reason; a late signal leaves the run "
+        "final, whatever a task ended with that requests no stop; a rerun takes only marked "
+        "tasks, a crashed run's unfinished ones too, and none another rerun already has; the "
+        "manifest lists every task",
+    ),
+    (
+        "T23",
+        "Grader",
+        "A final run folder, a fake harness, harness rows with a changed column, reports with "
+        "failures",
+        "Grading uses the pinned harness rows and a minimal environment",
+        "The exact command and environment without the key; a run that is not final, a changed "
+        "row or rows file, a used grade id, a second report, an infra failure, a task in the "
+        "wrong list for its patch or a harness error the patch does not explain raises; "
+        "`grades/` keeps one clean report; a record whose report is gone is graded again",
+    ),
+    (
+        "T24",
+        "Images",
+        "Canned `docker` output; gold reports with a resolved, an unresolved and an infra-failed "
+        "task, a gold patch that does not apply and an empty one",
+        "Images are fixed by id and gold-checked",
+        "Names match the harness convention; an absent image is told apart from a Docker "
+        "failure; `data/images.json` records id, digests, size and every verdict; a task without "
+        "a resolved gold patch, a missing or changed image, or a harness image other than the "
+        "agent's, is refused",
+    ),
+    (
+        "T25",
+        "Eval",
+        "A graded fixture run folder; stopped, ungraded, rerun, subset and mismatched manifests; "
+        "a changed task entry; a planned subset",
+        "`make eval` appends a graded run's rows once, beside runs of the same experiment only",
+        "One row per task with the manifest's run fields; any refusal, or a failed write, leaves "
+        "both CSVs as they were; two evals at once append once (a lock on runs.csv); a planned "
+        "subset with its own tasks file passes",
+    ),
+    (
+        "T26",
+        "Host",
+        "`make test-host` on the x86_64 host after `make check-images` (integration)",
+        "Agent and harness see the same pinned images, and no host credentials",
+        "Every `data/images.json` entry is the local image under both spellings, with its id and "
+        "digests; `--pull=never` leaves an absent image absent; a task container gets no "
+        "instance-profile credentials from the metadata service",
+    ),
+    (
+        "T27",
+        "Smoke",
+        "`make test-host` after `make smoke` and `make grade RUN=smoke-v1` (integration)",
+        "The first paid run reconciles",
+        "One final, graded task with a tool call and cache reads after step 1; its eval into a "
+        "temporary folder passes (rows equal `api_calls`, cost within 1 %); `results/` unchanged",
     ),
     (
         "E01",
@@ -348,6 +453,20 @@ def replace_block(text: str, name: str, body: str) -> str:
     return f"{text[:i]}{start}\n\n{body.strip()}\n\n{text[j:]}"
 
 
+def replace_inline(text: str, name: str, body: str) -> str:
+    """Replace the text between the markers of `name` with `body`, adding no line break.
+
+    For a sentence inside a paragraph, such as the abstract's headline. Raises ValueError if a
+    marker is missing.
+    """
+    start, end = f"<!-- {name}:start -->", f"<!-- {name}:end -->"
+    i = text.find(start)
+    j = text.find(end, i)
+    if i < 0 or j < 0:
+        raise ValueError(f"missing {start if i < 0 else end}")
+    return f"{text[:i]}{start}{body.strip()}{text[j:]}"
+
+
 def results_table(root: Path) -> str:
     """Return the results block: one row per (run_id, variant) of results/runs.csv.
 
@@ -426,9 +545,12 @@ def build(root: Path) -> None:
     """Write the generated blocks of README.md, docs/test-cases.md and paper/PAPER.md.
 
     Reads reports/test-status.json under `root`; if it is missing, every id is `not run`.
-    README.md and paper/PAPER.md get results_table in their results block. Raises ValueError
-    for a status id with no row in TEST_CASES. Writes no times, durations or dates, so a
-    second run gives identical bytes.
+    README.md and paper/PAPER.md get results_table in their results block. When
+    docs/analysis.md exists, it gets eval.analysis.render in its analysis block, the headline
+    sentence goes into the headline block of README.md and, inline, of paper/PAPER.md, and E01
+    to E04 take their status from eval.analysis.checks. Raises ValueError for a status id with
+    no row in TEST_CASES. Writes no times, durations or dates, so a second run gives identical
+    bytes.
     """
     status = _read_status(root)
     # A test whose id has no row would vanish from every table without a word.
@@ -436,17 +558,35 @@ def build(root: Path) -> None:
     if unknown:
         raise ValueError(f"test ids with no row in TEST_CASES: {', '.join(unknown)}")
     results = results_table(root)
-    rows = [(*case, combined_status(status.get(case[0], {}).values())) for case in TEST_CASES]
+    readme_blocks = {"results": results}
+    verdicts: dict[str, str] = {}
+    headline = None
+    if (root / analysis.ANALYSIS).exists():
+        inputs = analysis.load(root)
+        verdicts = analysis.checks(inputs)
+        headline = analysis.headline(inputs)
+        readme_blocks["headline"] = headline
+        _rewrite(root / analysis.ANALYSIS, {"analysis": analysis.render(inputs)})
+    rows = [
+        (*case, verdicts.get(case[0]) or combined_status(status.get(case[0], {}).values()))
+        for case in TEST_CASES
+    ]
     counts = Counter(row[-1] for row in rows)
-    summary = ", ".join(f"{counts[s]} {s}" for s in ("pass", "fail", "skip", NOT_RUN)) + "."
+    # An experiment's "not testable" has no place among the test statuses, so it is counted after.
+    shown = ("pass", "fail", "skip", NOT_RUN, *sorted(set(counts) - {*PRECEDENCE, NOT_RUN}))
+    summary = ", ".join(f"{counts[s]} {s}" for s in shown) + "."
     readme_table = _table(
         ("ID", "Group", "Expected behaviour", "Status"), [(r[0], r[1], r[3], r[5]) for r in rows]
     )
     tests = f"{summary}\n\n{readme_table}"
-    _rewrite(root / "README.md", {"results": results, "tests": tests})
+    _rewrite(root / "README.md", {**readme_blocks, "tests": tests})
     header = ("ID", "Group", "Setup / input", "Expected behaviour", "Pass when", "Status")
     _rewrite(root / "docs" / "test-cases.md", {"status": _table(header, rows)})
-    _rewrite(root / "paper" / "PAPER.md", {"results": results})
+    paper = root / "paper" / "PAPER.md"
+    _rewrite(paper, {"results": results})
+    if headline is not None:
+        text = paper.read_text(encoding="utf-8")
+        paper.write_text(replace_inline(text, "headline", headline), encoding="utf-8")
 
 
 def _read_status(root: Path) -> dict[str, dict[str, str]]:
@@ -470,7 +610,10 @@ def _rewrite(path: Path, blocks: dict[str, str]) -> None:
 
 
 def main(argv: list[str], root: Path = ROOT) -> None:
-    """CLI. `status --suite unit|integration`: record that suite's junit file. No args: build."""
+    """CLI. `status --suite unit|integration|host`: record that suite's junit file.
+
+    No args: build.
+    """
     if len(argv) == 3 and argv[:2] == ["status", "--suite"] and argv[2] in JUNIT:
         suite = argv[2]
         status = update_status(_read_status(root), suite, suite_status(root / JUNIT[suite]))
@@ -479,7 +622,7 @@ def main(argv: list[str], root: Path = ROOT) -> None:
     elif not argv:
         build(root)
     else:
-        sys.exit("usage: python -m eval.report [status --suite unit|integration]")
+        sys.exit(f"usage: python -m eval.report [status --suite {'|'.join(JUNIT)}]")
 
 
 if __name__ == "__main__":

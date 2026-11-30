@@ -6,7 +6,7 @@ Draft. No experiment has run yet; sections marked "planned" describe work still 
 
 <!-- At most 250 words. make report will fill the number blanks from results/ once the runs exist (PR 8), so no result is typed by hand; the CS2 to CS4 sentence and the repo link are written by hand. -->
 
-Coding agents fix issues fast but may rewrite code that already exists. We ran [model] on [30] SWE-bench Verified tasks with and without a list of existing functions taken from the repository. Reuse recall went from [x] to [y] and near-duplicates from [a] to [b], while the resolved rate went from [c] to [d], at [e] extra tokens and [f] USD per task. [One sentence on CS2 to CS4.] Code, runs and scripts: [repo link].
+Coding agents fix issues fast but may rewrite code that already exists. We ran Claude Haiku 5.5 in mini-swe-agent on 30 SWE-bench Verified tasks with and without a list of five existing functions taken from the repository. <!-- headline:start -->Reuse recall went from 0.72 to 0.65 and near-duplicates from 0 to 0, while the resolved rate went from 60.0% to 56.7%, at 14,070 extra input tokens and 0.0006 extra USD per task.<!-- headline:end --> Already-fixed tasks, flawed code nearby and stale lists are planned as further case studies. Code, runs and scripts: https://github.com/squid-beast/reuse-aware-agent.
 
 ## Keywords
 
@@ -46,19 +46,25 @@ RQ1 is studied on real fixes from SWE-bench Verified (case study CS1). RQ2 uses 
 
 ## Method
 
-This section states the design. The code for each step lands in the pull request named in brackets; the task selection (PR 3) and the retrieval blocks (PR 5) have run so far.
+This section states the design. The code for each step lands in the pull request named in brackets; the task selection (PR 3), the retrieval blocks (PR 5) and the baseline, TF-IDF and embedding runs (PR 7) have run so far; the planted check (E05) has not.
 
 - **Tasks.** `princeton-nlp/SWE-bench_Verified`, split `test`, revision `c104f840cc67f8b6eec6f759ebc8b2693d585d4a`. A seeded draw of 30 tasks whose audited golden set is not empty (PR 3).
 - **Golden reuse set.** From the human patch: the functions called on added lines that were defined before the patch and are not defined by it. It leaves out builtins called by bare name, calls through a name imported from the standard library or a third-party package, dunder names, and builtin-type method names (`str`, `list`, `dict`, ...) unless they are called on `self`, `cls`, `super()` or a name imported from the repo. Calls are read statically from the changed lines and matched by name. A stricter set, per file the calls added minus the calls removed, is kept alongside, and the set without the builtin-type method rule for audit (PR 3).
 - **Variants.** Every variant runs mini-swe-agent with `anthropic/claude-haiku-5-5`, the same configuration and the same limits; only the issue text differs. The baseline gets the issue as written. The reuse-aware variants append the top 5 existing functions for the issue, ranked by TF-IDF or by `nomic-ai/CodeRankEmbed` code embeddings (PRs 4 and 5). A planted check swaps 2 of the 5 for unrelated functions (E05).
-- **Grading.** The official SWE-bench harness, run on an x86_64 Linux host (from PR 7).
+- **Grading.** swebench 5.0.2 on an x86_64 Linux host, on the rows of `SWE-bench/SWE-bench_Verified` at a pinned revision, checked against the task rows before every grade (ADR 0003).
 - **Measures.** Resolved rate; reuse recall against the audited golden set, with recall against the audited strict set alongside; new functions that closely match an existing function; cost, steps, tokens and time per task (PRs 2 and 6). The audit (`data/golden_audit.json`, PR 3) removes a name from both sets when the patch's call does not resolve to a function or method defined in the repository, and records the call site. The pass rules in `docs/test-cases.md` were fixed before any run.
 
 ## Results
 
 <!-- results:start -->
 
-No runs yet.
+One row per run and variant. Reuse recall, steps and tokens are means per task; strict recall averages the tasks with a strict set; near-duplicates and cost are totals; latency is the median of the per-task p50. Means and totals skip empty cells, so the reuse columns leave out a task whose patch our check rejects, graded or not, and can cover fewer tasks than Tasks.
+
+| Run | Variant | Tasks | Resolved % | Reuse recall | Strict recall | Near-duplicates | Steps | Tokens in | Tokens out | Cost (USD) | Latency p50 (ms) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| baseline-v1 | baseline | 30 | 60.0 | 0.72 | 0.68 | 0 | 9.1 | 70,448 | 3,921 | 0.11 | 1375 |
+| embeddings-v1 | embeddings | 30 | 56.7 | 0.65 | 0.56 | 0 | 9.4 | 84,518 | 4,394 | 0.13 | 1528 |
+| tfidf-v1 | tfidf | 30 | 66.7 | 0.69 | 0.56 | 0 | 9.6 | 89,592 | 4,586 | 0.14 | 1570 |
 
 <!-- results:end -->
 
@@ -71,6 +77,7 @@ Planned: written from the results.
 - **Construct.** The golden reuse set comes from one developer's patch; other correct patches may reuse different functions. Calls are matched statically by name, so dynamic calls are missed and functions that share a name are not told apart.
 - **Internal.** The list of five can include the function the fix edits, which helps the agent find where to fix as well as what to reuse. Each variant runs once per task until R01 measures the run-to-run spread (planned).
 - **External.** 30 Python tasks and one model are a pilot, not a benchmark. The tasks are a seeded sample of those whose audited golden set is not empty. SWE-bench Verified issues and fixes are public, so the model may have seen them in training.
+- **Run-time lookup.** The task containers have internet access (the agent may install tools, as mini-swe-agent's template allows), so the agent can fetch a later release of the task's package, or the upstream fix, while it runs. A task solved that way matches the human patch's reuse by construction and inflates reuse recall and the resolved rate in every variant. POC A does not detect it.
 
 ## Data and code availability
 

@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 # Import the module, not its names, so a test can swap TEST_CASES.
-from eval import report
+from eval import analysis, report
 
 FIXTURES = Path(__file__).parent / "fixtures"
 # Times and a timestamp the report must never copy into its output.
@@ -82,6 +82,11 @@ def test_status_per_suite(tmp_path: Path) -> None:
         tmp_path / "junit-integration.xml",
         _case("test_T03_b", "<failure/>") + _case("test_T04_b"),
     )
+    host = _junit(
+        tmp_path / "junit-host.xml",
+        _case("test_T03_c", "<skipped/>") + _case("test_T26_a"),
+    )
+    # Rows from before the host suite: a suite a row lacks is not run.
     previous = {
         "T01": {"integration": "pass", "unit": "not run"},
         "T02": {"integration": "not run", "unit": "pass"},
@@ -90,21 +95,29 @@ def test_status_per_suite(tmp_path: Path) -> None:
     after_unit = report.update_status(previous, "unit", report.suite_status(unit))
     # T01 keeps its integration result; T02's unit test is gone, so T02 is dropped.
     assert after_unit == {
-        "T01": {"integration": "pass", "unit": "not run"},
-        "T03": {"integration": "not run", "unit": "pass"},
-        "T04": {"integration": "not run", "unit": "skip"},
-        "T07": {"integration": "not run", "unit": "fail"},
+        "T01": {"host": "not run", "integration": "pass", "unit": "not run"},
+        "T03": {"host": "not run", "integration": "not run", "unit": "pass"},
+        "T04": {"host": "not run", "integration": "not run", "unit": "skip"},
+        "T07": {"host": "not run", "integration": "not run", "unit": "fail"},
     }
 
     after_both = report.update_status(after_unit, "integration", report.suite_status(integration))
     assert after_both == {
-        "T03": {"integration": "fail", "unit": "pass"},
-        "T04": {"integration": "pass", "unit": "skip"},
-        "T07": {"integration": "not run", "unit": "fail"},
+        "T03": {"host": "not run", "integration": "fail", "unit": "pass"},
+        "T04": {"host": "not run", "integration": "pass", "unit": "skip"},
+        "T07": {"host": "not run", "integration": "not run", "unit": "fail"},
     }
-    assert list(after_both) == sorted(after_both)
-    shown = {tid: report.combined_status(row.values()) for tid, row in after_both.items()}
-    assert shown == {"T03": "fail", "T04": "pass", "T07": "fail"}
+    # The x86_64 host's suite fills its own column and keeps the other machine's results.
+    after_host = report.update_status(after_both, "host", report.suite_status(host))
+    assert after_host == {
+        "T03": {"host": "skip", "integration": "fail", "unit": "pass"},
+        "T04": {"host": "not run", "integration": "pass", "unit": "skip"},
+        "T07": {"host": "not run", "integration": "not run", "unit": "fail"},
+        "T26": {"host": "pass", "integration": "not run", "unit": "not run"},
+    }
+    assert list(after_host) == sorted(after_host)
+    shown = {tid: report.combined_status(row.values()) for tid, row in after_host.items()}
+    assert shown == {"T03": "fail", "T04": "pass", "T07": "fail", "T26": "pass"}
     assert report.combined_status(["not run", "not run"]) == "not run"
 
 
@@ -123,6 +136,10 @@ def test_T17_report_offline_idempotent(tmp_path: Path) -> None:
         _case("test_T10_a") + _case("test_T01_a", "<failure/>") + _case("test_T05_a", "<skipped/>"),
     )
     _junit(tmp_path / "reports" / "junit-integration.xml", _case("test_T05_b"))
+    _junit(
+        tmp_path / "reports" / "junit-host.xml",
+        _case("test_T26_a") + _case("test_T27_a", "<skipped/>"),
+    )
     readme = tmp_path / "README.md"
     cases = tmp_path / "docs" / "test-cases.md"
     status = tmp_path / "reports" / "test-status.json"
@@ -141,8 +158,8 @@ def test_T17_report_offline_idempotent(tmp_path: Path) -> None:
     before = {path: path.read_text(encoding="utf-8") for path in (readme, cases)}
 
     def run() -> list[bytes]:
-        report.main(["status", "--suite", "unit"], root=tmp_path)
-        report.main(["status", "--suite", "integration"], root=tmp_path)
+        for suite in ("unit", "integration", "host"):
+            report.main(["status", "--suite", suite], root=tmp_path)
         report.main([], root=tmp_path)
         return [path.read_bytes() for path in (readme, cases, status, paper)]
 
@@ -150,21 +167,24 @@ def test_T17_report_offline_idempotent(tmp_path: Path) -> None:
     assert run() == first
 
     assert json.loads(status.read_text(encoding="utf-8")) == {
-        "T01": {"integration": "not run", "unit": "fail"},
-        "T05": {"integration": "pass", "unit": "skip"},
-        "T10": {"integration": "not run", "unit": "pass"},
+        "T01": {"host": "not run", "integration": "not run", "unit": "fail"},
+        "T05": {"host": "not run", "integration": "pass", "unit": "skip"},
+        "T10": {"host": "not run", "integration": "not run", "unit": "pass"},
+        "T26": {"host": "pass", "integration": "not run", "unit": "not run"},
+        "T27": {"host": "skip", "integration": "not run", "unit": "not run"},
     }
+    shown = (("T10", "pass"), ("T01", "fail"), ("T05", "pass"), ("T26", "pass"), ("T27", "skip"))
     for path, old in before.items():
         text = path.read_text(encoding="utf-8")
         assert _outside(text) == _outside(old)
         assert "STALE" not in text
-        for tid, want in (("T10", "pass"), ("T01", "fail"), ("T05", "pass"), ("E01", "not run")):
+        for tid, want in (*shown, ("E01", "not run")):
             assert re.search(rf"^\| {tid} \|.*\| {want} \|$", text, re.M), (path.name, tid, want)
     readme_text = readme.read_text(encoding="utf-8")
     # The CSV files have no data row.
     assert _block(readme, "results") == _block(paper, "results") == "No runs yet."
     assert _outside(paper.read_text(encoding="utf-8")) == _outside(paper_before)
-    assert f"2 pass, 1 fail, 0 skip, {len(report.TEST_CASES) - 3} not run." in readme_text
+    assert f"3 pass, 1 fail, 1 skip, {len(report.TEST_CASES) - 5} not run." in readme_text
     for output in first:
         text = output.decode("utf-8")
         assert "time=" not in text and "timestamp" not in text
@@ -283,3 +303,197 @@ def test_results_table_per_run_and_variant(tmp_path: Path) -> None:
     _csv(runs, [row("r2", "tfidf", "t1", outcome="resolvd", **paid)])
     with pytest.raises(ValueError, match="resolvd"):
         report.results_table(tmp_path)
+
+
+# The analysis: two tasks; per variant, one row per task of (outcome, recall, near-duplicates,
+# tokens in, cost in USD).
+ANALYSIS_TASKS = ("django__django-1", "psf__requests-2")
+
+
+def _analysis_root(root: Path, runs: dict[str, list[tuple[str, str, str, str, str]]]) -> None:
+    (root / "docs").mkdir()
+    (root / "README.md").write_text(
+        "# T\n\n<!-- headline:start -->\nOLD\n<!-- headline:end -->\n\n<!-- results:start -->\n"
+        "<!-- results:end -->\n\n<!-- tests:start -->\n<!-- tests:end -->\n",
+        encoding="utf-8",
+    )
+    (root / "docs" / "test-cases.md").write_text(
+        "<!-- status:start -->\n<!-- status:end -->\n", encoding="utf-8"
+    )
+    (root / "docs" / "analysis.md").write_text(
+        "# A\n\n<!-- analysis:start -->\n<!-- analysis:end -->\n", encoding="utf-8"
+    )
+    _paper_and_results(
+        root,
+        "Abstract. <!-- headline:start -->OLD<!-- headline:end --> End.\n\n"
+        "<!-- results:start -->\n<!-- results:end -->\n",
+    )
+    run_rows, reuse_rows = [], []
+    for variant, rows in runs.items():
+        run_id = analysis.RUNS[variant]
+        for task, (outcome, recall, near, tokens, cost) in zip(ANALYSIS_TASKS, rows, strict=True):
+            base = {"run_id": run_id, "task_id": task, "variant": variant}
+            run_rows.append(
+                {**base, "outcome": outcome, "steps": "10", "llm_calls": "10", "tokens_in": tokens}
+                | {"tokens_out": "100", "cost_usd": cost, "latency_p50_ms": "900"}
+            )
+            reuse_rows.append(
+                {**base, "golden_size": "2", "reuse_hits": "1", "reuse_recall": recall}
+                | {"near_duplicates": near, "new_functions": near}
+            )
+    _csv(root / "results" / "runs.csv", run_rows)
+    _csv(root / "results" / "reuse.csv", reuse_rows)
+    (root / "data" / "blocks").mkdir(parents=True)
+    tasks = [
+        {"instance_id": ANALYSIS_TASKS[0], "repo": "django/django", "golden": ["a", "b"]},
+        {"instance_id": ANALYSIS_TASKS[1], "repo": "psf/requests", "golden": ["c"]},
+    ]
+    (root / "data" / "tasks.json").write_text(json.dumps({"tasks": tasks}), encoding="utf-8")
+    shown = {"tfidf": ANALYSIS_TASKS[1], "embeddings": ANALYSIS_TASKS[0]}
+    for variant, hit in shown.items():
+        blocks = [
+            {"instance_id": t, "golden_hits": ["x"] if t == hit else []} for t in ANALYSIS_TASKS
+        ]
+        (root / "data" / "blocks" / f"{variant}.json").write_text(
+            json.dumps({"tasks": blocks}), encoding="utf-8"
+        )
+    notes = {ANALYSIS_TASKS[0]: "Django: a bug.", ANALYSIS_TASKS[1]: "Requests: another bug."}
+    (root / "data" / "task_notes.json").write_text(json.dumps({"tasks": notes}), encoding="utf-8")
+
+
+def _status(text: str, tid: str) -> str:
+    return re.search(rf"^\| {tid} \|.*\| ([^|]+) \|$", text, re.M).group(1)
+
+
+def test_T17_analysis_checks_headline_and_tasks(tmp_path: Path) -> None:
+    _analysis_root(
+        tmp_path,
+        {
+            "baseline": [
+                ("resolved", "1.0", "0", "1000", "0.01"),
+                ("unresolved", "0.5", "0", "2000", "0.03"),
+            ],
+            "tfidf": [
+                ("unresolved", "0.0", "0", "1200", "0.02"),
+                ("resolved", "0.5", "0", "2200", "0.03"),
+            ],
+            "embeddings": [
+                ("resolved", "1.0", "0", "1500", "0.02"),
+                ("unresolved", "1.0", "0", "2500", "0.04"),
+            ],
+        },
+    )
+    files = [
+        tmp_path / p
+        for p in ("README.md", "docs/test-cases.md", "docs/analysis.md", "paper/PAPER.md")
+    ]
+    report.build(tmp_path)
+    first = [p.read_bytes() for p in files]
+    report.build(tmp_path)
+    assert [p.read_bytes() for p in files] == first
+
+    sentence = (
+        "Reuse recall went from 0.75 to 1.00 and near-duplicates from 0 to 0, while the resolved "
+        "rate went from 50.0% to 50.0%, at 500 extra input tokens and 0.0100 extra USD per task."
+    )
+    assert _block(tmp_path / "README.md", "headline") == sentence
+    paper = (tmp_path / "paper" / "PAPER.md").read_text(encoding="utf-8")
+    assert f"Abstract. <!-- headline:start -->{sentence}<!-- headline:end --> End." in paper
+    cases = (tmp_path / "docs" / "test-cases.md").read_text(encoding="utf-8")
+    want = {"E01": "pass", "E02": "pass", "E03": "not testable", "E04": "pass", "E05": "not run"}
+    assert {tid: _status(cases, tid) for tid in want} == want
+    assert "1 not testable." in (tmp_path / "README.md").read_text(encoding="utf-8")
+    block = _block(tmp_path / "docs" / "analysis.md", "analysis")
+    assert (
+        "| [django__django-1](https://github.com/django/django/pull/1) | django/django | "
+        "Django: a bug. | 2 | embeddings | ✓ / ✗ / ✓ | 1.00 / 0.00 / 1.00 | "
+        "0.0100 / 0.0200 / 0.0200 |"
+    ) in block
+    assert "| psf/requests | Requests: another bug. | 1 | TF-IDF | ✗ / ✓ / ✗ |" in block
+    assert "both resolved 1, only the baseline 0, only `embeddings-v1` 0, neither 1." in block
+    assert "`embeddings-v1` +500 input tokens and +0.0100 USD" in block
+
+
+def _row(task: str, outcome: str = "resolved", recall: str = "0.5", near: str = "0") -> dict:
+    return {
+        "task_id": task,
+        "outcome": outcome,
+        "reuse_recall": recall,
+        "near_duplicates": near,
+        "reuse_recall_strict": "",
+        "new_functions": near,
+        "reuse_hits": "1",
+        "golden_size": "2",
+        "tokens_in": "1000",
+        "tokens_out": "100",
+        "cost_usd": "0.01",
+        "steps": "5",
+        "llm_calls": "5",
+    }
+
+
+def _inputs(baseline: list[dict], judged: list[dict] | None) -> analysis.Inputs:
+    tasks = [{"instance_id": t, "repo": "o/r", "golden": ["a"]} for t in ANALYSIS_TASKS]
+    runs = {"baseline": {r["task_id"]: r for r in baseline}}
+    if judged is not None:
+        runs[analysis.JUDGED] = {r["task_id"]: r for r in judged}
+    notes = dict.fromkeys(ANALYSIS_TASKS, "note")
+    return analysis.Inputs(tasks, notes, {"tfidf": set(), "embeddings": set()}, runs)
+
+
+@pytest.mark.parametrize(
+    ("judged", "baseline_near", "want"),
+    [
+        # Two resolved fewer than the baseline: E01 fails.
+        ([("unresolved", "0.5", "0"), ("unresolved", "0.5", "0")], "0", {"E01": "fail"}),
+        # Lower recall: E02 fails; equal recall fails too, as the rule asks for higher.
+        ([("resolved", "0.4", "0"), ("resolved", "0.5", "0")], "0", {"E02": "fail"}),
+        ([("resolved", "0.5", "0"), ("resolved", "0.5", "0")], "0", {"E02": "fail"}),
+        # More near-duplicates fails E03; fewer passes it; a tie above 0 fails it.
+        ([("resolved", "0.5", "1"), ("resolved", "0.5", "0")], "0", {"E03": "fail"}),
+        ([("resolved", "0.5", "0"), ("resolved", "0.5", "0")], "1", {"E03": "pass"}),
+        ([("resolved", "0.5", "1"), ("resolved", "0.5", "0")], "1", {"E03": "fail"}),
+    ],
+)
+def test_T17_analysis_rules(
+    judged: list[tuple[str, str, str]], baseline_near: str, want: dict[str, str]
+) -> None:
+    baseline = [_row(ANALYSIS_TASKS[0], near=baseline_near), _row(ANALYSIS_TASKS[1])]
+    rows = [_row(t, *cells) for t, cells in zip(ANALYSIS_TASKS, judged, strict=True)]
+    got = analysis.checks(_inputs(baseline, rows))
+    assert {k: got[k] for k in want} == want
+
+
+def test_T17_analysis_waits_for_both_graded_runs() -> None:
+    baseline = [_row(t) for t in ANALYSIS_TASKS]
+    alone = _inputs(baseline, None)
+    assert analysis.checks(alone) == {}
+    assert analysis.headline(alone) == analysis.HEADLINE_BLANK
+    assert (
+        "| E01 | Resolved tasks | At least the baseline's count minus 1 | 2 of 2 | n/a | n/a "
+        "| not run |" in analysis.render(alone)
+    )
+    ungraded = _inputs(baseline, [_row(ANALYSIS_TASKS[0], "patch_error"), _row(ANALYSIS_TASKS[1])])
+    assert analysis.checks(ungraded) == {}
+    assert analysis.headline(ungraded) == analysis.HEADLINE_BLANK
+
+
+def test_T17_analysis_notes_must_match_tasks(tmp_path: Path) -> None:
+    _analysis_root(tmp_path, {})
+    notes = tmp_path / "data" / "task_notes.json"
+    notes.write_text(json.dumps({"tasks": {ANALYSIS_TASKS[0]: "only one"}}), encoding="utf-8")
+    with pytest.raises(ValueError, match=r"missing \['psf__requests-2'\]"):
+        analysis.load(tmp_path)
+
+
+def test_T17_repo_task_notes_cover_every_task() -> None:
+    root = Path(report.ROOT)
+    tasks = json.loads((root / analysis.TASKS).read_text(encoding="utf-8"))["tasks"]
+    notes = json.loads((root / analysis.NOTES).read_text(encoding="utf-8"))["tasks"]
+    assert set(notes) == {t["instance_id"] for t in tasks}
+    assert all(note.strip() and "\n" not in note for note in notes.values())
+
+
+def test_replace_inline_missing_marker() -> None:
+    with pytest.raises(ValueError, match="headline:end"):
+        report.replace_inline("<!-- headline:start -->x", "headline", "y")

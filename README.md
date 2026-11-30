@@ -4,11 +4,23 @@ Do coding agents reuse existing code? Given a list of five existing functions fr
 
 ## Results
 
-`make report` writes this block; from PR 6 it reads the saved runs.
+<!-- headline:start -->
+
+Reuse recall went from 0.72 to 0.65 and near-duplicates from 0 to 0, while the resolved rate went from 60.0% to 56.7%, at 14,070 extra input tokens and 0.0006 extra USD per task.
+
+<!-- headline:end -->
+
+`make report` writes these blocks from the saved runs. baseline-v1 gets the issue as written; tfidf-v1 and embeddings-v1 also get the top 5 existing functions by TF-IDF and by code embeddings. The cost, reuse and per-task analysis, with the real problem behind each task, is in [docs/analysis.md](docs/analysis.md).
 
 <!-- results:start -->
 
-No runs yet.
+One row per run and variant. Reuse recall, steps and tokens are means per task; strict recall averages the tasks with a strict set; near-duplicates and cost are totals; latency is the median of the per-task p50. Means and totals skip empty cells, so the reuse columns leave out a task whose patch our check rejects, graded or not, and can cover fewer tasks than Tasks.
+
+| Run | Variant | Tasks | Resolved % | Reuse recall | Strict recall | Near-duplicates | Steps | Tokens in | Tokens out | Cost (USD) | Latency p50 (ms) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| baseline-v1 | baseline | 30 | 60.0 | 0.72 | 0.68 | 0 | 9.1 | 70,448 | 3,921 | 0.11 | 1375 |
+| embeddings-v1 | embeddings | 30 | 56.7 | 0.65 | 0.56 | 0 | 9.4 | 84,518 | 4,394 | 0.13 | 1528 |
+| tfidf-v1 | tfidf | 30 | 66.7 | 0.69 | 0.56 | 0 | 9.6 | 89,592 | 4,586 | 0.14 | 1570 |
 
 <!-- results:end -->
 
@@ -19,7 +31,7 @@ No runs yet.
 - **CS3 Flawed code nearby (planned).** The Python-Flask backend scenarios of Sun et al., with insecure and secure neighbouring apps. Does retrieval make the agent copy the flaw more often, and does a Semgrep filter on retrieved code stop it? Test T09; experiments E08–E11.
 - **CS4 Stale context (planned).** One function in the list has been renamed or removed in the repository. The measures are failed runs and wasted steps. Experiments E12–E13.
 
-T10–T18 cover the env check, the LLM adapter and the report. R01–R02 check that someone else can rerun the work.
+T10–T18 cover the env check, the LLM adapter and the report; T19–T25 the agent model, the run config, the runner, the grader, the images and the eval; T26–T27 run on the x86_64 host. R01–R02 check that someone else can rerun the work.
 
 ## Run it on a new laptop
 
@@ -35,7 +47,20 @@ make report   # rebuild the generated blocks in this README, docs/test-cases.md 
 
 Tested on macOS (Apple silicon): `make setup`, `make test` and `make report`. CI runs ruff, `make test` and `make report` on Linux for every pull request and every push to main.
 
-Agent runs and grading need an x86_64 Linux host with Docker and at least 120 GB of free disk, from PR 7. They also need an API key: copy `.env.example` to `.env` and set `ANTHROPIC_API_KEY`. Never commit `.env`.
+## Run the experiment
+
+Agent runs and grading need an x86_64 Linux host with Docker and at least 120 GB free on EBS; these runs used an EC2 m6a.xlarge (4 vCPU, 16 GiB). Do steps 1 to 6 of [docs/runbook.md](docs/runbook.md) first (firewall, disk, clone, install, `.env`, datasets), then:
+
+```sh
+make check-images                            # pull the 30 task images, grade their gold patches (no API cost)
+make smoke RUN=smoke-v1                      # one task, paid
+make run VARIANT=baseline RUN=baseline-v1    # 30 tasks, paid
+make grade RUN=baseline-v1                   # official harness, swebench 5.0.2
+make eval RUN=baseline-v1                    # rows into results/
+make report                                  # README, paper and docs tables
+```
+
+The host's `.env` holds `ANTHROPIC_API_KEY` and `SPEND_CAP_USD` and nothing else. Use an API key scoped to one Anthropic workspace: an unscoped key gets HTTP 400 on its first call. Never commit `.env`.
 
 ## Reproduce without an API key
 
@@ -49,7 +74,7 @@ make report
 
 | Metric | Definition | Source |
 | --- | --- | --- |
-| Resolved rate | Share of tasks whose hidden tests pass | Official SWE-bench harness, run on the x86_64 host |
+| Resolved rate | Share of tasks whose hidden tests pass | swebench 5.0.2 on the x86_64 host, on the rows of [ADR 0003](docs/adr/0003-harness-rows.md) |
 | Reuse recall | Functions of the audited golden set (`golden`) that the agent's patch calls ÷ size of that set; recall on the audited strict set (`golden_strict`) is reported alongside. Only the patch's library files count: its tests, files it adds outside a package (a reproduction script), non-`.py` files, and `.py` files that `index.build_index.indexed` excludes (docs, examples, benchmarks, vendored copies) are left out, as a human patch has no tests (SWE-bench keeps them in `test_patch`) and no scratch files | `results/reuse.csv` (PR 6) |
 | Near-duplicates | New functions in the patch's library files that closely match an existing function. The same rule drops tests, files added outside a package, non-`.py` files and the `.py` files `index.build_index.indexed` excludes (docs, examples, benchmarks, vendored copies) | `results/reuse.csv` (PR 6) |
 | Correct abstention (CS2) | Share of already-fixed tasks with no change to executable code (comments, docstrings and tests excluded, as in FixedBench) | Planned |
@@ -61,7 +86,7 @@ make report
 | Response time | Each model call, p50 and p95 in ms | `latency_p50_ms`, `latency_p95_ms` in `results/runs.csv` |
 | Tokens in / out | Per task, summed over all calls | `tokens_in`, `tokens_out` in `results/runs.csv` |
 
-The golden reuse set of a task holds the functions that the human patch calls on its added lines, that were defined before the patch, and that the patch does not define itself. It leaves out builtins called by bare name, calls through a name imported from the standard library or a third-party package, dunder names, and builtin-type method names (`str`, `list`, `dict`, ...) unless they are called on `self`, `cls`, `super()` or a name imported from the repo (such as a repo module). Calls are read statically from the changed lines. A stricter variant, per file the calls added minus the calls removed, is stored alongside as `reuse_strict`, and the set without the builtin-type method rule as `reuse_unfiltered`, for audit (PR 3). The golden reuse sets are then audited against the patch: `data/golden_audit.json` lists every task checked and, for each name it removes, the call site that shows why, under one rule: a name is removed when the patch's call does not resolve to a function or method defined in the repository. In `data/tasks.json`, the audited golden set `golden` is `reuse` minus the removed names and `golden_strict` is `reuse_strict` minus them; reuse recall uses `golden`, and recall on `golden_strict` is reported alongside. A task whose `golden` set is empty is not selected, and a selected task the audit does not list is marked `audited: false`. Grading uses the official SWE-bench harness rather than the hosted sb-cli ([ADR 0001](docs/adr/0001-python-research-repo.md)).
+The golden reuse set of a task holds the functions that the human patch calls on its added lines, that were defined before the patch, and that the patch does not define itself. It leaves out builtins called by bare name, calls through a name imported from the standard library or a third-party package, dunder names, and builtin-type method names (`str`, `list`, `dict`, ...) unless they are called on `self`, `cls`, `super()` or a name imported from the repo (such as a repo module). Calls are read statically from the changed lines. A stricter variant, per file the calls added minus the calls removed, is stored alongside as `reuse_strict`, and the set without the builtin-type method rule as `reuse_unfiltered`, for audit (PR 3). The golden reuse sets are then audited against the patch: `data/golden_audit.json` lists every task checked and, for each name it removes, the call site that shows why, under one rule: a name is removed when the patch's call does not resolve to a function or method defined in the repository. In `data/tasks.json`, the audited golden set `golden` is `reuse` minus the removed names and `golden_strict` is `reuse_strict` minus them; reuse recall uses `golden`, and recall on `golden_strict` is reported alongside. A task whose `golden` set is empty is not selected, and a selected task the audit does not list is marked `audited: false`. Grading uses the official SWE-bench harness rather than the hosted sb-cli ([ADR 0001](docs/adr/0001-python-research-repo.md)), on the rows of [ADR 0003](docs/adr/0003-harness-rows.md).
 
 ## Tests
 
@@ -69,7 +94,7 @@ The golden reuse set of a task holds the functions that the human patch calls on
 
 <!-- tests:start -->
 
-18 pass, 0 fail, 0 skip, 15 not run.
+29 pass, 1 fail, 0 skip, 11 not run, 1 not testable.
 
 | ID | Group | Expected behaviour | Status |
 | --- | --- | --- | --- |
@@ -91,10 +116,19 @@ The golden reuse set of a task holds the functions that the human patch calls on
 | T16 | LLM adapter | Unknown cost stops the call | pass |
 | T17 | Report | `make report` fills the blocks offline; a second run changes nothing | pass |
 | T18 | Report | `make report` on a 2-row sample `runs.csv` produces the expected results table | pass |
-| E01 | CS1 reuse | Both resolved rates reported | not run |
-| E02 | CS1 reuse | Reuse-aware calls more of the audited golden set | not run |
-| E03 | CS1 reuse | Fewer near-duplicate new functions | not run |
-| E04 | CS1 reuse | Extra prompt tokens from the reuse block | not run |
+| T19 | Agent model | Every model call goes through the adapter, with the bash tool | pass |
+| T20 | LLM adapter | Tools reach the call and the cap; the lock guards the spend files | pass |
+| T21 | Run config | Only keys mini-swe-agent reads; no sampling parameter, secret or mount | pass |
+| T22 | Runner | Unsafe starts are refused; a stop is ordered and booked | pass |
+| T23 | Grader | Grading uses the pinned harness rows and a minimal environment | pass |
+| T24 | Images | Images are fixed by id and gold-checked | pass |
+| T25 | Eval | `make eval` appends a graded run's rows once, beside runs of the same experiment only | pass |
+| T26 | Host | Agent and harness see the same pinned images, and no host credentials | pass |
+| T27 | Smoke | The first paid run reconciles | pass |
+| E01 | CS1 reuse | Both resolved rates reported | pass |
+| E02 | CS1 reuse | Reuse-aware calls more of the audited golden set | fail |
+| E03 | CS1 reuse | Fewer near-duplicate new functions | not testable |
+| E04 | CS1 reuse | Extra prompt tokens from the reuse block | pass |
 | E05 | CS1 reuse | Agent ignores what does not fit | not run |
 | E06 | CS2 already fixed | No change to executable code | not run |
 | E07 | CS2 already fixed | More abstention on fixed tasks, little loss on real ones | not run |
@@ -112,8 +146,8 @@ The golden reuse set of a task holds the functions that the human patch calls on
 ## Results history
 
 - [results/LOG.md](results/LOG.md): one dated line per task, newest first.
-- [results/runs.csv](results/runs.csv): one row per task per run, 17 columns. Header only until the first run.
-- [results/reuse.csv](results/reuse.csv): reuse recall, near-duplicates and new functions per run and task, keyed by `run_id` and `task_id`. Header only until the first run.
+- [results/runs.csv](results/runs.csv): one row per task per run, 17 columns.
+- [results/reuse.csv](results/reuse.csv): reuse recall, near-duplicates and new functions per run and task, keyed by `run_id` and `task_id`.
 
 ## Limits
 
@@ -128,7 +162,8 @@ The golden reuse set of a task holds the functions that the human patch calls on
 - **Static, name-only call matching.** Calls are read statically from the changed lines and matched by name, so two functions with the same name are not told apart, and a call through a variable counts whenever the repo defines a function of that name: a local variable called by bare name (`middleware(handler)`), a method of a standard-library or third-party object held in a variable (a compiled regex's `match`, a numpy array's `sum`), or a method a class inherits from the standard library (`self.visit` on an `ast.NodeVisitor`). Calls whose target is built at run time (`getattr(obj, name)()`) are missed. A repo method that shares a builtin-type method name (such as `QuerySet.update`) is dropped unless it is called on `self`, `cls`, `super()` or a name imported from the repo (such as a repo module). Functions in a renamed file count as new, because a function is identified by (path, qualname).
 - **Task sample.** The tasks are a seeded draw from the 500, kept only when the audited golden set is not empty.
 - **Retrieval may point at the fix.** The list of five can include the function the fix edits. That helps the agent find where to fix, not only what to reuse.
-- **Data.** SWE-bench Verified rows are not redistributed: the Hugging Face dataset card declares no licence. The pipeline reads them from the pinned revision `c104f840cc67f8b6eec6f759ebc8b2693d585d4a` of `princeton-nlp/SWE-bench_Verified`.
+- **Run-time lookup.** The task containers have internet access (the agent may install tools, as mini-swe-agent's template allows), so the agent can fetch a later release of the task's package, or the upstream fix, while it runs. A task solved that way matches the human patch's reuse by construction and inflates reuse recall and the resolved rate in every variant. POC A does not detect it.
+- **Data.** SWE-bench Verified rows are not redistributed: the Hugging Face dataset card declares no licence. The pipeline reads them from the pinned revision `c104f840cc67f8b6eec6f759ebc8b2693d585d4a` of `princeton-nlp/SWE-bench_Verified`. Grading reads `SWE-bench/SWE-bench_Verified` at revision `78f471bf655a3137b2e8a75af1501690ec009ec3`, saved on the run host and not redistributed either.
 
 ## AI use
 
@@ -143,6 +178,8 @@ Cite this repository with [CITATION.cff](CITATION.cff). The paper draft is [pape
 The code is under the [MIT License](LICENSE). Short excerpts from other projects keep their own licences.
 
 ### Third-party content
+
+`config/mini.yaml` adapts mini-swe-agent 2.4.6's `config/benchmarks/swebench.yaml` under its MIT licence (Copyright (c) 2025 Kilian A. Lieret and Carlos E. Jimenez).
 
 `data/blocks/*.json` quotes function names, signatures and first docstring lines from the seven projects the 30 tasks come from:
 

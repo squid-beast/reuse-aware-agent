@@ -39,6 +39,8 @@ def _ignored(repo: Path, path: str) -> bool:
         "runs/r2/baseline/raw/x",
         "runs/r1/minisweagent.log",
         "runs/r2/baseline/minisweagent.log",
+        "runs/runner.lock",
+        "runs/r1/raw/harness/logs/run_evaluation/g1/x/report.json",
     ],
 )
 def test_run_trajectories_raw_output_and_logs_are_ignored(repo: Path, path: str) -> None:
@@ -54,7 +56,14 @@ def test_run_trajectories_raw_output_and_logs_are_ignored(repo: Path, path: str)
         "runs/r2/baseline/calls.jsonl",
         "runs/r2/baseline/preds.json",
         "runs/r2/baseline/unpriced.jsonl",
+        "runs/r1/manifest.json",
+        "runs/r1/grades/anthropic__claude-haiku-5-5.g1.json",
     ],
 )
 def test_run_records_and_predictions_are_not_ignored(repo: Path, path: str) -> None:
     assert not _ignored(repo, path)
+
+
+@pytest.mark.parametrize("path", ["runs/r/manifest.json.ab12cd.tmp", "data/images.json.ab12cd.tmp"])
+def test_a_write_json_temp_file_a_kill_left_is_ignored(repo: Path, path: str) -> None:
+    assert _ignored(repo, path)

@@ -13,7 +13,7 @@ import pyarrow.parquet as pq
 import sklearn
 
 from eval.golden_reuse import SOURCE_DIRS, Func, ensure_clone, worktree
-from eval.select_tasks import DATASET
+from eval.select_tasks import DATASET, HARNESS_DATASET, HARNESS_REVISION
 from eval.select_tasks import REVISION as DATASET_REVISION
 from index.build_index import build_index
 from index.retrieve import (
@@ -93,6 +93,14 @@ def load_full_rows() -> list[Row]:
     return [dict(row) for row in load_dataset(DATASET, split="test", revision=DATASET_REVISION)]
 
 
+def load_harness_rows() -> list[Row]:
+    """Return every row of the harness's SWE-bench Verified test split (ADR 0003), all fields."""
+    from datasets import load_dataset  # heavy import; unit tests pass their own loader
+
+    data = load_dataset(HARNESS_DATASET, split="test", revision=HARNESS_REVISION)
+    return [dict(row) for row in data]
+
+
 def build_blocks(
     tasks: list[dict[str, Any]], rows: list[Row], repos: Path, encoder: Encoder, emb_cache: Path
 ) -> dict[str, dict[str, Any]]:
@@ -163,16 +171,18 @@ def write_datasets(rows: list[Row], blocks_dir: Path, out_dir: Path) -> None:
         write_subset(records, out_dir / name)
 
 
-def _task_rows(tasks: list[dict[str, Any]], rows: list[Row]) -> list[Row]:
-    # The pinned row of each task, in task order.
+def _task_rows(tasks: list[dict[str, Any]], rows: list[Row], kind: str = "pinned") -> list[Row]:
+    # The row of each task, in task order; `kind` names the rows in an error.
     by_id = {row["instance_id"]: row for row in rows}
     if missing := [t["instance_id"] for t in tasks if t["instance_id"] not in by_id]:
-        raise ValueError(f"task ids with no pinned row: {', '.join(missing)}")
+        raise ValueError(f"task ids with no {kind} row: {', '.join(missing)}")
     picked = [by_id[t["instance_id"]] for t in tasks]
     for task, row in zip(tasks, picked, strict=True):
-        # The index must be of the code the agent will get.
+        # The index, and the grade, must be of the code the agent will get.
         if (row["repo"], row["base_commit"]) != (task["repo"], task["base_commit"]):
-            raise ValueError(f"{task['instance_id']}: task and row differ in repo or base_commit")
+            raise ValueError(
+                f"{task['instance_id']}: task and {kind} row differ in repo or base_commit"
+            )
     return picked
 
 
@@ -188,8 +198,11 @@ def main(
     argv: list[str] | None = None,
     loader: Callable[[], list[Row]] = load_full_rows,
     make_encoder: Callable[[], Encoder] = _load_encoder,
+    harness_loader: Callable[[], list[Row]] = load_harness_rows,
 ) -> None:
-    ap = argparse.ArgumentParser(description="Build the top-5 blocks, then the variant datasets.")
+    ap = argparse.ArgumentParser(
+        description="Build the top-5 blocks, then the variant datasets and the harness rows."
+    )
     ap.add_argument("--tasks", type=Path, default=Path("data/tasks.json"))
     ap.add_argument("--blocks", type=Path, default=Path("data/blocks"))
     ap.add_argument("--out", type=Path, default=Path("data/datasets"))
@@ -205,6 +218,9 @@ def main(
     args = ap.parse_args(argv)
     tasks = json.loads(args.tasks.read_text(encoding="utf-8"))["tasks"]
     rows = _task_rows(tasks, loader())
+    # Checked before any block or dataset is written, and kept whole: the grader passes this file
+    # to the harness (ADR 0003).
+    harness = _task_rows(tasks, harness_loader(), "harness")
     saved: dict[str, str] = {}
     if not args.datasets_only:
         blocks = build_blocks(tasks, rows, args.repos, make_encoder(), args.emb_cache)
@@ -215,6 +231,7 @@ def main(
             (args.blocks / f"{name}.json").write_text(text, encoding="utf-8")
         saved["blocks"] = str(args.blocks)
     write_datasets(rows, args.blocks, args.out)
+    write_subset(harness, args.out / "harness")
     _log(
         event="saved",
         datasets_only=args.datasets_only,

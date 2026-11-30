@@ -15,6 +15,10 @@ from eval.golden_reuse import EXTRACTOR_VERSION, GitError, PatchError, ensure_cl
 
 DATASET = "princeton-nlp/SWE-bench_Verified"
 REVISION = "c104f840cc67f8b6eec6f759ebc8b2693d585d4a"
+# The rows the harness grades with (ADR 0003): swebench 5.0.2 builds each test spec from their
+# image, eval_script, log_parser and eval_type, which the pinned rows lack.
+HARNESS_DATASET = "SWE-bench/SWE-bench_Verified"
+HARNESS_REVISION = "78f471bf655a3137b2e8a75af1501690ec009ec3"
 LIMIT_BYTES = 20 * 1024**3
 _GB = 1024**3
 _ROW_FIELDS = ("instance_id", "repo", "base_commit", "patch")

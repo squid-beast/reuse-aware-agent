@@ -15,6 +15,10 @@ runs/**/raw/
 runs/**/*.traj.json
 # mini-swe-agent's minisweagent.log keeps tracebacks, with host paths that name the user.
 runs/**/*.log
+# The lock of integrations/runner.py: one runner or grader per checkout.
+runs/runner.lock
 .cache/
 data/datasets/
 reports/junit*.xml
+# A write_json cut short by a kill leaves <name>.<random>.tmp; git add runs/<id> must not take it.
+*.tmp
