@@ -1,3 +1,4 @@
+import dataclasses
 import json
 import re
 import shutil
@@ -326,7 +327,9 @@ def _analysis_root(root: Path, runs: dict[str, list[tuple[str, str, str, str, st
     _paper_and_results(
         root,
         "Abstract. <!-- headline:start -->OLD<!-- headline:end --> End.\n\n"
-        "<!-- results:start -->\n<!-- results:end -->\n",
+        "<!-- results:start -->\n<!-- results:end -->\n\n"
+        "A. <!-- uptake:start -->OLD<!-- uptake:end --> "
+        "B. <!-- noise:start -->OLD<!-- noise:end -->\n",
     )
     run_rows, reuse_rows = [], []
     for variant, rows in runs.items():
@@ -399,6 +402,8 @@ def test_T17_analysis_checks_headline_and_tasks(tmp_path: Path) -> None:
     assert _block(tmp_path / "README.md", "headline") == sentence
     paper = (tmp_path / "paper" / "PAPER.md").read_text(encoding="utf-8")
     assert f"Abstract. <!-- headline:start -->{sentence}<!-- headline:end --> End." in paper
+    # No oracle list rows and no second baseline here, so the Discussion's sentences wait.
+    assert "A. <!-- uptake:start -->n/a<!-- uptake:end --> B. <!-- noise:start -->n/a" in paper
     cases = (tmp_path / "docs" / "test-cases.md").read_text(encoding="utf-8")
     want = {"E01": "pass", "E02": "pass", "E03": "not testable", "E04": "pass", "E05": "not run"}
     assert {tid: _status(cases, tid) for tid in want} == want
@@ -518,6 +523,44 @@ def test_T17_paired_counts_skip_tasks_without_recall() -> None:
         "resolved_p": 1.0,
     }
     assert analysis.paired(_inputs(baseline, None), analysis.JUDGED) is None
+
+
+def test_T17_discussion_sentences() -> None:
+    t0, t1 = ANALYSIS_TASKS
+    base = [_row(t0), _row(t1, "unresolved", "1.0")]
+    inputs = _inputs(base, None)
+    assert analysis.discussion(inputs) == {"uptake": "n/a", "noise": "n/a"}
+    # Against the baseline: baseline2 flips t0 and lowers its recall; embeddings changes
+    # nothing; tfidf flips t1 and moves both recalls; oracle flips both and moves no recall.
+    others = {
+        "baseline2": [_row(t0, "unresolved", "0.0"), _row(t1, "unresolved", "1.0")],
+        analysis.JUDGED: base,
+        "tfidf": [_row(t0, recall="1.0"), _row(t1, recall="0.0")],
+        "oracle": [_row(t0, "unresolved"), _row(t1, recall="1.0")],
+    }
+    runs = {**inputs.runs, **{v: {r["task_id"]: r for r in rows} for v, rows in others.items()}}
+
+    def row(run_id: str, task: str, golden: str, called: str, error: str = "") -> dict[str, str]:
+        cells = {"golden": golden, "called": called, "error": error}
+        return {"run_id": run_id, "list": "oracle", "task_id": task, **cells}
+
+    # t0: the oracle run calls both golden functions, the baseline one; t1's oracle patch was
+    # rejected, so t1 is left out.
+    lists = (
+        row("baseline-v1", t0, "C.a;C.b", "C.a"),
+        row("oracle-v1", t0, "C.a;C.b", "C.a;C.b"),
+        row("baseline-v1", t1, "c", ""),
+        row("oracle-v1", t1, "c", "", "rejected"),
+    )
+    got = analysis.discussion(dataclasses.replace(inputs, runs=runs, lists=lists))
+    assert got == {
+        "uptake": "The oracle list held 2 golden functions: the oracle run called 2 of them and "
+        "the baseline, which never saw the list, 1; of the 1 the baseline missed, the oracle run "
+        "called 1.",
+        "noise": "Run again with no list, the baseline changed the resolved outcome of 1 of 2 "
+        "tasks and the reuse recall of 1; against the same first run, the embedding list changed "
+        "0 and 0 tasks, the TF-IDF list 1 and 2, and the oracle list 2 and 0.",
+    }
 
 
 def test_T17_analysis_notes_must_match_tasks(tmp_path: Path) -> None:

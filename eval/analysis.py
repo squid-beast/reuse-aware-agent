@@ -3,10 +3,11 @@
 The pre-registered checks E01 to E05, the abstract's headline sentence, paired tests against the
 baseline, the cost, reuse and list uptake of every run, the exploratory oracle list, the second
 baseline, R01's run-to-run spread, R02's fresh-clone run, and one row per task with the real
-problem behind it. Every number comes from results/runs.csv and results/reuse.csv (written by
-`make eval`), results/lists.csv (written by `make lists`), data/tasks.json and data/blocks/*.json;
-data/task_notes.json holds the plain-language problem lines, and the worked examples quote the
-committed runs/*/preds.json and manifest.json.
+problem behind it; also the two sentences with numbers in the paper's Discussion. Every number
+comes from results/runs.csv and results/reuse.csv (written by `make eval`), results/lists.csv
+(written by `make lists`), data/tasks.json and data/blocks/*.json; data/task_notes.json holds
+the plain-language problem lines, and the worked examples quote the committed
+runs/*/preds.json and manifest.json.
 """
 
 import csv
@@ -576,24 +577,14 @@ def _uptake(inputs: Inputs) -> str:
             )
     for name in _LIST_ORDER:
         own = [k for k in order if k[0] == name and not k[1].startswith("baseline")]
-        base = (name, RUNS["baseline"])
-        if len(own) != 1 or base not in groups:
+        if len(own) != 1 or (name, RUNS["baseline"]) not in groups:
             continue
-        run = {r["task_id"]: r for r in groups[own[0]]}
-        held = missed = taken = run_took = 0
-        for r in groups[base]:
-            if r["task_id"] not in run or r["error"] or run[r["task_id"]]["error"]:
-                continue
-            golden = _names(r["golden"])
-            mine = golden & _names(run[r["task_id"]]["called"])
-            held += len(golden)
-            missed += len(golden - _names(r["called"]))
-            taken += len(mine - _names(r["called"]))
-            run_took += len(mine)
+        n = _held(inputs, name, own[0][1])
         notes.append(
-            f"The {LIST_NAMES.get(name, name)} list held {held} golden functions on the tasks both "
-            f"runs cover: `{own[0][1]}` called {run_took}; `{RUNS['baseline']}`, never shown the "
-            f"list, missed {missed} of them, and `{own[0][1]}` called {taken} of those."
+            f"The {LIST_NAMES.get(name, name)} list held {n['held']} golden functions on the tasks "
+            f"both runs cover: `{own[0][1]}` called {n['called']}; `{RUNS['baseline']}`, never "
+            f"shown the list, missed {n['missed']} of them, and `{own[0][1]}` called {n['taken']} "
+            "of those."
         )
     note = (
         "Which listed functions each run's patch calls (`make lists`, `results/lists.csv`). Listed "
@@ -612,6 +603,58 @@ def _uptake(inputs: Inputs) -> str:
         "Planted called",
     )
     return "\n\n".join([note, table(header, rows), *notes])
+
+
+def _held(inputs: Inputs, name: str, run_id: str) -> Counter[str]:
+    # The golden functions list `name` held on the tasks run_id and the baseline both cover, by
+    # name as reuse recall reads them: how many, how many run_id called, how many the baseline
+    # (never shown the list) missed, and how many of those run_id called.
+    rows = [r for r in inputs.lists if r["list"] == name]
+    run = {r["task_id"]: r for r in rows if r["run_id"] == run_id}
+    n: Counter[str] = Counter()
+    for r in rows:
+        mine = run.get(r["task_id"])
+        if r["run_id"] != RUNS["baseline"] or mine is None or r["error"] or mine["error"]:
+            continue
+        golden, base = _names(r["golden"]), _names(r["called"])
+        took = golden & _names(mine["called"])
+        n["held"] += len(golden)
+        n["called"] += len(took)
+        n["missed"] += len(golden - base)
+        n["taken"] += len(took - base)
+    return n
+
+
+def discussion(inputs: Inputs) -> dict[str, str]:
+    """Return the sentences make report writes into the Discussion of paper/PAPER.md, by block.
+
+    uptake: how many of the oracle list's golden functions the oracle run and the baseline, never
+    shown the list, called. noise: on how many tasks the second baseline and each list run
+    changed the resolved outcome and the reuse recall against the baseline. Each reads n/a until
+    its list rows, or its runs graded, are in.
+    """
+    n = _held(inputs, "oracle", RUNS["oracle"])
+    uptake = (
+        f"The oracle list held {n['held']} golden functions: the oracle run called {n['called']} "
+        f"of them and the baseline, which never saw the list, {n['held'] - n['missed']}; of the "
+        f"{n['missed']} the baseline missed, the oracle run called {n['taken']}."
+        if n["held"]
+        else NA
+    )
+    pairs = {r: paired(inputs, r) for r in ("baseline2", "embeddings", "tfidf", "oracle")}
+    if any(p is None for p in pairs.values()):
+        return {"uptake": uptake, "noise": NA}
+    flips = {r: p["only_base"] + p["only_run"] for r, p in pairs.items()}
+    moved = {r: p["up"] + p["down"] for r, p in pairs.items()}
+    noise = (
+        f"Run again with no list, the baseline changed the resolved outcome of "
+        f"{flips['baseline2']:.0f} of {pairs['baseline2']['tasks']:.0f} tasks and the reuse "
+        f"recall of {moved['baseline2']:.0f}; against the same first run, the embedding list "
+        f"changed {flips['embeddings']:.0f} and {moved['embeddings']:.0f} tasks, the TF-IDF list "
+        f"{flips['tfidf']:.0f} and {moved['tfidf']:.0f}, and the oracle list "
+        f"{flips['oracle']:.0f} and {moved['oracle']:.0f}."
+    )
+    return {"uptake": uptake, "noise": noise}
 
 
 def _e05(inputs: Inputs) -> str:

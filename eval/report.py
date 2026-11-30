@@ -572,7 +572,8 @@ def build(root: Path) -> None:
     Reads reports/test-status.json under `root`; if it is missing, every id is `not run`.
     README.md and paper/PAPER.md get results_table in their results block. When
     docs/analysis.md exists, it gets eval.analysis.render in its analysis block, the headline
-    sentence goes into the headline block of README.md and, inline, of paper/PAPER.md, R01's
+    sentence goes into the headline block of README.md and, inline, of paper/PAPER.md, the
+    sentences of eval.analysis.discussion go inline into the Discussion of paper/PAPER.md, R01's
     spread line joins both results blocks once R01 is in, docs/worked-examples.md (when it
     exists) gets eval.analysis.examples, and E01 to E05, R01 and R02 take their status from
     eval.analysis.checks. Raises ValueError for a status id with
@@ -587,12 +588,13 @@ def build(root: Path) -> None:
     results = results_table(root)
     readme_blocks = {"results": results}
     verdicts: dict[str, str] = {}
-    headline = None
+    paper_inline: dict[str, str] = {}
     if (root / analysis.ANALYSIS).exists():
         inputs = analysis.load(root)
         verdicts = analysis.checks(inputs)
         headline = analysis.headline(inputs)
         readme_blocks["headline"] = headline
+        paper_inline = {"headline": headline, **analysis.discussion(inputs)}
         if spread := analysis.spread_line(inputs):
             results = readme_blocks["results"] = f"{results}\n\n{spread}"
         _rewrite(root / analysis.ANALYSIS, {"analysis": analysis.render(inputs)})
@@ -615,9 +617,7 @@ def build(root: Path) -> None:
     _rewrite(root / "docs" / "test-cases.md", {"status": analysis.table(header, rows)})
     paper = root / "paper" / "PAPER.md"
     _rewrite(paper, {"results": results})
-    if headline is not None:
-        text = paper.read_text(encoding="utf-8")
-        paper.write_text(replace_block(text, "headline", headline, inline=True), encoding="utf-8")
+    _rewrite(paper, paper_inline, inline=True)
 
 
 def _read_status(root: Path) -> dict[str, dict[str, str]]:
@@ -625,10 +625,10 @@ def _read_status(root: Path) -> dict[str, dict[str, str]]:
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 
 
-def _rewrite(path: Path, blocks: dict[str, str]) -> None:
+def _rewrite(path: Path, blocks: dict[str, str], *, inline: bool = False) -> None:
     text = path.read_text(encoding="utf-8")
     for name, body in blocks.items():
-        text = replace_block(text, name, body)
+        text = replace_block(text, name, body, inline=inline)
     path.write_text(text, encoding="utf-8")
 
 
