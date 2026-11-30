@@ -382,7 +382,7 @@ def _checks_table(inputs: Inputs, s: dict[str, dict]) -> str:
         "Paired test",
         "Status",
     )
-    return _table(header, [(*r, tests.get(r[0], NA), status.get(r[0], "not run")) for r in rows])
+    return table(header, [(*r, tests.get(r[0], NA), status.get(r[0], "not run")) for r in rows])
 
 
 def _paired_table(inputs: Inputs) -> str:
@@ -417,7 +417,7 @@ def _paired_table(inputs: Inputs) -> str:
         "Resolved both / only baseline / only run / neither",
         "McNemar exact p",
     )
-    return f"{note}\n\n{_table(header, rows)}" if rows else NA
+    return f"{note}\n\n{table(header, rows)}" if rows else NA
 
 
 def _cost_table(s: dict[str, dict]) -> str:
@@ -452,7 +452,7 @@ def _cost_table(s: dict[str, dict]) -> str:
                 _f(x["calls"], ".1f"),
             )
         )
-    return _table(header, rows) if rows else NA
+    return table(header, rows) if rows else NA
 
 
 def _extra(inputs: Inputs, s: dict[str, dict]) -> str:
@@ -501,7 +501,7 @@ def _reuse_table(s: dict[str, dict]) -> str:
         )
         for v, x in s.items()
     ]
-    return _table(header, rows) if rows else NA
+    return table(header, rows) if rows else NA
 
 
 def _split_table(inputs: Inputs) -> str:
@@ -524,7 +524,7 @@ def _split_table(inputs: Inputs) -> str:
             means.append(_f(statistics.fmean(vals), ".2f") if vals else NA)
         rows.append((name, str(len(group)), *means))
     note = "Mean reuse recall by whether the embedding list held a function of the golden set:"
-    return f"{note}\n\n{_table(('Tasks', 'Count', *(f'`{RUNS[v]}`' for v in order)), rows)}"
+    return f"{note}\n\n{table(('Tasks', 'Count', *(f'`{RUNS[v]}`' for v in order)), rows)}"
 
 
 def _uptake(inputs: Inputs) -> str:
@@ -599,7 +599,7 @@ def _uptake(inputs: Inputs) -> str:
         "Golden listed called",
         "Planted called",
     )
-    return "\n\n".join([note, _table(header, rows), *notes])
+    return "\n\n".join([note, table(header, rows), *notes])
 
 
 def _e05(inputs: Inputs) -> str:
@@ -619,7 +619,7 @@ def _e05(inputs: Inputs) -> str:
     )
     if planted["unread"]:
         line += f"; {planted['unread']} of its patches could not be read"
-    table = _table(
+    grid = table(
         ("Task", "Planted functions", f"Called by `{RUNS['planted']}`"),
         [
             (r["task_id"], ", ".join(f"`{q}`" for q in r["planted"].split(";")),
@@ -627,7 +627,7 @@ def _e05(inputs: Inputs) -> str:
             for r in rows
         ],
     )  # fmt: skip
-    return f"{note}\n\n{line}: E05 {checks(inputs)['E05']}.\n\n{table}"
+    return f"{note}\n\n{line}: E05 {checks(inputs)['E05']}.\n\n{grid}"
 
 
 def _oracle(inputs: Inputs, s: dict[str, dict]) -> str:
@@ -730,7 +730,7 @@ def _spread_table(inputs: Inputs) -> str:
             "recall that differs between runs."
         )
     header = ("Variant", "Run", "Resolved", "Mean recall", "Steps per task", "Cost (USD)")
-    return "\n\n".join([note, _table(header, rows), *notes])
+    return "\n\n".join([note, table(header, rows), *notes])
 
 
 def _tasks(n: int) -> str:
@@ -845,7 +845,7 @@ def _task_table(inputs: Inputs) -> str:
                 _per_run(runs, lambda r: _num(r["cost_usd"], ".4f")),
             )
         )
-    return _table(header, rows)
+    return table(header, rows)
 
 
 def _per_run(runs: list[dict[str, str] | None], fn: Callable[[dict[str, str]], str]) -> str:
@@ -886,7 +886,8 @@ def _rate(x: dict) -> str:
     return f"{100 * x['resolved'] / x['tasks']:.1f}%"
 
 
-def _table(header: tuple[str, ...], rows: list[tuple[str, ...]]) -> str:
+def table(header: tuple[str, ...], rows: list[tuple[str, ...]]) -> str:
+    """Return a markdown table of `header` and `rows`, escaping | inside a cell."""
     lines = [header, ("---",) * len(header), *rows]
     # An unescaped | inside a cell would start a new column.
     return "\n".join(

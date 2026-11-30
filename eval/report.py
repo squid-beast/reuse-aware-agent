@@ -474,10 +474,11 @@ def combined_status(statuses: Iterable[str]) -> str:
     return next((s for s in PRECEDENCE if s in seen), NOT_RUN)
 
 
-def replace_block(text: str, name: str, body: str) -> str:
+def replace_block(text: str, name: str, body: str, *, inline: bool = False) -> str:
     """Replace the text between `<!-- name:start -->` and `<!-- name:end -->` with `body`.
 
-    Raises ValueError if a marker is missing.
+    `inline` adds no line break, for a sentence inside a paragraph such as the abstract's
+    headline. Raises ValueError if a marker is missing.
     """
     start, end = f"<!-- {name}:start -->", f"<!-- {name}:end -->"
     i = text.find(start)
@@ -485,21 +486,8 @@ def replace_block(text: str, name: str, body: str) -> str:
     if i < 0 or j < 0:
         raise ValueError(f"missing {start if i < 0 else end}")
     # Blank lines stop a generated table from taking the end marker as one more row.
-    return f"{text[:i]}{start}\n\n{body.strip()}\n\n{text[j:]}"
-
-
-def replace_inline(text: str, name: str, body: str) -> str:
-    """Replace the text between the markers of `name` with `body`, adding no line break.
-
-    For a sentence inside a paragraph, such as the abstract's headline. Raises ValueError if a
-    marker is missing.
-    """
-    start, end = f"<!-- {name}:start -->", f"<!-- {name}:end -->"
-    i = text.find(start)
-    j = text.find(end, i)
-    if i < 0 or j < 0:
-        raise ValueError(f"missing {start if i < 0 else end}")
-    return f"{text[:i]}{start}{body.strip()}{text[j:]}"
+    gap = "" if inline else "\n\n"
+    return f"{text[:i]}{start}{gap}{body.strip()}{gap}{text[j:]}"
 
 
 def results_table(root: Path) -> str:
@@ -531,7 +519,7 @@ def results_table(root: Path) -> str:
             continue
         groups.setdefault((row["run_id"], row["variant"]), []).append({**row, **reuse[key]})
     rows = [_summary(run_id, variant, tasks) for (run_id, variant), tasks in sorted(groups.items())]
-    return f"{RESULTS_NOTE}\n\n{_table(RESULTS_HEADER, rows)}"
+    return f"{RESULTS_NOTE}\n\n{analysis.table(RESULTS_HEADER, rows)}"
 
 
 def _keyed(path: Path) -> dict[tuple[str, str], dict[str, str]]:
@@ -618,31 +606,23 @@ def build(root: Path) -> None:
     # An experiment's "not testable" has no place among the test statuses, so it is counted after.
     shown = ("pass", "fail", "skip", NOT_RUN, *sorted(set(counts) - {*PRECEDENCE, NOT_RUN}))
     summary = ", ".join(f"{counts[s]} {s}" for s in shown) + "."
-    readme_table = _table(
+    readme_table = analysis.table(
         ("ID", "Group", "Expected behaviour", "Status"), [(r[0], r[1], r[3], r[5]) for r in rows]
     )
     tests = f"{summary}\n\n{readme_table}"
     _rewrite(root / "README.md", {**readme_blocks, "tests": tests})
     header = ("ID", "Group", "Setup / input", "Expected behaviour", "Pass when", "Status")
-    _rewrite(root / "docs" / "test-cases.md", {"status": _table(header, rows)})
+    _rewrite(root / "docs" / "test-cases.md", {"status": analysis.table(header, rows)})
     paper = root / "paper" / "PAPER.md"
     _rewrite(paper, {"results": results})
     if headline is not None:
         text = paper.read_text(encoding="utf-8")
-        paper.write_text(replace_inline(text, "headline", headline), encoding="utf-8")
+        paper.write_text(replace_block(text, "headline", headline, inline=True), encoding="utf-8")
 
 
 def _read_status(root: Path) -> dict[str, dict[str, str]]:
     path = root / STATUS_FILE
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
-
-
-def _table(header: tuple[str, ...], rows: list[tuple[str, ...]]) -> str:
-    lines = [header, ("---",) * len(header), *rows]
-    # An unescaped | inside a cell would start a new column.
-    return "\n".join(
-        "| " + " | ".join(cell.replace("|", "\\|") for cell in cells) + " |" for cells in lines
-    )
 
 
 def _rewrite(path: Path, blocks: dict[str, str]) -> None:

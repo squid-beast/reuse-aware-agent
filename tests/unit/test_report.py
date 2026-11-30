@@ -536,9 +536,13 @@ def test_T17_repo_task_notes_cover_every_task() -> None:
     assert all(note.strip() and "\n" not in note for note in notes.values())
 
 
-def test_replace_inline_missing_marker() -> None:
+def test_replace_block_inline() -> None:
+    text = "Abstract. <!-- headline:start -->old<!-- headline:end --> End."
+    assert report.replace_block(text, "headline", " new ", inline=True) == (
+        "Abstract. <!-- headline:start -->new<!-- headline:end --> End."
+    )
     with pytest.raises(ValueError, match="headline:end"):
-        report.replace_inline("<!-- headline:start -->x", "headline", "y")
+        report.replace_block("<!-- headline:start -->x", "headline", "y", inline=True)
 
 
 def test_T17_e05_r01_r02_statuses() -> None:
