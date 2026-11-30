@@ -2,8 +2,9 @@
 
 The pre-registered checks E01 to E04, the abstract's headline sentence, the cost and reuse of
 every run, and one row per task with the real problem behind it. Every number comes from
-results/runs.csv and results/reuse.csv (written by `make eval`), data/tasks.json and
-data/blocks/*.json; data/task_notes.json holds the plain-language problem lines.
+results/runs.csv and results/reuse.csv (written by `make eval`), results/lists.csv (written by
+`make lists`), data/tasks.json and data/blocks/*.json; data/task_notes.json holds the
+plain-language problem lines.
 """
 
 import csv
@@ -21,12 +22,15 @@ RUNS = {"baseline": "baseline-v1", "tfidf": "tfidf-v1", "embeddings": "embedding
 JUDGED = "embeddings"
 LISTS = ("tfidf", "embeddings")
 LIST_NAMES = {"tfidf": "TF-IDF", "embeddings": "embeddings"}
+# The lists results/lists.csv may hold, in the order the analysis shows them.
+_LIST_ORDER = ("tfidf", "embeddings")
 ANALYSIS = Path("docs/analysis.md")
 TASKS = Path("data/tasks.json")
 NOTES = Path("data/task_notes.json")
 BLOCKS = Path("data/blocks")
 RUNS_CSV = Path("results/runs.csv")
 REUSE_CSV = Path("results/reuse.csv")
+LISTS_CSV = Path("results/lists.csv")
 HEADLINE_BLANK = (
     "Reuse recall went from [x] to [y] and near-duplicates from [a] to [b], while the resolved "
     "rate went from [c] to [d], at [e] extra tokens and [f] USD per task."
@@ -47,6 +51,8 @@ class Inputs:
     shown: dict[str, set[str]]
     # Variant -> task id -> its runs.csv row joined with its reuse.csv row.
     runs: dict[str, dict[str, dict[str, str]]]
+    # The rows of results/lists.csv, when it exists: one per run, list and task.
+    lists: tuple[dict[str, str], ...] = ()
 
 
 def load(root: Path) -> Inputs:
@@ -85,7 +91,8 @@ def load(root: Path) -> Inputs:
         if task in runs.setdefault(variant, {}):
             raise ValueError(f"{RUNS_CSV}: {key} appears more than once")
         runs[variant][task] = {**row, **reuse[key]}
-    return Inputs(tasks, notes, shown, runs)
+    lists = tuple(_rows(root / LISTS_CSV)) if (root / LISTS_CSV).exists() else ()
+    return Inputs(tasks, notes, shown, runs, lists)
 
 
 def checks(inputs: Inputs) -> dict[str, str]:
@@ -157,6 +164,8 @@ def render(inputs: Inputs) -> str:
         "that the agent's patch calls, averaged over the tasks with a value.",
         _reuse_table(s),
         _split_table(inputs),
+        "## List uptake",
+        _uptake(inputs),
         f"## The {len(inputs.tasks)} tasks",
         "Each task is a real GitHub issue in an open-source Python project, fixed by the merged "
         "pull request linked here; the project's own hidden tests decide whether a patch "
@@ -418,6 +427,86 @@ def _split_table(inputs: Inputs) -> str:
         rows.append((name, str(len(group)), *means))
     note = "Mean reuse recall by whether the embedding list held a function of the golden set:"
     return f"{note}\n\n{_table(('Tasks', 'Count', *(f'`{RUNS[v]}`' for v in order)), rows)}"
+
+
+def _uptake(inputs: Inputs) -> str:
+    groups: dict[tuple[str, str], list[dict[str, str]]] = {}
+    for row in inputs.lists:
+        groups.setdefault((row["list"], row["run_id"]), []).append(row)
+    if not groups:
+        return NA
+    # Each list, its own run first, then the baseline's control rows; by name, as reuse is read.
+    order = sorted(groups, key=lambda k: (_LIST_ORDER.index(k[0]), k[1].startswith("baseline")))
+    rows, notes = [], []
+    for name, run_id in order:
+        tasks = [r for r in groups[name, run_id] if not r["error"]]
+        n = {
+            col: sum(len(_names(r[col])) for r in tasks)
+            for col in ("golden", "called", "planted", "planted_called")
+        }
+        n["listed"] = sum(len(r["listed"].split(";")) for r in tasks)
+        golden_called = sum(len(_names(r["golden"]) & _names(r["called"])) for r in tasks)
+        planted = f"{n['planted_called']} of {n['planted']}" if n["planted"] else NA
+        rows.append(
+            (
+                f"`{run_id}`",
+                LIST_NAMES.get(name, name),
+                str(len(tasks)),
+                str(n["listed"]),
+                str(n["golden"]),
+                str(n["called"]),
+                str(golden_called),
+                planted,
+            )
+        )
+        if skipped := len(groups[name, run_id]) - len(tasks):
+            notes.append(
+                f"`{run_id}` against the {LIST_NAMES.get(name, name)} list leaves out "
+                f"{skipped} tasks whose patch our check rejects."
+            )
+    for name in _LIST_ORDER:
+        own = [k for k in order if k[0] == name and not k[1].startswith("baseline")]
+        base = (name, RUNS["baseline"])
+        if len(own) != 1 or base not in groups:
+            continue
+        run = {r["task_id"]: r for r in groups[own[0]]}
+        held = missed = taken = run_took = 0
+        for r in groups[base]:
+            if r["task_id"] not in run or r["error"] or run[r["task_id"]]["error"]:
+                continue
+            golden = _names(r["golden"])
+            mine = golden & _names(run[r["task_id"]]["called"])
+            held += len(golden)
+            missed += len(golden - _names(r["called"]))
+            taken += len(mine - _names(r["called"]))
+            run_took += len(mine)
+        notes.append(
+            f"The {LIST_NAMES.get(name, name)} list held {held} golden functions on the tasks both "
+            f"runs cover: `{own[0][1]}` called {run_took}; `{RUNS['baseline']}`, never shown the "
+            f"list, missed {missed} of them, and `{own[0][1]}` called {taken} of those."
+        )
+    note = (
+        "Which listed functions each run's patch calls (`make lists`, `results/lists.csv`). Listed "
+        "counts the functions shown; the other columns count names per task, as reuse recall "
+        "matches calls by name. A baseline row reads the same list against the baseline's "
+        "patches, which never saw it: the calls it would have made anyway."
+    )
+    header = (
+        "Run",
+        "List",
+        "Tasks",
+        "Listed",
+        "Golden listed",
+        "Listed called",
+        "Golden listed called",
+        "Planted called",
+    )
+    return "\n\n".join([note, _table(header, rows), *notes])
+
+
+def _names(cell: str) -> set[str]:
+    # A qualname's last part is the name calls are matched by.
+    return {q.rsplit(".", 1)[-1] for q in cell.split(";") if q}
 
 
 def _task_table(inputs: Inputs) -> str:

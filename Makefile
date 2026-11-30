@@ -1,4 +1,4 @@
-.PHONY: setup lint fmt test test-integration test-host smoke run status grade check-images eval report tasks blocks datasets
+.PHONY: setup lint fmt test test-integration test-host smoke run status grade check-images eval lists report tasks blocks datasets
 
 VARIANT ?= baseline
 # First recipe line of a target that needs RUN: stops make, before any command, when RUN is empty.
@@ -63,6 +63,13 @@ check-images:
 eval:
 	$(need-run)
 	uv run --no-sync python -m eval.metrics --run-dir runs/$(RUN)
+
+# Any machine with the task clones (GitHub): a final run's list uptake into results/lists.csv, from
+# its committed preds.json and data/blocks/. LIST defaults to the run's variant; a baseline run
+# needs one (the control).
+lists:
+	$(need-run)
+	uv run --no-sync python -m eval.lists --run-dir runs/$(RUN) $(if $(LIST),--list $(LIST))
 
 report:
 	uv run --no-sync python -m eval.report

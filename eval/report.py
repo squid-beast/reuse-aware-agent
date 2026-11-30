@@ -291,6 +291,17 @@ TEST_CASES: list[tuple[str, str, str, str, str]] = [
         "temporary folder passes (rows equal `api_calls`, cost within 1 %); `results/` unchanged",
     ),
     (
+        "T28",
+        "List uptake",
+        "A fixture repo, a final run folder with a patch that calls a golden and a planted listed "
+        "function and a task with no patch, a baseline run, blocks, stopped and mismatched runs",
+        "`make lists` reads which listed functions each patch calls, as reuse recall does",
+        "Exact rows per run, list and task (listed, golden, called, planted, planted called); a "
+        "baseline row only for the tasks the list covers; a group written again is replaced; a "
+        "PatchError is named; a run that is not final, a baseline without a list, another list "
+        "or a changed task entry raises",
+    ),
+    (
         "E01",
         "CS1 reuse",
         "30 tasks, baseline and reuse-aware, same model",

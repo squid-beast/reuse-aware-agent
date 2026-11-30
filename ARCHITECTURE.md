@@ -19,7 +19,7 @@ eval/          make report (PR 1); golden reuse sets (PR 3); metrics (PR 6)
 data/          selected tasks and golden sets (PR 3); top-5 blocks per retriever in data/blocks/ (PR 5); variant datasets (PR 5), written to data/datasets/, not committed; images.json, the gold-checked task images (committed); the harness rows in data/datasets/harness/ (PR 7)
 config/        mini.yaml: mini-swe-agent's swebench.yaml with the PR 7 changes, the one config of every variant (PR 7)
 runs/          one folder per run id, at any depth (calls.jsonl, unpriced.jsonl and the run files; manifest.json per run, which the runner writes and the grader adds its record to; grades/ with one harness report); the spend cap is cost_usd over every runs/**/calls.jsonl plus estimate_usd over every runs/**/unpriced.jsonl; runs/**/raw/, the trajectories runs/**/*.traj.json (they hold the full problem_statement) and logs runs/**/*.log (mini-swe-agent's minisweagent.log holds tracebacks with host paths) and runs/runner.lock are not committed
-results/       runs.csv (17 columns, one row per task per run), reuse.csv (PR 6), LOG.md
+results/       runs.csv (17 columns, one row per task per run), reuse.csv (PR 6), lists.csv (which listed functions each run's patches call, PR 8), LOG.md
 reports/       test-status.json (committed); junit*.xml (generated, not committed)
 docs/          ADRs, test cases, the host runbook
 paper/         PAPER.md, claims.md
@@ -62,7 +62,8 @@ select → index → retrieve → datasets → [later, on the x86_64 host] run �
 | `make grade` | `RUN=<id>`: grades a final run with swebench 5.0.2 on the harness rows after the host, lock, row, image and disk checks; keeps one clean report in `runs/<id>/grades/` and its record in the manifest ([ADR 0003](docs/adr/0003-harness-rows.md)); x86_64 host only | 7 |
 | `make check-images` | pulls each missing task image once, grades the gold patches and writes `data/images.json` (committed); x86_64 host only | 7 |
 | `make eval` | `RUN=<id>`: appends a final, graded run's rows to `results/runs.csv` and `results/reuse.csv` once, or nothing; refuses a stopped, ungraded or rerun folder, a run over other tasks than `data/tasks.json` or task entries other than the ones it ran with, and one whose config, code, limits, versions, workers, model, images, task entries or grading differ from a run already in `results/`; on the x86_64 host, where the trajectories are; clones the task repos into `.cache/repos` (GitHub) | 7 |
-| `make report` | rebuilds the generated blocks offline | 1, extended in 6 |
+| `make lists` | `RUN=<id>`, optional `LIST=<list>` (a baseline run needs one): which functions of the list each of a final run's patches calls, read as reuse recall reads calls, into `results/lists.csv`, replacing that run and list's rows; from the committed `preds.json` and `data/blocks/`, on any machine with the task clones (GitHub) | 8 |
+| `make report` | rebuilds the generated blocks offline | 1, extended in 6 and 8 |
 | `make tasks` | seeded task selection into `data/tasks.json`, written only when all 30 are found (an early stop exits non-zero and leaves the file as it was); needs GitHub and Hugging Face; resumes from `.cache/golden` | 3 |
 | `make blocks` | indexes each task at `base_commit`, saves the top 5 of both retrievers to `data/blocks/` (only once every task is done), then writes the datasets as `make datasets` does; needs GitHub, Hugging Face and the `embeddings` group; caches vectors in `.cache/emb` | 5 |
 | `make datasets` | writes the three variant datasets to `data/datasets/` from the committed blocks and the pinned rows, and the harness rows of ADR 0003; no clone, no model, so the run host cannot change a top 5 | 5, extended in 7 |

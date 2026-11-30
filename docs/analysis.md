@@ -55,6 +55,21 @@ Mean reuse recall by whether the embedding list held a function of the golden se
 | The embedding list showed a golden function | 9 | 0.83 | 0.79 | 0.60 |
 | It showed none | 21 | 0.67 | 0.65 | 0.67 |
 
+## List uptake
+
+Which listed functions each run's patch calls (`make lists`, `results/lists.csv`). Listed counts the functions shown; the other columns count names per task, as reuse recall matches calls by name. A baseline row reads the same list against the baseline's patches, which never saw it: the calls it would have made anyway.
+
+| Run | List | Tasks | Listed | Golden listed | Listed called | Golden listed called | Planted called |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `tfidf-v1` | TF-IDF | 30 | 150 | 3 | 6 | 2 | n/a |
+| `baseline-v1` | TF-IDF | 30 | 150 | 3 | 3 | 2 | n/a |
+| `embeddings-v1` | embeddings | 30 | 150 | 10 | 8 | 5 | n/a |
+| `baseline-v1` | embeddings | 30 | 150 | 10 | 7 | 7 | n/a |
+
+The TF-IDF list held 3 golden functions on the tasks both runs cover: `tfidf-v1` called 2; `baseline-v1`, never shown the list, missed 1 of them, and `tfidf-v1` called 0 of those.
+
+The embeddings list held 10 golden functions on the tasks both runs cover: `embeddings-v1` called 5; `baseline-v1`, never shown the list, missed 3 of them, and `embeddings-v1` called 0 of those.
+
 ## The 30 tasks
 
 Each task is a real GitHub issue in an open-source Python project, fixed by the merged pull request linked here; the project's own hidden tests decide whether a patch resolves it. B, T and E are the baseline, TF-IDF and embedding runs.

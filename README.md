@@ -94,7 +94,7 @@ The golden reuse set of a task holds the functions that the human patch calls on
 
 <!-- tests:start -->
 
-29 pass, 1 fail, 0 skip, 11 not run, 1 not testable.
+30 pass, 1 fail, 0 skip, 11 not run, 1 not testable.
 
 | ID | Group | Expected behaviour | Status |
 | --- | --- | --- | --- |
@@ -125,6 +125,7 @@ The golden reuse set of a task holds the functions that the human patch calls on
 | T25 | Eval | `make eval` appends a graded run's rows once, beside runs of the same experiment only | pass |
 | T26 | Host | Agent and harness see the same pinned images, and no host credentials | pass |
 | T27 | Smoke | The first paid run reconciles | pass |
+| T28 | List uptake | `make lists` reads which listed functions each patch calls, as reuse recall does | pass |
 | E01 | CS1 reuse | Both resolved rates reported | pass |
 | E02 | CS1 reuse | Reuse-aware calls more of the audited golden set | fail |
 | E03 | CS1 reuse | Fewer near-duplicate new functions | not testable |
@@ -148,6 +149,7 @@ The golden reuse set of a task holds the functions that the human patch calls on
 - [results/LOG.md](results/LOG.md): one dated line per task, newest first.
 - [results/runs.csv](results/runs.csv): one row per task per run, 17 columns.
 - [results/reuse.csv](results/reuse.csv): reuse recall, near-duplicates and new functions per run and task, keyed by `run_id` and `task_id`.
+- [results/lists.csv](results/lists.csv): per run, list and task, the listed functions and which of them the patch calls (`make lists`).
 
 ## Limits
 

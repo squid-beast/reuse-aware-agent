@@ -2,6 +2,7 @@
 
 Newest first. One line per task: date · what changed.
 
+- 2026-11-30 · Add list uptake rows: `make lists` (eval/lists.py) writes results/lists.csv, which listed functions each final run's patches call, read as reuse recall reads calls; rows for tfidf-v1, embeddings-v1 and, as the control, baseline-v1 against both lists; docs/analysis.md renders them; eval/metrics.py unchanged (Q10); T28 passes
 - 2026-11-30 · Add paired tests to make report: docs/analysis.md shows tfidf-v1 and embeddings-v1 against baseline-v1 task by task, reuse recall up / down / same with an exact sign test and resolved with an exact McNemar test, beside the unchanged E01 to E04 pass rules; T17 passes
 - 2026-11-30 · Record answers to Q10, Q11 and Q12: the rows keep one row-making code, a refusal is the agent's outcome (none so far), and an E03 tie at 0 is not testable
 - 2026-11-30 · Add the results analysis to make report: docs/analysis.md holds the E01 to E04 checks, the cost and reuse of each run and the 30 tasks with the real problem behind each (data/task_notes.json); the headline fills the README and the abstract; E01 to E04 take their status in docs/test-cases.md; T17 passes
