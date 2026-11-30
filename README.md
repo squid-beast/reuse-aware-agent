@@ -4,7 +4,7 @@ Do coding agents reuse existing code? Given a list of five existing functions fr
 
 ## Results
 
-`make report` writes this block; from PR 6 it reads the saved runs.
+`make report` writes this block from the saved runs. baseline-v1 is the agent without a function list; the TF-IDF and embedding runs come in PR 8.
 
 <!-- results:start -->
 
@@ -39,7 +39,20 @@ make report   # rebuild the generated blocks in this README, docs/test-cases.md 
 
 Tested on macOS (Apple silicon): `make setup`, `make test` and `make report`. CI runs ruff, `make test` and `make report` on Linux for every pull request and every push to main.
 
-Agent runs and grading need an x86_64 Linux host with Docker, its data on EBS with at least 120 GB free, and `ANTHROPIC_API_KEY` and `SPEND_CAP_USD` in that host's `.env`; the steps are in [docs/runbook.md](docs/runbook.md). Never commit `.env`.
+## Run the experiment
+
+Agent runs and grading need an x86_64 Linux host with Docker and at least 120 GB free on EBS; these runs used an EC2 m6a.xlarge (4 vCPU, 16 GiB). Do steps 1 to 6 of [docs/runbook.md](docs/runbook.md) first (firewall, disk, clone, install, `.env`, datasets), then:
+
+```sh
+make check-images                            # pull the 30 task images, grade their gold patches (no API cost)
+make smoke RUN=smoke-v1                      # one task, paid
+make run VARIANT=baseline RUN=baseline-v1    # 30 tasks, paid
+make grade RUN=baseline-v1                   # official harness, swebench 5.0.2
+make eval RUN=baseline-v1                    # rows into results/
+make report                                  # README, paper and docs tables
+```
+
+The host's `.env` holds `ANTHROPIC_API_KEY` and `SPEND_CAP_USD` and nothing else. Use an API key scoped to one Anthropic workspace: an unscoped key gets HTTP 400 on its first call. Never commit `.env`.
 
 ## Reproduce without an API key
 
@@ -125,8 +138,8 @@ The golden reuse set of a task holds the functions that the human patch calls on
 ## Results history
 
 - [results/LOG.md](results/LOG.md): one dated line per task, newest first.
-- [results/runs.csv](results/runs.csv): one row per task per run, 17 columns. Header only until the first run.
-- [results/reuse.csv](results/reuse.csv): reuse recall, near-duplicates and new functions per run and task, keyed by `run_id` and `task_id`. Header only until the first run.
+- [results/runs.csv](results/runs.csv): one row per task per run, 17 columns.
+- [results/reuse.csv](results/reuse.csv): reuse recall, near-duplicates and new functions per run and task, keyed by `run_id` and `task_id`.
 
 ## Limits
 
