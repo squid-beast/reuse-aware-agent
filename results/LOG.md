@@ -2,6 +2,7 @@
 
 Newest first. One line per task: date · what changed.
 
+- 2026-11-30 · Add run baseline-v2: the baseline again on the 30 tasks, final, graded with swebench 5.0.2 on the ADR 0003 rows and evaluated with eval/ unchanged (Q10); refused tasks (Q11): none
 - 2026-11-30 · Add run oracle-v1 (exploratory, not pre-registered): 30 tasks on the oracle list, final, graded with swebench 5.0.2 on the ADR 0003 rows and evaluated with eval/ unchanged (Q10); refused tasks (Q11): none
 - 2026-11-30 · Add run planted-v1 (E05): the first 10 tasks (data/tasks-e05.json) on the planted list, final, graded with swebench 5.0.2 on the ADR 0003 rows and evaluated with eval/ unchanged (Q10); refused tasks (Q11): none
 - 2026-11-30 · Add the oracle list (exploratory, not pre-registered): `make derived-blocks` also lists each task's audited golden functions (at most 5; a name defined more than once by the definition in a file the human patch edits, else the most similar), filled to 5 from the embedding list and ordered by similarity, in data/blocks/oracle.json; the runner gets the oracle variant; T30 passes
