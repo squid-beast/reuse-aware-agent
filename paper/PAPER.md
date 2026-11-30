@@ -4,9 +4,9 @@ Draft. RQ1 has run and is reported below; RQ2 and RQ3, marked "planned", describ
 
 ## Abstract
 
-<!-- At most 250 words. make report fills the headline sentence from results/, so no result is typed by hand; the CS2 to CS4 sentence and the repo link are written by hand. -->
+<!-- At most 250 words. make report fills the headline sentence from results/, so no result is typed by hand; the conclusion that follows it (no numbers), the CS2 to CS4 sentence and the repo link are written by hand. -->
 
-Coding agents fix issues fast but may rewrite code that already exists. We ran Claude Haiku 5.5 in mini-swe-agent on 30 SWE-bench Verified tasks with and without a list of five existing functions taken from the repository. <!-- headline:start -->Reuse recall went from 0.72 to 0.65 and near-duplicates from 0 to 0, while the resolved rate went from 60.0% to 56.7%, at 14,070 extra input tokens and 0.0006 extra USD per task.<!-- headline:end --> Already-fixed tasks, flawed code nearby and stale lists are planned as further case studies. Code, runs and scripts: https://github.com/squid-beast/reuse-aware-agent.
+Coding agents fix issues fast but may rewrite code that already exists. We ran Claude Haiku 5.5 in mini-swe-agent on 30 SWE-bench Verified tasks with and without a list of five existing functions taken from the repository. <!-- headline:start -->Reuse recall went from 0.72 to 0.65 and near-duplicates from 0 to 0, while the resolved rate went from 60.0% to 56.7%, at 14,070 extra input tokens and 0.0006 extra USD per task.<!-- headline:end --> The list did not raise reuse recall: even a list naming the functions the human patch reuses changed little of what the agent called, and no list's effect stood out from run-to-run noise. Already-fixed tasks, flawed code nearby and stale lists are planned as further case studies. Code, runs and scripts: https://github.com/squid-beast/reuse-aware-agent.
 
 ## Keywords
 
