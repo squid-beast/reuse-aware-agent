@@ -435,7 +435,7 @@ TEST_CASES: list[tuple[str, str, str, str, str]] = [
         "E16",
         "CS1 round 2",
         "Same tasks and runs: the list with one usage example per function",
-        "Usage examples raise uptake of the list",
+        "Usage examples raise reuse beyond the list alone",
         "Mean scope recall above the list's (E15); sign test p < 0.05, Holm over E15 to E17",
     ),
     (
