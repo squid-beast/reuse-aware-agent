@@ -1,0 +1,281 @@
+{
+ "checked_at_utc": "2026-11-30T04:15:09+00:00",
+ "dataset": "SWE-bench/SWE-bench_Verified",
+ "gold_run_id": "gold-20261130T040727Z",
+ "images": {
+  "django__django-11066": {
+   "gold": "resolved",
+   "id": "sha256:2686cee5bc931b3180c9a4a91ca08772a0b480781af75c71bab1001f0bd7ecc3",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-11066:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-11066@sha256:533a239ec38726f2cfe0ed08a18d081f71cfc9ec7c459e08fbfc0f39d19112bd"
+   ],
+   "size_bytes": 2873184667
+  },
+  "django__django-11740": {
+   "gold": "resolved",
+   "id": "sha256:405c963e909844f43db644653872def0bee6bb66a8915d5faa79f15b29c34680",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-11740:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-11740@sha256:6a057a8a78fefed32c70c306c4843a12a9a83147a75e20a523d2fa7bdca392f4"
+   ],
+   "size_bytes": 2874167554
+  },
+  "django__django-11820": {
+   "gold": "resolved",
+   "id": "sha256:0985b3dac3609373287faaf74a7a72b807427f128af1444069e3193bd8e997cf",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-11820:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-11820@sha256:26d34e7bfd4225521b60124c4c71c7be9e00ee81255b93662edd2c31b4a68c06"
+   ],
+   "size_bytes": 2874332051
+  },
+  "django__django-13128": {
+   "gold": "resolved",
+   "id": "sha256:d7eb71a85e8ed3ad4e068ddf8811073569aecdd24e049079d2f1e2f93d368b65",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-13128:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-13128@sha256:5d3032e45ec74dcdd31d6893ba098f72b97b565334909b265921b9cfb45b01bd"
+   ],
+   "size_bytes": 2880300619
+  },
+  "django__django-13297": {
+   "gold": "resolved",
+   "id": "sha256:ca66a7eeb804ce23b06420dd501f6e5fe4149dc62b3efe9ef6a56049852db755",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-13297:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-13297@sha256:1dca304a4ccd9f39df8794fb807c04a4076b5f35aff7d192dc5e0a14f8bf6f43"
+   ],
+   "size_bytes": 2882157014
+  },
+  "django__django-13346": {
+   "gold": "resolved",
+   "id": "sha256:5297fbfb017dcb9c45cce0a3a9b844487cff98829826779007a62fade3c29a29",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-13346:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-13346@sha256:a58c4f201531ac127ef08636fccc8c0849dc747e6874cf53a3c83da8d851bb3b"
+   ],
+   "size_bytes": 2882353991
+  },
+  "django__django-13794": {
+   "gold": "resolved",
+   "id": "sha256:71828caceb9e0bd93ce68518fb3174b449b1dd5e5d70d79e37ff7dcaf8de340c",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-13794:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-13794@sha256:da6bd792b940a0365f3cab125bcda443602646272c8cfa0e7e9e42f55bad8a1b"
+   ],
+   "size_bytes": 2883318185
+  },
+  "django__django-13809": {
+   "gold": "resolved",
+   "id": "sha256:8e381f2d3b66b0585a5afe53926c9e85d5b8681fe675bd05aa14b5dd64b39671",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-13809:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-13809@sha256:041365848333f9c8e0ace64a163da6e66038a5cf5d0b1e0ee93bc32e73cbaab6"
+   ],
+   "size_bytes": 2974140520
+  },
+  "django__django-13810": {
+   "gold": "resolved",
+   "id": "sha256:99afe0762b1d494eda78928fbd5917fb3fb2b5dfe5b8624542007ed76e49346b",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-13810:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-13810@sha256:b3b2851bafad29b19506a85779bf248365381c6f04b228989f57d5c5c54c5ddb"
+   ],
+   "size_bytes": 2883265235
+  },
+  "django__django-14007": {
+   "gold": "resolved",
+   "id": "sha256:4d9df53b1d5096734de8072084cd4eaa6af5f9143d12330ddf0bbea3b4a2bc21",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-14007:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-14007@sha256:32fb5c7de16d8fe61b08e4a008b602b3a54df8001345fbf9959e2fe9392790b8"
+   ],
+   "size_bytes": 2975824125
+  },
+  "django__django-14559": {
+   "gold": "resolved",
+   "id": "sha256:8bc43a2b552764aeee2b54cf80a285614b11d351339bbcad7823b64fb6aad19f",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-14559:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-14559@sha256:485b4a7804049c425b30cfb6d79a078d758eb21fa1585e856f8e1c5526fecd21"
+   ],
+   "size_bytes": 2976232156
+  },
+  "django__django-14672": {
+   "gold": "resolved",
+   "id": "sha256:3900bcfb498dc50546d1dfd866b9ad2d1929a2a90adb5d4f517be37d90cd3b95",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-14672:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-14672@sha256:6900fe10a2c481ffb016364ed17041f8f51af554b9ee0f9ac3340e97434362c6"
+   ],
+   "size_bytes": 2978090108
+  },
+  "django__django-15022": {
+   "gold": "resolved",
+   "id": "sha256:ca0da26a151cdb702773eae825f15be553cc8ccd445ad2ebadf7e0eeeb93eac9",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-15022:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-15022@sha256:19a5af2d7f145ba22af3bc8513bc753a31637680daff3d0d973f4017c6a312a4"
+   ],
+   "size_bytes": 3007219195
+  },
+  "django__django-15103": {
+   "gold": "resolved",
+   "id": "sha256:10ca209ff265ccb996602e08fe0362a94b3f6b3f80a0f4fb34cabc22fe697ae8",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-15103:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-15103@sha256:4e1908be32bad8b1c12edad8ad657bc0b811c0de5104f4366dac1585f0c6110e"
+   ],
+   "size_bytes": 3006297916
+  },
+  "django__django-15554": {
+   "gold": "resolved",
+   "id": "sha256:c3abd6dccbf6a809df13ae2ad16708733617836426f46587b1ada05ffb263039",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-15554:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-15554@sha256:9e1bc1db0e1ec55a32f346c36671df7384a51a9ed84eed9b7e839e1405f04292"
+   ],
+   "size_bytes": 3011079970
+  },
+  "django__django-15569": {
+   "gold": "resolved",
+   "id": "sha256:748d48e2832b08ee21d8b1cb77fed0511afe162e0d703c7182b5a4ac6f6af434",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-15569:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-15569@sha256:13d3ee8c6e4aa4d5c34024f32ada971a11153bfe0023339ddc4bdfb0ca48925d"
+   ],
+   "size_bytes": 3011052493
+  },
+  "django__django-15629": {
+   "gold": "resolved",
+   "id": "sha256:030cf63287cdaa49710da2746e6428ec27474faa0a5357d08f5d20e513bbf723",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-15629:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-15629@sha256:59f1f89efe666569df30dd7dee656f4a4368cec715857e7e845010ed5dc29ed7"
+   ],
+   "size_bytes": 3011226011
+  },
+  "django__django-15930": {
+   "gold": "resolved",
+   "id": "sha256:7fd0b34caf0995b4eb8d32b7f7980baabeedf55beef301d0c3e1571b1145651b",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-15930:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-15930@sha256:13515b9e9004217ff7bbd3b95ac8e6475ca965463435b4dda24a8da969710ffa"
+   ],
+   "size_bytes": 3012674300
+  },
+  "django__django-16333": {
+   "gold": "resolved",
+   "id": "sha256:05f73fc5a9a204f68ff5cb1e5775bbfaff387040012948f3494d042b466e3d12",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-16333:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-16333@sha256:420fc5a360b24e529b22e4b5f920e1dfd808dee5034c2c41d39aff24fd6cc1cc"
+   ],
+   "size_bytes": 3012876838
+  },
+  "django__django-16950": {
+   "gold": "resolved",
+   "id": "sha256:8617c16a0c536089976dd3dc580124ae3bf593e7477533884b693431ea0343bd",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-16950:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-16950@sha256:2f226410370995e0d11e181dbb68fb592ec26c0b6bb040727a37453ad3a49a76"
+   ],
+   "size_bytes": 3074730506
+  },
+  "matplotlib__matplotlib-20676": {
+   "gold": "resolved",
+   "id": "sha256:7f603ecba31ab182ad9b6c2005d4810b6b52c0e238e662820339e21319ca6871",
+   "image": "swebench/sweb.eval.x86_64.matplotlib_1776_matplotlib-20676:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.matplotlib_1776_matplotlib-20676@sha256:5ad9564d55446ff8e6a8302cc6f55a14f5f767815298154837c986305e88353f"
+   ],
+   "size_bytes": 5116775796
+  },
+  "matplotlib__matplotlib-23314": {
+   "gold": "resolved",
+   "id": "sha256:1ea0831da6b53be2b42003be160e01dcdd6791c3faec14ce3424c6f50bb6abdd",
+   "image": "swebench/sweb.eval.x86_64.matplotlib_1776_matplotlib-23314:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.matplotlib_1776_matplotlib-23314@sha256:f88a00b6cfc878eb62965e836134dd9425b0188bfa2b8154d439bda001ed604c"
+   ],
+   "size_bytes": 7006866404
+  },
+  "psf__requests-2931": {
+   "gold": "resolved",
+   "id": "sha256:d169b644e994bc20c0d77719b008e34fdd9afab2c211d7f52e27a578e692c75b",
+   "image": "swebench/sweb.eval.x86_64.psf_1776_requests-2931:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.psf_1776_requests-2931@sha256:705258c23c73d25bc78ed6fa4b14836078d848a64ab9c3ea3032d1d523d7cca4"
+   ],
+   "size_bytes": 2675982330
+  },
+  "pydata__xarray-7229": {
+   "gold": "resolved",
+   "id": "sha256:b2db3a6ab994cd3873198d9d37835e476178d4a6c0612afd37c6e378f32aaa5a",
+   "image": "swebench/sweb.eval.x86_64.pydata_1776_xarray-7229:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.pydata_1776_xarray-7229@sha256:ff7d2a1c6f69491a593147a1356df8469f0d67b75d2583b19fe28bf776abb88e"
+   ],
+   "size_bytes": 4671461201
+  },
+  "pytest-dev__pytest-10356": {
+   "gold": "resolved",
+   "id": "sha256:1d9488d31a9c08a467d2a3b7ec77387a49f366e15e9995d903bb2c0a921d9478",
+   "image": "swebench/sweb.eval.x86_64.pytest-dev_1776_pytest-10356:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.pytest-dev_1776_pytest-10356@sha256:363458d4698f5d985f6476d189d3f1cf902253cd9518705fd395516cd30138da"
+   ],
+   "size_bytes": 2686206640
+  },
+  "sphinx-doc__sphinx-7748": {
+   "gold": "resolved",
+   "id": "sha256:ab98bd08a7db24b56014e39dea546fbc6a6c2e53e2c48802c037e26597ac0853",
+   "image": "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-7748:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-7748@sha256:572d11650dea6831a1c81bb31ed468c49370f607b9af7dd762b16283c47bbd27"
+   ],
+   "size_bytes": 2810892650
+  },
+  "sphinx-doc__sphinx-8548": {
+   "gold": "resolved",
+   "id": "sha256:2821185e5db56a4658f926621525644ea7dfdbdea6792774f0dac18975452f32",
+   "image": "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-8548:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-8548@sha256:2a068d5390185b7b54da95f749fab5fc9e3bcfc4c182a4132d6cf57207d6385a"
+   ],
+   "size_bytes": 2808810562
+  },
+  "sphinx-doc__sphinx-9591": {
+   "gold": "resolved",
+   "id": "sha256:2dca3f31f7195a925a7f0d48a0c6bbfc7d10a7f7b7d67af7c90e7863b5ae1529",
+   "image": "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-9591:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-9591@sha256:74df74273298874f532c3386fddad8b90528d256b01eaafe8472eef4da437057"
+   ],
+   "size_bytes": 2813385507
+  },
+  "sympy__sympy-13091": {
+   "gold": "resolved",
+   "id": "sha256:40a5da49c9efb0c673d288216d4bd2bd0280480ce095a92dfaf47b8cb9334faa",
+   "image": "swebench/sweb.eval.x86_64.sympy_1776_sympy-13091:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sympy_1776_sympy-13091@sha256:0b025245e81c4ce1d888f3b3088ef220f20661d8241c0c50797ebf3a46d393ac"
+   ],
+   "size_bytes": 2734998198
+  },
+  "sympy__sympy-21596": {
+   "gold": "resolved",
+   "id": "sha256:af82c7abe50b4eff4e577a0fd082217df601521f9874f5850667ac7805efd2fa",
+   "image": "swebench/sweb.eval.x86_64.sympy_1776_sympy-21596:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sympy_1776_sympy-21596@sha256:1df616eb9faad0688c22d0e38984918699b28fea9e60f5c1158f1e99b8eb2a6f"
+   ],
+   "size_bytes": 2775953508
+  }
+ },
+ "pinned_rows_sha256": "d3eed4b22b69173bc32efc0f7ba3c3de8f7192d339bb50ef343e385ad4109757",
+ "revision": "78f471bf655a3137b2e8a75af1501690ec009ec3",
+ "rows_sha256": "f6a2ad22dd376388d9a92447e375136baaae32f51bb666590ac19dde4385a2fb",
+ "swebench": "5.0.2"
+}

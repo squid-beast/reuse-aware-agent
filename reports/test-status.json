@@ -123,5 +123,15 @@
     "host": "not run",
     "integration": "not run",
     "unit": "pass"
+  },
+  "T26": {
+    "host": "pass",
+    "integration": "not run",
+    "unit": "not run"
+  },
+  "T27": {
+    "host": "skip",
+    "integration": "not run",
+    "unit": "not run"
   }
 }
