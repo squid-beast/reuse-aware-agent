@@ -466,6 +466,30 @@ def test_T29_plant_draws_from_the_bottom_decile() -> None:
         md.plant(funcs[:50], scores[:50], {"gold"}, HUMAN, random.Random("0:x"))
 
 
+def test_T30_oracle_lists_the_golden_set_then_the_embedding_list() -> None:
+    funcs = [
+        _fn("g1", "pkg/a.py", 1),
+        _fn("g1", "pkg/edited.py", 2),
+        _fn("g2", "pkg/a.py", 3),
+        *(_fn(f"s{i}", "pkg/s.py", i) for i in range(1, 6)),
+    ]
+    # g1's definition in the edited file is the less similar one, and still wins.
+    scores = [0.9, 0.1, 0.5, 0.8, 0.7, 0.6, 0.3, 0.2]
+    shown = [funcs[3], funcs[2], funcs[4], funcs[5], funcs[6]]
+    listed, unindexed = md.oracle(funcs, scores, {"g1", "g2", "gone"}, HUMAN, shown)
+    # g2 is not listed twice; the fill stops at K; the list runs by similarity.
+    assert [(f.name, f.path) for f in listed] == [
+        ("s1", "pkg/s.py"),
+        ("s2", "pkg/s.py"),
+        ("s3", "pkg/s.py"),
+        ("g2", "pkg/a.py"),
+        ("g1", "pkg/edited.py"),
+    ]
+    assert unindexed == ["gone"]
+    with pytest.raises(KeyError):
+        md.oracle(funcs, scores, set(), HUMAN, [_fn("elsewhere")])
+
+
 def test_T29_planted_dataset_holds_its_own_tasks(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -512,3 +536,18 @@ def test_T29_committed_planted_list() -> None:
         assert [f["name"] for f in drawn] == entry["planted"] and len(drawn) == 2
         assert not set(entry["planted"]) & {*task["golden"], *task["reuse_unfiltered"]}
         assert entry["golden_hits"] == sorted(set(task["golden"]) & {f["name"] for f in top})
+
+
+def test_T30_committed_oracle_list() -> None:
+    tasks = json.loads((ROOT / "data/tasks.json").read_text(encoding="utf-8"))["tasks"]
+    emb = json.loads((ROOT / "data/blocks/embeddings.json").read_text(encoding="utf-8"))["tasks"]
+    block = json.loads((ROOT / "data/blocks/oracle.json").read_text(encoding="utf-8"))
+    assert [t["instance_id"] for t in block["tasks"]] == [t["instance_id"] for t in tasks]
+    for task, shown, entry in zip(tasks, emb, block["tasks"], strict=True):
+        golden, names = set(task["golden"]), [f["name"] for f in entry["functions"]]
+        assert len(names) == 5 and entry["golden_unindexed"] == []
+        assert entry["golden_hits"] == sorted(golden & set(names))
+        # Every golden name while it fits, and the rest from the embedding list.
+        assert len(entry["golden_hits"]) == min(5, len(golden))
+        fill = [f for f in entry["functions"] if f["name"] not in golden]
+        assert all(f in shown["functions"] for f in fill)

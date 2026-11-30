@@ -85,7 +85,7 @@ tasks:
 blocks:
 	uv run python -m data.make_dataset --tasks data/tasks.json
 
-# The planted list (E05) from the committed embeddings list, then the datasets (PR 8).
+# The planted (E05) and oracle lists from the committed embeddings list, then the datasets (PR 8).
 # Needs network (GitHub, Hugging Face) and the embeddings group; reads the vectors in .cache/emb.
 derived-blocks:
 	uv run python -m data.make_dataset --tasks data/tasks.json --derived

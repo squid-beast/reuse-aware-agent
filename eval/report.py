@@ -313,6 +313,16 @@ TEST_CASES: list[tuple[str, str, str, str, str]] = [
         "only its tasks",
     ),
     (
+        "T30",
+        "Oracle list",
+        "A fixture index with scores, a golden name defined twice and one not indexed; the "
+        "committed `data/blocks/oracle.json`",
+        "The list holds the audited golden functions, filled from the embedding list",
+        "One definition per golden name (in a file the human patch edits, else the most similar); "
+        "at most 5; the rest from the embedding list; ordered by similarity; an unindexed name is "
+        "returned, and a listed function the index lacks raises",
+    ),
+    (
         "E01",
         "CS1 reuse",
         "30 tasks, baseline and reuse-aware, same model",

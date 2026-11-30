@@ -31,8 +31,8 @@ from index.retrieve import (
 BLOCK_HEADER = "Existing functions that may help (reuse them if they fit):"
 K = 5
 RETRIEVERS = ("tfidf", "embeddings")
-# Lists built from the saved embeddings list (PR 8): E05's planted list.
-DERIVED = ("planted",)
+# Lists built from the saved embeddings list (PR 8): E05's planted list and the oracle list.
+DERIVED = ("planted", "oracle")
 # E05: the first PLANTED_TASKS tasks keep the embedding list's top KEEP and get PLANTED functions
 # that do not fit in places KEEP + 1 to K, drawn with a seed per task.
 PLANTED_TASKS = 10
@@ -185,6 +185,36 @@ def plant(
     return rng.sample(pool, PLANTED)
 
 
+def oracle(
+    funcs: list[Func], scores: Sequence[float], golden: set[str], patch: str, shown: list[Func]
+) -> tuple[list[Func], list[str]]:
+    """Return the oracle list for a task, and the golden names no function of `funcs` defines.
+
+    Each golden name gets one definition: one in a file the human `patch` edits if there is
+    one, else the one most similar to the issue (`scores`), ties by path and line. The K most
+    similar of those come first, then `shown` (the embedding list, best first) fills the list to
+    K; the list is sorted by similarity, best first. Raises KeyError for a function of `shown`
+    that `funcs` lacks: then the index is not the one the embedding list came from.
+    """
+    edited = added_lines(patch).keys() | removed_lines(patch).keys()
+    where = {(f.path, f.line, f.qualname): i for i, f in enumerate(funcs)}
+
+    def rank(i: int) -> tuple[float, str, int]:
+        return (-scores[i], funcs[i].path, funcs[i].line)
+
+    picks, unindexed = [], []
+    for name in sorted(golden):
+        if defs := [i for i, f in enumerate(funcs) if f.name == name]:
+            picks.append(min(defs, key=lambda i: (funcs[i].path not in edited, *rank(i))))
+        else:
+            unindexed.append(name)
+    picks = sorted(picks, key=rank)[:K]
+    for f in shown:
+        if (i := where[f.path, f.line, f.qualname]) not in picks and len(picks) < K:
+            picks.append(i)
+    return [funcs[i] for i in sorted(picks, key=rank)], unindexed
+
+
 def build_derived(
     tasks: list[dict[str, Any]],
     rows: list[Row],
@@ -193,29 +223,35 @@ def build_derived(
     emb_cache: Path,
     embeddings: dict[str, Any],
 ) -> dict[str, dict[str, Any]]:
-    """Return the planted block (E05), built from the saved `embeddings` block.
+    """Return the planted (E05) and oracle blocks, built from the saved `embeddings` block.
 
     Each task is indexed at its base_commit as in build_blocks, and scored against its row's
     problem_statement with the cached function vectors; `rows` holds each task's pinned row,
     whose `patch` is the human patch. planted: for the first PLANTED_TASKS tasks, the embedding
     list's top KEEP, then the PLANTED functions `plant` draws with random.Random(f"{SEED}:<id>"),
-    whose names `planted` lists.
+    whose names `planted` lists. oracle: for every task, `oracle`'s list, with the golden names
+    it could not list in `golden_unindexed`.
     """
     meta = {"from": "embeddings", "model": MODEL, "revision": REVISION, "k": K}
     blocks: dict[str, dict[str, Any]] = {
         "planted": {"retriever": "planted", **meta, "keep": KEEP, "seed": SEED, "tasks": []},
+        "oracle": {"retriever": "oracle", **meta, "tasks": []},
     }
     shown = {t["instance_id"]: [Func(**f) for f in t["functions"]] for t in embeddings["tasks"]}
-    for task, row in zip(tasks[:PLANTED_TASKS], rows, strict=False):
+    for n, (task, row) in enumerate(zip(tasks, rows, strict=True)):
         start, iid, golden = time.monotonic(), task["instance_id"], set(task["golden"])
         with worktree(ensure_clone(task["repo"], repos), task["base_commit"]) as tree:
             ranked = EmbeddingRetriever(build_index(tree), encoder, cache_dir=emb_cache)
         # ranked.funcs is the index in (path, line) order, as scores is.
         funcs, scores = ranked.funcs, ranked.scores(row["problem_statement"])
-        drawn = plant(funcs, scores, golden, row["patch"], random.Random(f"{SEED}:{iid}"))
-        entry = _entry(iid, shown[iid][:KEEP] + drawn, golden)
-        blocks["planted"]["tasks"].append(entry | {"planted": [f.name for f in drawn]})
-        _log(instance_id=iid, seconds=round(time.monotonic() - start, 2))
+        listed, unindexed = oracle(funcs, scores, golden, row["patch"], shown[iid])
+        entry = _entry(iid, listed, golden) | {"golden_unindexed": unindexed}
+        blocks["oracle"]["tasks"].append(entry)
+        if n < PLANTED_TASKS:
+            drawn = plant(funcs, scores, golden, row["patch"], random.Random(f"{SEED}:{iid}"))
+            entry = _entry(iid, shown[iid][:KEEP] + drawn, golden)
+            blocks["planted"]["tasks"].append(entry | {"planted": [f.name for f in drawn]})
+        _log(instance_id=iid, unindexed=unindexed, seconds=round(time.monotonic() - start, 2))
     return blocks
 
 
@@ -233,8 +269,8 @@ def write_datasets(rows: list[Row], blocks_dir: Path, out_dir: Path) -> None:
 
     baseline holds `rows` as they are; each list's variant appends the reuse block of the
     functions its saved block file in `blocks_dir` shows for the task: tfidf and embeddings
-    always, planted when its block file exists. The planted list covers the first PLANTED_TASKS
-    tasks, every other list every task. Raises ValueError, before anything is
+    always, planted and oracle when their block file exists. The planted list covers the first
+    PLANTED_TASKS tasks, every other list every task. Raises ValueError, before anything is
     written, when a block file does not list those tasks of `rows`, in their order.
     """
     ids = [row["instance_id"] for row in rows]
@@ -301,8 +337,8 @@ def main(
     ap.add_argument(
         "--derived",
         action="store_true",
-        help="build the planted list (E05) from the saved embeddings list, not the tfidf and "
-        "embeddings lists, then the datasets",
+        help="build the planted (E05) and oracle lists from the saved embeddings list, not the "
+        "tfidf and embeddings lists, then the datasets",
     )
     args = ap.parse_args(argv)
     if args.derived and args.datasets_only:

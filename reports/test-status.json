@@ -143,5 +143,10 @@
     "host": "not run",
     "integration": "not run",
     "unit": "pass"
+  },
+  "T30": {
+    "host": "not run",
+    "integration": "not run",
+    "unit": "pass"
   }
 }

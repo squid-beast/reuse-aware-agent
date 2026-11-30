@@ -54,7 +54,7 @@ from integrations import agent_model
 
 MODEL = "anthropic/claude-haiku-5-5"
 POC = "A"
-VARIANTS = ("baseline", "tfidf", "embeddings", "planted")
+VARIANTS = ("baseline", "tfidf", "embeddings", "planted", "oracle")
 # A constant, so every variant runs with as many workers.
 WORKERS = 2
 # Below this many GB free on Docker's root, containerd's or runs/, no task starts.
