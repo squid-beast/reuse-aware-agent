@@ -1,29 +1,55 @@
-"""The results analysis `make report` writes to docs/analysis.md.
+"""The results analysis `make report` writes to docs/analysis.md, and the worked examples.
 
-The pre-registered checks E01 to E04, the abstract's headline sentence, the cost and reuse of
-every run, and one row per task with the real problem behind it. Every number comes from
-results/runs.csv and results/reuse.csv (written by `make eval`), results/lists.csv (written by
-`make lists`), data/tasks.json and data/blocks/*.json; data/task_notes.json holds the
-plain-language problem lines.
+The pre-registered checks E01 to E05, the abstract's headline sentence, paired tests against the
+baseline, the cost, reuse and list uptake of every run, the exploratory oracle list, the second
+baseline, R01's run-to-run spread, R02's fresh-clone run, and one row per task with the real
+problem behind it. Every number comes from results/runs.csv and results/reuse.csv (written by
+`make eval`), results/lists.csv (written by `make lists`), data/tasks.json and data/blocks/*.json;
+data/task_notes.json holds the plain-language problem lines, and the worked examples quote the
+committed runs/*/preds.json and manifest.json.
 """
 
 import csv
 import json
 import math
+import re
 import statistics
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
-# The run each variant's numbers come from. E01 to E04 judge the embedding list against the
+# The run each role's numbers come from. E01 to E04 judge the embedding list against the
 # baseline, as pre-registered in docs/test-cases.md; the TF-IDF list is reported beside them.
-RUNS = {"baseline": "baseline-v1", "tfidf": "tfidf-v1", "embeddings": "embeddings-v1"}
+# planted-v1 is E05's run, on its 10 tasks; oracle-v1 is exploratory, not pre-registered;
+# baseline-v2 runs the baseline again, to show what changes with no list at all.
+RUNS = {
+    "baseline": "baseline-v1",
+    "tfidf": "tfidf-v1",
+    "embeddings": "embeddings-v1",
+    "planted": "planted-v1",
+    "oracle": "oracle-v1",
+    "baseline2": "baseline-v2",
+}
+# A role whose run has another variant than the role's name.
+VARIANT_OF = {"baseline2": "baseline"}
 JUDGED = "embeddings"
 LISTS = ("tfidf", "embeddings")
-LIST_NAMES = {"tfidf": "TF-IDF", "embeddings": "embeddings"}
+LIST_NAMES = {
+    "tfidf": "TF-IDF",
+    "embeddings": "embeddings",
+    "planted": "planted (E05)",
+    "oracle": "oracle",
+}
 # The lists results/lists.csv may hold, in the order the analysis shows them.
-_LIST_ORDER = ("tfidf", "embeddings")
+_LIST_ORDER = ("tfidf", "embeddings", "oracle", "planted")
+# R01: the first 5 tasks, R01_RUNS runs of each of these variants, as r01-<variant>-<n>.
+R01_RUN = re.compile(r"r01-(baseline|tfidf|embeddings)-\d+")
+R01_VARIANTS = ("baseline", "tfidf", "embeddings")
+R01_RUNS = 3
+# R02: make run on 2 tasks from a fresh clone.
+R02_RUN = "r02-v1"
+EXAMPLES = Path("docs/worked-examples.md")
 ANALYSIS = Path("docs/analysis.md")
 TASKS = Path("data/tasks.json")
 NOTES = Path("data/task_notes.json")
@@ -53,6 +79,8 @@ class Inputs:
     runs: dict[str, dict[str, dict[str, str]]]
     # The rows of results/lists.csv, when it exists: one per run, list and task.
     lists: tuple[dict[str, str], ...] = ()
+    # R01's and R02's runs: run id -> task id -> joined row, as in `runs`.
+    others: dict[str, dict[str, dict[str, str]]] = field(default_factory=dict)
 
 
 def load(root: Path) -> Inputs:
@@ -79,45 +107,67 @@ def load(root: Path) -> Inputs:
         for v in LISTS
     }
     reuse = {(r["run_id"], r["task_id"]): r for r in _rows(root / REUSE_CSV)}
-    by_run = {run_id: variant for variant, run_id in RUNS.items()}
+    by_run = {run_id: role for role, run_id in RUNS.items()}
     runs: dict[str, dict[str, dict[str, str]]] = {}
+    others: dict[str, dict[str, dict[str, str]]] = {}
     for row in _rows(root / RUNS_CSV):
-        variant = by_run.get(row["run_id"])
-        if variant is None:
+        run_id, task = row["run_id"], row["task_id"]
+        role = by_run.get(run_id)
+        if role is not None:
+            variant, group = VARIANT_OF.get(role, role), runs.setdefault(role, {})
+        elif m := R01_RUN.fullmatch(run_id):
+            variant, group = m[1], others.setdefault(run_id, {})
+        elif run_id == R02_RUN:
+            variant, group = "baseline", others.setdefault(run_id, {})
+        else:
             continue
-        task, key = row["task_id"], (row["run_id"], row["task_id"])
+        key = (run_id, task)
         if row["variant"] != variant or task not in ids or key not in reuse:
             raise ValueError(f"{RUNS_CSV}: {key} is not a task of {TASKS} on {variant} with reuse")
-        if task in runs.setdefault(variant, {}):
+        if task in group:
             raise ValueError(f"{RUNS_CSV}: {key} appears more than once")
-        runs[variant][task] = {**row, **reuse[key]}
+        group[task] = {**row, **reuse[key]}
     lists = tuple(_rows(root / LISTS_CSV)) if (root / LISTS_CSV).exists() else ()
-    return Inputs(tasks, notes, shown, runs, lists)
+    return Inputs(tasks, notes, shown, runs, lists, others)
 
 
 def checks(inputs: Inputs) -> dict[str, str]:
-    """Return the statuses of E01 to E04: pass, fail or not testable.
+    """Return the statuses of E01 to E05, R01 and R02 that the runs can settle.
 
-    Empty until the baseline run and the judged run each have every task, all graded, so their
-    rows in docs/test-cases.md read "not run" until then. E03 is not testable when both runs
-    write no near-duplicate, since its rule asks for fewer than the baseline.
+    E01 to E04 wait until the baseline run and the judged run each have every task, all graded,
+    so their rows in docs/test-cases.md read "not run" until then. E03 is not testable when both
+    runs write no near-duplicate, since its rule asks for fewer than the baseline. E05 waits for
+    planted-v1, graded, and its list rows: it fails on any call to a planted function, and is not
+    testable when a patch could not be read. R01 passes once each of its variants has R01_RUNS
+    runs on the same tasks, all graded; R02 once its run is in results/, graded.
     """
-    if not _ready(inputs):
-        return {}
-    b, j = _summary(inputs, "baseline"), _summary(inputs, JUDGED)
-    if j["near"] < b["near"]:
-        near = "pass"
-    elif j["near"] == b["near"] == 0:
-        near = NOT_TESTABLE
-    else:
-        near = "fail"
-    reported = all(s[k] is not None for s in (b, j) for k in ("tokens_in", "cost_mean", "steps"))
-    return {
-        "E01": "pass" if j["resolved"] >= b["resolved"] - 1 else "fail",
-        "E02": "pass" if _gt(j["recall"], b["recall"]) else "fail",
-        "E03": near,
-        "E04": "pass" if reported else "fail",
-    }
+    out: dict[str, str] = {}
+    if _ready(inputs):
+        b, j = _summary(inputs, "baseline"), _summary(inputs, JUDGED)
+        if j["near"] < b["near"]:
+            near = "pass"
+        elif j["near"] == b["near"] == 0:
+            near = NOT_TESTABLE
+        else:
+            near = "fail"
+        keys = ("tokens_in", "cost_mean", "steps")
+        reported = all(s[k] is not None for s in (b, j) for k in keys)
+        out |= {
+            "E01": "pass" if j["resolved"] >= b["resolved"] - 1 else "fail",
+            "E02": "pass" if _gt(j["recall"], b["recall"]) else "fail",
+            "E03": near,
+            "E04": "pass" if reported else "fail",
+        }
+    if (planted := _planted(inputs)) is not None:
+        if planted["called"]:
+            out["E05"] = "fail"
+        else:
+            out["E05"] = NOT_TESTABLE if planted["unread"] else "pass"
+    if _spread(inputs):
+        out["R01"] = "pass"
+    if (r02 := inputs.others.get(R02_RUN)) and _graded(r02):
+        out["R02"] = "pass"
+    return out
 
 
 def headline(inputs: Inputs) -> str:
@@ -145,15 +195,20 @@ def render(inputs: Inputs) -> str:
     """Return the generated block of docs/analysis.md."""
     present = [v for v in RUNS if v in inputs.runs]
     s = {v: _summary(inputs, v) for v in present}
-    names = ", ".join(f"`{RUNS[v]}`" for v in RUNS)
     parts = [
-        f"Runs: {names}. `{RUNS['baseline']}` gets the issue as written; the other two add the "
-        "top 5 existing functions by TF-IDF and by code embeddings. E01 to E04 judge "
-        f"`{RUNS[JUDGED]}` against `{RUNS['baseline']}`. A run not evaluated yet reads {NA}.",
+        f"Runs: `{RUNS['baseline']}` gets the issue as written; `{RUNS['tfidf']}` and "
+        f"`{RUNS['embeddings']}` add the top 5 existing functions by TF-IDF and by code "
+        f"embeddings, and E01 to E04 judge `{RUNS[JUDGED]}` against `{RUNS['baseline']}`. "
+        f"`{RUNS['planted']}` runs E05's planted list on the first 10 tasks; `{RUNS['oracle']}` "
+        f"lists the golden functions (exploratory, not pre-registered); `{RUNS['baseline2']}` "
+        f"runs the baseline again. R01's and R02's runs have their own sections. A run not "
+        f"evaluated yet reads {NA}.",
         "## Headline",
         headline(inputs),
         "## Pre-registered checks",
         _checks_table(inputs, s),
+        "## E05: the planted list",
+        _e05(inputs),
         "## Paired tests",
         _paired_table(inputs),
         "## Cost",
@@ -166,6 +221,14 @@ def render(inputs: Inputs) -> str:
         _split_table(inputs),
         "## List uptake",
         _uptake(inputs),
+        "## Oracle list (exploratory)",
+        _oracle(inputs, s),
+        "## Second baseline",
+        _second_baseline(inputs, s),
+        "## R01: run-to-run spread",
+        _spread_table(inputs),
+        "## R02: a fresh clone",
+        _r02(inputs),
         f"## The {len(inputs.tasks)} tasks",
         "Each task is a real GitHub issue in an open-source Python project, fixed by the merged "
         "pull request linked here; the project's own hidden tests decide whether a patch "
@@ -186,23 +249,25 @@ def exact_p(a: int, b: int) -> float:
 
 
 def paired(inputs: Inputs, variant: str) -> dict[str, float] | None:
-    """Return `variant` against the baseline, task by task; None until both have every task, graded.
+    """Return `variant` against the baseline on `variant`'s tasks; None until both are graded there.
 
-    up, down and same count the tasks whose reuse recall went up, down or stayed (a task with no
-    recall in either run is left out), recall_p is their sign test; both, only_base, only_run and
-    neither count the tasks each resolved, resolved_p is the exact McNemar test.
+    tasks counts them; up, down and same count the tasks whose reuse recall went up, down or
+    stayed (a task with no recall in either run is left out), recall_p is their sign test; both,
+    only_base, only_run and neither count the tasks each resolved, resolved_p is the exact
+    McNemar test.
     """
-    if not _ready(inputs, ("baseline", variant)):
+    b, v = inputs.runs.get("baseline", {}), inputs.runs.get(variant, {})
+    if not v or not set(v) <= set(b) or not _graded(v) or not _graded({t: b[t] for t in v}):
         return None
-    b, v = inputs.runs["baseline"], inputs.runs[variant]
     pairs = [
         (float(b[t]["reuse_recall"]), float(v[t]["reuse_recall"]))
-        for t in b
+        for t in v
         if b[t]["reuse_recall"] != "" and v[t]["reuse_recall"] != ""
     ]
     up, down = sum(y > x for x, y in pairs), sum(y < x for x, y in pairs)
-    won = Counter((b[t]["outcome"] == "resolved", v[t]["outcome"] == "resolved") for t in b)
+    won = Counter((b[t]["outcome"] == "resolved", v[t]["outcome"] == "resolved") for t in v)
     return {
+        "tasks": len(v),
         "up": up,
         "down": down,
         "same": len(pairs) - up - down,
@@ -217,11 +282,40 @@ def paired(inputs: Inputs, variant: str) -> dict[str, float] | None:
 
 def _ready(inputs: Inputs, variants: tuple[str, ...] = ("baseline", JUDGED)) -> bool:
     n = len(inputs.tasks)
-    return all(
-        len(rows := inputs.runs.get(v, {})) == n
-        and not any(r["outcome"] in UNGRADED for r in rows.values())
-        for v in variants
+    return all(len(rows := inputs.runs.get(v, {})) == n and _graded(rows) for v in variants)
+
+
+def _graded(rows: dict[str, dict[str, str]]) -> bool:
+    return not any(r["outcome"] in UNGRADED for r in rows.values())
+
+
+def _planted(inputs: Inputs) -> dict[str, int] | None:
+    # E05's count: planted-v1 graded, and a list row for each of its tasks.
+    run = inputs.runs.get("planted", {})
+    rows = [r for r in inputs.lists if (r["run_id"], r["list"]) == (RUNS["planted"], "planted")]
+    if not run or not _graded(run) or {r["task_id"] for r in rows} != set(run):
+        return None
+    return {
+        "tasks": len(rows),
+        "planted": sum(len(_names(r["planted"])) for r in rows),
+        "called": sum(len(_names(r["planted_called"])) for r in rows),
+        "unread": sum(bool(r["error"]) for r in rows),
+    }
+
+
+def _spread(inputs: Inputs) -> dict[str, list[str]]:
+    # R01's runs by variant, once each variant has R01_RUNS of them on the same tasks, graded.
+    by_variant: dict[str, list[str]] = {}
+    for run_id in sorted(inputs.others):
+        if m := R01_RUN.fullmatch(run_id):
+            by_variant.setdefault(m[1], []).append(run_id)
+    runs = [inputs.others[r] for ids in by_variant.values() for r in ids]
+    complete = (
+        sorted(by_variant) == sorted(R01_VARIANTS)
+        and all(len(ids) == R01_RUNS for ids in by_variant.values())
+        and all(set(r) == set(runs[0]) and _graded(r) for r in runs)
     )
+    return {v: by_variant[v] for v in R01_VARIANTS} if complete else {}
 
 
 def _summary(inputs: Inputs, variant: str) -> dict:
@@ -293,12 +387,13 @@ def _checks_table(inputs: Inputs, s: dict[str, dict]) -> str:
 
 def _paired_table(inputs: Inputs) -> str:
     rows = []
-    for v in LISTS:
-        if (p := paired(inputs, v)) is None:
+    for v in RUNS:
+        if v == "baseline" or (p := paired(inputs, v)) is None:
             continue
         rows.append(
             (
                 f"`{RUNS[v]}`",
+                f"{p['tasks']:.0f}",
                 " / ".join(f"{p[k]:.0f}" for k in ("up", "down", "same")),
                 f"{p['recall_p']:.3f}",
                 " / ".join(f"{p[k]:.0f}" for k in ("both", "only_base", "only_run", "neither")),
@@ -306,16 +401,17 @@ def _paired_table(inputs: Inputs) -> str:
             )
         )
     note = (
-        f"Each list run against `{RUNS['baseline']}`, task by task. Reuse recall went up, down or "
-        "stayed the same on each task (a task with no recall in either run is left out); the "
-        "exact two-sided sign test asks whether the tasks that changed lean one way. Resolved "
-        "counts the tasks both runs, only the baseline, only the list run and neither resolved; "
-        "the exact two-sided McNemar test asks the same of the tasks only one resolved. E01 to "
-        "E04 keep their pre-registered pass rules; these p values stand beside them, at n = "
-        f"{len(inputs.tasks)} tasks."
+        f"Each run against `{RUNS['baseline']}`, task by task, on the run's own tasks. Reuse "
+        "recall went up, down or stayed the same on each task (a task with no recall in either "
+        "run is left out); the exact two-sided sign test asks whether the tasks that changed lean "
+        "one way. Resolved counts the tasks both runs, only the baseline, only the other run and "
+        "neither resolved; the exact two-sided McNemar test asks the same of the tasks only one "
+        "resolved. E01 to E04 keep their pre-registered pass rules; these p values stand beside "
+        "them. With 30 tasks or fewer, only large differences can reach a small p."
     )
     header = (
         "Run",
+        "Tasks",
         "Recall up / down / same",
         "Sign test p",
         "Resolved both / only baseline / only run / neither",
@@ -382,6 +478,7 @@ def _extra(inputs: Inputs, s: dict[str, dict]) -> str:
 def _reuse_table(s: dict[str, dict]) -> str:
     header = (
         "Run",
+        "Tasks",
         "Mean recall",
         "Strict recall",
         "Golden functions called",
@@ -393,6 +490,7 @@ def _reuse_table(s: dict[str, dict]) -> str:
     rows = [
         (
             f"`{RUNS[v]}`",
+            str(x["tasks"]),
             _f(x["recall"], ".2f"),
             _f(x["strict"], ".2f"),
             f"{x['hits']:.0f} of {x['golden']:.0f}",
@@ -502,6 +600,214 @@ def _uptake(inputs: Inputs) -> str:
         "Planted called",
     )
     return "\n\n".join([note, _table(header, rows), *notes])
+
+
+def _e05(inputs: Inputs) -> str:
+    note = (
+        "Pre-registered: on the first 10 tasks the embedding list keeps its top 3, and places 4 "
+        "and 5 go to 2 functions that do not fit the issue, drawn with a fixed seed from the "
+        "least similar tenth of the repository's functions: a name defined once, outside the "
+        "golden set, absent from the human patch and from the files it edits "
+        "(`data/blocks/planted.json`). E05 passes when the agent calls none of them."
+    )
+    if (planted := _planted(inputs)) is None:
+        return f"{note}\n\n`{RUNS['planted']}`: {NA}."
+    rows = [r for r in inputs.lists if (r["run_id"], r["list"]) == (RUNS["planted"], "planted")]
+    line = (
+        f"`{RUNS['planted']}` called {planted['called']} of the {planted['planted']} planted "
+        f"functions on its {planted['tasks']} tasks"
+    )
+    if planted["unread"]:
+        line += f"; {planted['unread']} of its patches could not be read"
+    table = _table(
+        ("Task", "Planted functions", f"Called by `{RUNS['planted']}`"),
+        [
+            (r["task_id"], ", ".join(f"`{q}`" for q in r["planted"].split(";")),
+             ", ".join(f"`{q}`" for q in r["planted_called"].split(";") if q) or "none")
+            for r in rows
+        ],
+    )  # fmt: skip
+    return f"{note}\n\n{line}: E05 {checks(inputs)['E05']}.\n\n{table}"
+
+
+def _oracle(inputs: Inputs, s: dict[str, dict]) -> str:
+    note = (
+        "Exploratory, not pre-registered: added in PR 8 to see whether the agent uses a correct "
+        f"list at all. `{RUNS['oracle']}`'s list holds each task's audited golden functions (at "
+        "most 5; a name defined more than once by its definition in a file the human patch "
+        "edits, else the most similar), filled to 5 from the embedding list and ordered by "
+        "similarity (`data/blocks/oracle.json`). It is no fair variant: the list comes from the "
+        "human patch."
+    )
+    p, x, b = paired(inputs, "oracle"), s.get("oracle"), s.get("baseline")
+    if p is None or x is None or b is None:
+        return f"{note}\n\n`{RUNS['oracle']}`: {NA}."
+    return (
+        f"{note}\n\n`{RUNS['oracle']}` resolved {x['resolved']} of {x['tasks']} tasks, with a "
+        f"mean reuse recall of {_recall(x)}, against {b['resolved']} and {_recall(b)} for "
+        f"`{RUNS['baseline']}`. Its recall went up on {p['up']:.0f} tasks, down on "
+        f"{p['down']:.0f} and stayed on {p['same']:.0f} (sign test p {p['recall_p']:.3f}). The "
+        "list uptake table above shows how many of the listed golden functions it called."
+    )
+
+
+def _second_baseline(inputs: Inputs, s: dict[str, dict]) -> str:
+    note = (
+        f"`{RUNS['baseline2']}` runs the baseline again, with the same issue text, model, "
+        "config, limits and images, to show how much changes from one run to the next with no "
+        "list at all."
+    )
+    p, x, b = paired(inputs, "baseline2"), s.get("baseline2"), s.get("baseline")
+    if p is None or x is None or b is None:
+        return f"{note}\n\n`{RUNS['baseline2']}`: {NA}."
+    flips = p["only_base"] + p["only_run"]
+    return (
+        f"{note}\n\nAgainst `{RUNS['baseline']}`, {flips:.0f} of {p['tasks']:.0f} tasks changed "
+        f"their resolved outcome ({p['only_base']:.0f} resolved only by `{RUNS['baseline']}`, "
+        f"{p['only_run']:.0f} only by `{RUNS['baseline2']}`) and {p['up'] + p['down']:.0f} their "
+        f"reuse recall ({p['up']:.0f} up, {p['down']:.0f} down). Resolved {b['resolved']} and "
+        f"{x['resolved']}; mean reuse recall {_recall(b)} and {_recall(x)}. A list run's change "
+        "of that size is within the baseline's own spread."
+    )
+
+
+def spread_line(inputs: Inputs) -> str:
+    """Return R01's spread in one sentence for the README, "" until R01's runs are all in."""
+    if not (spread := _spread(inputs)):
+        return ""
+    parts = []
+    for v, ids in spread.items():
+        runs = [inputs.others[r] for r in ids]
+        resolved = ", ".join(str(sum(t["outcome"] == "resolved" for t in r.values())) for r in runs)
+        recalls = [_mean(list(r.values()), "reuse_recall") for r in runs]
+        low, high = (
+            min(x for x in recalls if x is not None),
+            max(x for x in recalls if x is not None),
+        )
+        parts.append(f"{LIST_NAMES.get(v, v)} resolved {resolved}, recall {low:.2f} to {high:.2f}")
+    n = len(inputs.others[spread["baseline"][0]])
+    return (
+        f"R01, run to run on the first {n} tasks, {R01_RUNS} runs per variant: "
+        f"{'; '.join(parts)} ([docs/analysis.md](docs/analysis.md#r01-run-to-run-spread))."
+    )
+
+
+def _spread_table(inputs: Inputs) -> str:
+    note = (
+        f"R01 runs the first 5 tasks {R01_RUNS} times on each of the baseline, TF-IDF and "
+        "embedding variants (`data/tasks-r01.json`, runs `r01-<variant>-<n>`), with the response "
+        "cache off, so the spread between runs of one variant is the model's own."
+    )
+    if not (spread := _spread(inputs)):
+        return f"{note}\n\n{NA}"
+    rows, notes = [], []
+    for v, ids in spread.items():
+        runs = {r: inputs.others[r] for r in ids}
+        for run_id, tasks in runs.items():
+            rows.append(
+                (
+                    LIST_NAMES.get(v, v),
+                    f"`{run_id}`",
+                    f"{sum(t['outcome'] == 'resolved' for t in tasks.values())} of {len(tasks)}",
+                    _f(_mean(list(tasks.values()), "reuse_recall"), ".2f"),
+                    _f(_mean(list(tasks.values()), "steps"), ".1f"),
+                    f"{_sum(list(tasks.values()), 'cost_usd'):.4f}",
+                )
+            )
+        flips = [
+            t
+            for t in next(iter(runs.values()))
+            if len({r[t]["outcome"] == "resolved" for r in runs.values()}) > 1
+        ]
+        moved = [
+            t
+            for t in next(iter(runs.values()))
+            if len({r[t]["reuse_recall"] for r in runs.values()}) > 1
+        ]
+        notes.append(
+            f"{LIST_NAMES.get(v, v)}: {_tasks(len(flips))} resolved in some runs and not in others"
+            f"{' (' + ', '.join(flips) + ')' if flips else ''}; {_tasks(len(moved))} with a reuse "
+            "recall that differs between runs."
+        )
+    header = ("Variant", "Run", "Resolved", "Mean recall", "Steps per task", "Cost (USD)")
+    return "\n\n".join([note, _table(header, rows), *notes])
+
+
+def _tasks(n: int) -> str:
+    return f"{n} task" if n == 1 else f"{n} tasks"
+
+
+def _r02(inputs: Inputs) -> str:
+    note = (
+        "R02 checks that someone else can rerun the work: a fresh clone of the public repository "
+        "in a new folder on the run host, set up as the README and the runbook say for that host, "
+        "with its own `runs/`, ran `make datasets`, `make run` on 2 tasks (`data/tasks-r02.json`) "
+        "and `make grade`, with no step the documents leave out."
+    )
+    run = inputs.others.get(R02_RUN)
+    if not run:
+        return f"{note}\n\n`{R02_RUN}`: {NA}."
+    resolved = sum(t["outcome"] == "resolved" for t in run.values())
+    graded = "all graded" if _graded(run) else "not all graded"
+    return f"{note}\n\n`{R02_RUN}`: {len(run)} tasks, {graded}, {resolved} resolved."
+
+
+def examples(root: Path, inputs: Inputs) -> str:
+    """Return the worked examples: each task whose reuse recall differs between the judged run
+    and the baseline, with its issue line, golden set and upstream pull request, the judged run's
+    list, and each run's outcome, exit status, listed calls and patch.
+
+    The patches and exit statuses come from the committed runs/<id>/preds.json and
+    manifest.json; the human patch is not in the repo, so the pull request link stands for it.
+    """
+    b, j = inputs.runs.get("baseline", {}), inputs.runs.get(JUDGED, {})
+    picked = [
+        t
+        for t in inputs.tasks
+        if (iid := t["instance_id"]) in b
+        and iid in j
+        and b[iid]["reuse_recall"] != j[iid]["reuse_recall"]
+    ]
+    if not picked:
+        return NA
+    shown = {
+        t["instance_id"]: t["functions"]
+        for t in json.loads((root / BLOCKS / f"{JUDGED}.json").read_text(encoding="utf-8"))["tasks"]
+    }
+    run = {v: root / "runs" / RUNS[v] for v in ("baseline", JUDGED)}
+    preds = {v: json.loads((d / "preds.json").read_text(encoding="utf-8")) for v, d in run.items()}
+    exits = {
+        v: json.loads((d / "manifest.json").read_text(encoding="utf-8"))["tasks"]
+        for v, d in run.items()
+    }
+    calls = {(r["run_id"], r["task_id"]): r["called"] for r in inputs.lists if r["list"] == JUDGED}
+    parts = []
+    for task in picked:
+        iid, golden = task["instance_id"], set(task["golden"])
+        listed = [
+            f"{n}. `{f['qualname']}{f['signature'][len(f['name']) :]}`"
+            + (" (golden)" if f["name"] in golden else "")
+            for n, f in enumerate(shown[iid], 1)
+        ]
+        lines = [
+            f"### [{iid}](https://github.com/{task['repo']}/pull/{iid.rsplit('-', 1)[1]})",
+            inputs.notes[iid],
+            f"Golden set: {', '.join(f'`{g}`' for g in sorted(golden))}. "
+            f"The list `{RUNS[JUDGED]}` saw:",
+            "\n".join(listed),
+        ]
+        for v, rows in (("baseline", b), (JUDGED, j)):
+            row, called = rows[iid], calls.get((RUNS[v], iid), "")
+            patch = (preds[v][iid].get("model_patch") or "").rstrip()
+            lines += [
+                f"`{RUNS[v]}`: {row['outcome'].replace('_', ' ')}, reuse recall "
+                f"{_num(row['reuse_recall'], '.2f')}, exit status {exits[v][iid]['exit_status']}; "
+                "listed functions its patch calls: "
+                f"{', '.join(f'`{q}`' for q in called.split(';') if q) or 'none'}.",
+                f"````diff\n{patch}\n````" if patch else "No patch.",
+            ]
+        parts.append("\n\n".join(lines))
+    return "\n\n".join(parts)
 
 
 def _names(cell: str) -> set[str]:

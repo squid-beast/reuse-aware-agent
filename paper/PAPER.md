@@ -46,11 +46,11 @@ RQ1 is studied on real fixes from SWE-bench Verified (case study CS1). RQ2 uses 
 
 ## Method
 
-This section states the design. The code for each step lands in the pull request named in brackets; the task selection (PR 3), the retrieval blocks (PR 5) and the baseline, TF-IDF and embedding runs (PR 7) have run so far; the planted check (E05) has not.
+This section states the design. The code for each step lands in the pull request named in brackets; the task selection (PR 3), the retrieval blocks (PR 5) and the baseline, TF-IDF and embedding runs (PR 7) came first; PR 8 adds the planted check (E05), an exploratory oracle list, a second baseline run and the R01 and R02 checks.
 
 - **Tasks.** `princeton-nlp/SWE-bench_Verified`, split `test`, revision `c104f840cc67f8b6eec6f759ebc8b2693d585d4a`. A seeded draw of 30 tasks whose audited golden set is not empty (PR 3).
 - **Golden reuse set.** From the human patch: the functions called on added lines that were defined before the patch and are not defined by it. It leaves out builtins called by bare name, calls through a name imported from the standard library or a third-party package, dunder names, and builtin-type method names (`str`, `list`, `dict`, ...) unless they are called on `self`, `cls`, `super()` or a name imported from the repo. Calls are read statically from the changed lines and matched by name. A stricter set, per file the calls added minus the calls removed, is kept alongside, and the set without the builtin-type method rule for audit (PR 3).
-- **Variants.** Every variant runs mini-swe-agent with `anthropic/claude-haiku-5-5`, the same configuration and the same limits; only the issue text differs. The baseline gets the issue as written. The reuse-aware variants append the top 5 existing functions for the issue, ranked by TF-IDF or by `nomic-ai/CodeRankEmbed` code embeddings (PRs 4 and 5). A planted check swaps 2 of the 5 for unrelated functions (E05).
+- **Variants.** Every variant runs mini-swe-agent with `anthropic/claude-haiku-5-5`, the same configuration and the same limits; only the issue text differs. The baseline gets the issue as written. The reuse-aware variants append the top 5 existing functions for the issue, ranked by TF-IDF or by `nomic-ai/CodeRankEmbed` code embeddings (PRs 4 and 5). A planted check swaps the 4th and 5th of the embedding list for 2 unrelated functions on the first 10 tasks (E05). An oracle list, exploratory and not pre-registered, holds each task's golden functions, filled to 5 from the embedding list (PR 8); a second baseline run and R01's three runs per variant on the first 5 tasks show the run-to-run spread.
 - **Grading.** swebench 5.0.2 on an x86_64 Linux host, on the rows of `SWE-bench/SWE-bench_Verified` at a pinned revision, checked against the task rows before every grade (ADR 0003).
 - **Measures.** Resolved rate; reuse recall against the audited golden set, with recall against the audited strict set alongside; new functions that closely match an existing function; cost, steps, tokens and time per task (PRs 2 and 6). The audit (`data/golden_audit.json`, PR 3) removes a name from both sets when the patch's call does not resolve to a function or method defined in the repository, and records the call site. The pass rules in `docs/test-cases.md` were fixed before any run.
 
@@ -58,7 +58,7 @@ This section states the design. The code for each step lands in the pull request
 
 <!-- results:start -->
 
-One row per run and variant. Reuse recall, steps and tokens are means per task; strict recall averages the tasks with a strict set; near-duplicates and cost are totals; latency is the median of the per-task p50. Means and totals skip empty cells, so the reuse columns leave out a task whose patch our check rejects, graded or not, and can cover fewer tasks than Tasks.
+One row per run and variant. Reuse recall, steps and tokens are means per task; strict recall averages the tasks with a strict set; near-duplicates and cost are totals; latency is the median of the per-task p50. Means and totals skip empty cells, so the reuse columns leave out a task whose patch our check rejects, graded or not, and can cover fewer tasks than Tasks. planted-v1 runs E05's 10 tasks; oracle-v1 is exploratory, not pre-registered; baseline-v2 runs the baseline again. R01's and R02's runs are in docs/analysis.md.
 
 | Run | Variant | Tasks | Resolved % | Reuse recall | Strict recall | Near-duplicates | Steps | Tokens in | Tokens out | Cost (USD) | Latency p50 (ms) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -67,17 +67,9 @@ One row per run and variant. Reuse recall, steps and tokens are means per task; 
 | embeddings-v1 | embeddings | 30 | 56.7 | 0.65 | 0.56 | 0 | 9.4 | 84,518 | 4,394 | 0.13 | 1528 |
 | oracle-v1 | oracle | 30 | 56.7 | 0.66 | 0.56 | 0 | 9.4 | 84,005 | 4,459 | 0.13 | 1188 |
 | planted-v1 | planted | 10 | 60.0 | 0.53 | 0.58 | 0 | 8.9 | 80,438 | 3,922 | 0.04 | 1058 |
-| r01-baseline-1 | baseline | 5 | 80.0 | 0.52 | 0.75 | 0 | 9.4 | 62,912 | 2,792 | 0.02 | 1121 |
-| r01-baseline-2 | baseline | 5 | 80.0 | 0.72 | 0.75 | 0 | 13.2 | 150,446 | 4,683 | 0.03 | 1437 |
-| r01-baseline-3 | baseline | 5 | 40.0 | 0.32 | 0.25 | 0 | 13.8 | 125,161 | 4,420 | 0.02 | 1298 |
-| r01-embeddings-1 | embeddings | 5 | 80.0 | 0.72 | 0.75 | 0 | 10.2 | 89,437 | 4,075 | 0.02 | 1246 |
-| r01-embeddings-2 | embeddings | 5 | 80.0 | 0.72 | 0.75 | 0 | 9.2 | 65,583 | 2,858 | 0.02 | 1203 |
-| r01-embeddings-3 | embeddings | 5 | 80.0 | 0.72 | 0.75 | 0 | 10.6 | 91,843 | 3,285 | 0.02 | 1144 |
-| r01-tfidf-1 | tfidf | 5 | 80.0 | 0.64 | 0.50 | 0 | 10.6 | 111,687 | 5,405 | 0.03 | 1190 |
-| r01-tfidf-2 | tfidf | 5 | 60.0 | 0.68 | 0.75 | 0 | 12.2 | 142,609 | 6,397 | 0.03 | 1483 |
-| r01-tfidf-3 | tfidf | 5 | 60.0 | 0.60 | 0.50 | 0 | 11.0 | 99,334 | 4,615 | 0.02 | 1208 |
-| r02-v1 | baseline | 2 | 100.0 | 1.00 | 1.00 | 0 | 8.0 | 46,834 | 2,398 | 0.01 | 1399 |
 | tfidf-v1 | tfidf | 30 | 66.7 | 0.69 | 0.56 | 0 | 9.6 | 89,592 | 4,586 | 0.14 | 1570 |
+
+R01, run to run on the first 5 tasks, 3 runs per variant: baseline resolved 4, 4, 2, recall 0.32 to 0.72; TF-IDF resolved 4, 3, 3, recall 0.60 to 0.68; embeddings resolved 4, 4, 4, recall 0.72 to 0.72 ([docs/analysis.md](docs/analysis.md#r01-run-to-run-spread)).
 
 <!-- results:end -->
 
@@ -88,7 +80,7 @@ Planned: written from the results.
 ## Threats to validity
 
 - **Construct.** The golden reuse set comes from one developer's patch; other correct patches may reuse different functions. Calls are matched statically by name, so dynamic calls are missed and functions that share a name are not told apart.
-- **Internal.** The list of five can include the function the fix edits, which helps the agent find where to fix as well as what to reuse. Each variant runs once per task until R01 measures the run-to-run spread (planned).
+- **Internal.** The list of five can include the function the fix edits, which helps the agent find where to fix as well as what to reuse. Each list variant runs once per task; R01 and the second baseline run measure the run-to-run spread, against which a list's effect has to stand out.
 - **External.** 30 Python tasks and one model are a pilot, not a benchmark. The tasks are a seeded sample of those whose audited golden set is not empty. SWE-bench Verified issues and fixes are public, so the model may have seen them in training.
 - **Run-time lookup.** The task containers have internet access (the agent may install tools, as mini-swe-agent's template allows), so the agent can fetch a later release of the task's package, or the upstream fix, while it runs. A task solved that way matches the human patch's reuse by construction and inflates reuse recall and the resolved rate in every variant. POC A does not detect it.
 

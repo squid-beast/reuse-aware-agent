@@ -29,8 +29,11 @@ RESULTS_NOTE = (
     "recall averages the tasks with a strict set; near-duplicates and cost are totals; latency "
     "is the median of the per-task p50. Means and totals skip empty cells, so the reuse columns "
     "leave out a task whose patch our check rejects, graded or not, and can cover fewer tasks "
-    "than Tasks."
+    "than Tasks. planted-v1 runs E05's 10 tasks; oracle-v1 is exploratory, not pre-registered; "
+    "baseline-v2 runs the baseline again. R01's and R02's runs are in docs/analysis.md."
 )
+# R01's and R02's runs check reruns, not variants: docs/analysis.md reports them.
+CHECK_RUNS = ("r01-", "r02-")
 RESULTS_HEADER = (
     "Run",
     "Variant",
@@ -524,6 +527,8 @@ def results_table(root: Path) -> str:
         return NO_RUNS
     groups: dict[tuple[str, str], list[dict[str, str]]] = {}
     for key, row in runs.items():
+        if row["run_id"].startswith(CHECK_RUNS):
+            continue
         groups.setdefault((row["run_id"], row["variant"]), []).append({**row, **reuse[key]})
     rows = [_summary(run_id, variant, tasks) for (run_id, variant), tasks in sorted(groups.items())]
     return f"{RESULTS_NOTE}\n\n{_table(RESULTS_HEADER, rows)}"
@@ -579,8 +584,10 @@ def build(root: Path) -> None:
     Reads reports/test-status.json under `root`; if it is missing, every id is `not run`.
     README.md and paper/PAPER.md get results_table in their results block. When
     docs/analysis.md exists, it gets eval.analysis.render in its analysis block, the headline
-    sentence goes into the headline block of README.md and, inline, of paper/PAPER.md, and E01
-    to E04 take their status from eval.analysis.checks. Raises ValueError for a status id with
+    sentence goes into the headline block of README.md and, inline, of paper/PAPER.md, R01's
+    spread line joins both results blocks once R01 is in, docs/worked-examples.md (when it
+    exists) gets eval.analysis.examples, and E01 to E05, R01 and R02 take their status from
+    eval.analysis.checks. Raises ValueError for a status id with
     no row in TEST_CASES. Writes no times, durations or dates, so a second run gives identical
     bytes.
     """
@@ -598,7 +605,11 @@ def build(root: Path) -> None:
         verdicts = analysis.checks(inputs)
         headline = analysis.headline(inputs)
         readme_blocks["headline"] = headline
+        if spread := analysis.spread_line(inputs):
+            results = readme_blocks["results"] = f"{results}\n\n{spread}"
         _rewrite(root / analysis.ANALYSIS, {"analysis": analysis.render(inputs)})
+        if (root / analysis.EXAMPLES).exists():
+            _rewrite(root / analysis.EXAMPLES, {"examples": analysis.examples(root, inputs)})
     rows = [
         (*case, verdicts.get(case[0]) or combined_status(status.get(case[0], {}).values()))
         for case in TEST_CASES

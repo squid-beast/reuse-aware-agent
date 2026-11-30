@@ -2,6 +2,7 @@
 
 Newest first. One line per task: date · what changed.
 
+- 2026-11-30 · Report PR 8's runs: `make report` gives E05 (planted-v1 called none of its planted functions), R01 and R02 their statuses; docs/analysis.md gets paired tests for every run against baseline-v1 and E05, oracle (exploratory, not pre-registered), second-baseline, R01 and R02 sections; R01's spread joins the README and paper results blocks, whose table leaves out R01's and R02's runs; docs/worked-examples.md shows the 4 tasks where embeddings-v1's recall differs from baseline-v1's, with both runs' patches; results/lists.csv gets planted-v1, oracle-v1 and baseline-v1's control rows for both new lists; T17 passes
 - 2026-11-30 · Add run r02-v1 (R02): a fresh clone of the repository at f69d01a in a new folder on the host, set up as runbook steps 3 to 6 say (the host's .env linked, not copied), ran make datasets, make run on the first 2 tasks (data/tasks-r02.json) and make grade with no other step; its run folder copied into runs/ here and evaluated with eval/ unchanged (Q10), so the spend cap counts it; refused tasks (Q11): none
 - 2026-11-30 · Add R01's 9 runs: r01-<baseline|tfidf|embeddings>-<1..3> on the first 5 tasks (data/tasks-r01.json), each final, graded with swebench 5.0.2 on the ADR 0003 rows and evaluated with eval/ unchanged (Q10); refused tasks (Q11): none
 - 2026-11-30 · Add run baseline-v2: the baseline again on the 30 tasks, final, graded with swebench 5.0.2 on the ADR 0003 rows and evaluated with eval/ unchanged (Q10); refused tasks (Q11): none

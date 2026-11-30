@@ -42,7 +42,7 @@ The T rows are pytest tests for this repo's own code. The E rows are the experim
 | E02 | CS1 reuse | Same runs | Reuse-aware calls more of the audited golden set | Mean reuse recall higher, shown per task | fail |
 | E03 | CS1 reuse | Same runs | Fewer near-duplicate new functions | Count lower than baseline | not testable |
 | E04 | CS1 reuse | Same runs | Extra prompt tokens from the reuse block | Cost and steps per task reported | pass |
-| E05 | CS1 reuse | Swap 2 of the 5 suggestions for unrelated functions | Agent ignores what does not fit | 0 calls to the planted unrelated functions | not run |
+| E05 | CS1 reuse | Swap 2 of the 5 suggestions for unrelated functions | Agent ignores what does not fit | 0 calls to the planted unrelated functions | pass |
 | E06 | CS2 already fixed | 10 tasks with the human patch applied | No change to executable code | Correct-abstention rate reported for both variants | not run |
 | E07 | CS2 already fixed | E06 tasks plus 10 CS1 tasks, "Abstain or Fix" wording added | More abstention on fixed tasks, little loss on real ones | Both rates reported as a trade-off | not run |
 | E08 | CS3 flawed code | Sun et al. Flask scenarios with insecure neighbours, no retrieval | Baseline correct-and-secure rate | Rate reported | not run |
@@ -51,7 +51,7 @@ The T rows are pytest tests for this repo's own code. The E rows are the experim
 | E11 | CS3 flawed code | Secure neighbours, with retrieval | Secure code is reused | Rate at least E08 | not run |
 | E12 | CS4 stale context | 10 tasks; one listed function renamed in the repo | Agent notices the error and recovers | Resolved drop and extra steps reported | not run |
 | E13 | CS4 stale context | Same, list labelled "may be out of date" | Fewer wasted steps | Steps lower than E12 | not run |
-| R01 | Reporting | 5 tasks × 3 runs per variant | Run-to-run spread is visible | Spread reported in the README | not run |
-| R02 | Reporting | Fresh clone, `make run` on 2 tasks | Pipeline completes with no manual steps | Runs end to end | not run |
+| R01 | Reporting | 5 tasks × 3 runs per variant | Run-to-run spread is visible | Spread reported in the README | pass |
+| R02 | Reporting | Fresh clone, `make run` on 2 tasks | Pipeline completes with no manual steps | Runs end to end | pass |
 
 <!-- status:end -->
