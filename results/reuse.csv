@@ -204,3 +204,5 @@ r01-tfidf-3,django__django-13810,tfidf,1,1,1.0,0,,0,0
 r01-tfidf-3,sympy__sympy-13091,tfidf,1,0,0.0,0,,0,0
 r01-tfidf-3,django__django-15629,tfidf,5,0,0.0,2,0.0,0,0
 r01-tfidf-3,psf__requests-2931,tfidf,1,1,1.0,0,,0,0
+r02-v1,sphinx-doc__sphinx-9591,baseline,1,1,1.0,1,1.0,0,0
+r02-v1,django__django-13810,baseline,1,1,1.0,0,,0,0
