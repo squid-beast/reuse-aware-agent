@@ -2,6 +2,7 @@
 
 Newest first. One line per task: date · what changed.
 
+- 2026-11-30 · Add run embeddings-v1 (PR 8): 30 tasks, final, graded with swebench 5.0.2 on the ADR 0003 rows; not evaluated until the owner decides Q10 and Q11
 - 2026-11-30 · Add run tfidf-v1 (PR 8): 30 tasks, final, graded with swebench 5.0.2 on the ADR 0003 rows; not evaluated until the owner decides Q10 and Q11
 - 2026-11-30 · Update README and paper for the baseline run: the README gets the host run commands and the workspace-key note, and the paper's method says the baseline ran
 - 2026-11-30 · Add baseline run results: runs/baseline-v1 (30 tasks, final, graded with swebench 5.0.2 on the ADR 0003 rows) and its rows in results/; the numbers are in the README results table
