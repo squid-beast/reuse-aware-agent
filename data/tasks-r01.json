@@ -1,0 +1,122 @@
+{
+ "subset_of": "data/tasks.json",
+ "first": 5,
+ "for": "R01: run-to-run spread, 3 runs per variant",
+ "tasks": [
+  {
+   "instance_id": "sphinx-doc__sphinx-9591",
+   "repo": "sphinx-doc/sphinx",
+   "base_commit": "9ed054279aeffd5b1d0642e2d24a8800389de29f",
+   "reuse": [
+    "_parse_annotation"
+   ],
+   "reuse_strict": [
+    "_parse_annotation"
+   ],
+   "reuse_unfiltered": [
+    "_parse_annotation"
+   ],
+   "new_functions": [],
+   "golden": [
+    "_parse_annotation"
+   ],
+   "golden_strict": [
+    "_parse_annotation"
+   ],
+   "audited": true
+  },
+  {
+   "instance_id": "django__django-13810",
+   "repo": "django/django",
+   "base_commit": "429d089d0a8fbd400e0c010708df4f0d16218970",
+   "reuse": [
+    "adapt_method_mode",
+    "middleware"
+   ],
+   "reuse_strict": [],
+   "reuse_unfiltered": [
+    "adapt_method_mode",
+    "middleware"
+   ],
+   "new_functions": [],
+   "golden": [
+    "adapt_method_mode"
+   ],
+   "golden_strict": [],
+   "audited": true
+  },
+  {
+   "instance_id": "sympy__sympy-13091",
+   "repo": "sympy/sympy",
+   "base_commit": "d1320814eda6549996190618a21eaf212cfd4d1e",
+   "reuse": [
+    "sympify"
+   ],
+   "reuse_strict": [],
+   "reuse_unfiltered": [
+    "sympify"
+   ],
+   "new_functions": [],
+   "golden": [
+    "sympify"
+   ],
+   "golden_strict": [],
+   "audited": true
+  },
+  {
+   "instance_id": "django__django-15629",
+   "repo": "django/django",
+   "base_commit": "694cf458f16b8d340a3195244196980b2dec34fd",
+   "reuse": [
+    "_alter_column_collation_sql",
+    "_alter_column_type_sql",
+    "db_check",
+    "db_parameters",
+    "db_type"
+   ],
+   "reuse_strict": [
+    "_alter_column_collation_sql",
+    "db_parameters"
+   ],
+   "reuse_unfiltered": [
+    "_alter_column_collation_sql",
+    "_alter_column_type_sql",
+    "db_check",
+    "db_parameters",
+    "db_type",
+    "get"
+   ],
+   "new_functions": [],
+   "golden": [
+    "_alter_column_collation_sql",
+    "_alter_column_type_sql",
+    "db_check",
+    "db_parameters",
+    "db_type"
+   ],
+   "golden_strict": [
+    "_alter_column_collation_sql",
+    "db_parameters"
+   ],
+   "audited": true
+  },
+  {
+   "instance_id": "psf__requests-2931",
+   "repo": "psf/requests",
+   "base_commit": "5f7a3a74aab1625c2bb65f643197ee885e3da576",
+   "reuse": [
+    "to_native_string"
+   ],
+   "reuse_strict": [],
+   "reuse_unfiltered": [
+    "to_native_string"
+   ],
+   "new_functions": [],
+   "golden": [
+    "to_native_string"
+   ],
+   "golden_strict": [],
+   "audited": true
+  }
+ ]
+}

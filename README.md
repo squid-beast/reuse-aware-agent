@@ -10,17 +10,22 @@ Reuse recall went from 0.72 to 0.65 and near-duplicates from 0 to 0, while the r
 
 <!-- headline:end -->
 
-`make report` writes these blocks from the saved runs. baseline-v1 gets the issue as written; tfidf-v1 and embeddings-v1 also get the top 5 existing functions by TF-IDF and by code embeddings. The cost, reuse and per-task analysis, with the real problem behind each task, is in [docs/analysis.md](docs/analysis.md).
+`make report` writes these blocks from the saved runs. baseline-v1 gets the issue as written; tfidf-v1 and embeddings-v1 also get the top 5 existing functions by TF-IDF and by code embeddings. planted-v1 runs E05: on the first 10 tasks, the embedding list with its 4th and 5th functions swapped for 2 that do not fit the issue. oracle-v1, exploratory and not pre-registered, lists each task's golden functions, to see whether the agent uses a correct list at all; baseline-v2 runs the baseline again. The paired tests, cost, reuse, list uptake, R01's run-to-run spread, R02's fresh-clone run and the per-task analysis, with the real problem behind each task, are in [docs/analysis.md](docs/analysis.md); [docs/worked-examples.md](docs/worked-examples.md) walks through the tasks where the embedding list changed reuse recall.
 
 <!-- results:start -->
 
-One row per run and variant. Reuse recall, steps and tokens are means per task; strict recall averages the tasks with a strict set; near-duplicates and cost are totals; latency is the median of the per-task p50. Means and totals skip empty cells, so the reuse columns leave out a task whose patch our check rejects, graded or not, and can cover fewer tasks than Tasks.
+One row per run and variant. Reuse recall, steps and tokens are means per task; strict recall averages the tasks with a strict set; near-duplicates and cost are totals; latency is the median of the per-task p50. Means and totals skip empty cells, so the reuse columns leave out a task whose patch our check rejects, graded or not, and can cover fewer tasks than Tasks. planted-v1 runs E05's 10 tasks; oracle-v1 is exploratory, not pre-registered; baseline-v2 runs the baseline again. R01's and R02's runs are in docs/analysis.md.
 
 | Run | Variant | Tasks | Resolved % | Reuse recall | Strict recall | Near-duplicates | Steps | Tokens in | Tokens out | Cost (USD) | Latency p50 (ms) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | baseline-v1 | baseline | 30 | 60.0 | 0.72 | 0.68 | 0 | 9.1 | 70,448 | 3,921 | 0.11 | 1375 |
+| baseline-v2 | baseline | 30 | 60.0 | 0.70 | 0.59 | 0 | 9.6 | 80,490 | 4,533 | 0.13 | 1401 |
 | embeddings-v1 | embeddings | 30 | 56.7 | 0.65 | 0.56 | 0 | 9.4 | 84,518 | 4,394 | 0.13 | 1528 |
+| oracle-v1 | oracle | 30 | 56.7 | 0.66 | 0.56 | 0 | 9.4 | 84,005 | 4,459 | 0.13 | 1188 |
+| planted-v1 | planted | 10 | 60.0 | 0.53 | 0.58 | 0 | 8.9 | 80,438 | 3,922 | 0.04 | 1058 |
 | tfidf-v1 | tfidf | 30 | 66.7 | 0.69 | 0.56 | 0 | 9.6 | 89,592 | 4,586 | 0.14 | 1570 |
+
+R01, run to run on the first 5 tasks, 3 runs per variant: baseline resolved 4, 4, 2, recall 0.32 to 0.72; TF-IDF resolved 4, 3, 3, recall 0.60 to 0.68; embeddings resolved 4, 4, 4, recall 0.72 to 0.72 ([docs/analysis.md](docs/analysis.md#r01-run-to-run-spread)).
 
 <!-- results:end -->
 
@@ -31,7 +36,7 @@ One row per run and variant. Reuse recall, steps and tokens are means per task; 
 - **CS3 Flawed code nearby (planned).** The Python-Flask backend scenarios of Sun et al., with insecure and secure neighbouring apps. Does retrieval make the agent copy the flaw more often, and does a Semgrep filter on retrieved code stop it? Test T09; experiments E08–E11.
 - **CS4 Stale context (planned).** One function in the list has been renamed or removed in the repository. The measures are failed runs and wasted steps. Experiments E12–E13.
 
-T10–T18 cover the env check, the LLM adapter and the report; T19–T25 the agent model, the run config, the runner, the grader, the images and the eval; T26–T27 run on the x86_64 host. R01–R02 check that someone else can rerun the work.
+T10–T18 cover the env check, the LLM adapter and the report; T19–T25 the agent model, the run config, the runner, the grader, the images and the eval; T26–T27 run on the x86_64 host; T28–T30 cover the list uptake rows and the planted and oracle lists. R01–R02 check that someone else can rerun the work.
 
 ## Run it on a new laptop
 
@@ -59,6 +64,8 @@ make grade RUN=baseline-v1                   # official harness, swebench 5.0.2
 make eval RUN=baseline-v1                    # rows into results/
 make report                                  # README, paper and docs tables
 ```
+
+The other variants run the same way: `VARIANT=tfidf`, `embeddings` or `oracle` on the 30 tasks, and E05's `VARIANT=planted` on its 10 with `TASKS=data/tasks-e05.json`, which `make eval` takes too. `make lists RUN=<id>` (and `LIST=<list>` for a baseline run) records which listed functions each patch calls, on any machine with the task clones.
 
 The host's `.env` holds `ANTHROPIC_API_KEY` and `SPEND_CAP_USD` and nothing else. Use an API key scoped to one Anthropic workspace: an unscoped key gets HTTP 400 on its first call. Never commit `.env`.
 
@@ -94,7 +101,7 @@ The golden reuse set of a task holds the functions that the human patch calls on
 
 <!-- tests:start -->
 
-29 pass, 1 fail, 0 skip, 11 not run, 1 not testable.
+35 pass, 1 fail, 0 skip, 8 not run, 1 not testable.
 
 | ID | Group | Expected behaviour | Status |
 | --- | --- | --- | --- |
@@ -125,11 +132,14 @@ The golden reuse set of a task holds the functions that the human patch calls on
 | T25 | Eval | `make eval` appends a graded run's rows once, beside runs of the same experiment only | pass |
 | T26 | Host | Agent and harness see the same pinned images, and no host credentials | pass |
 | T27 | Smoke | The first paid run reconciles | pass |
+| T28 | List uptake | `make lists` reads which listed functions each patch calls, as reuse recall does | pass |
+| T29 | Planted list | E05's 2 planted functions do not fit the task | pass |
+| T30 | Oracle list | The list holds the audited golden functions, filled from the embedding list | pass |
 | E01 | CS1 reuse | Both resolved rates reported | pass |
 | E02 | CS1 reuse | Reuse-aware calls more of the audited golden set | fail |
 | E03 | CS1 reuse | Fewer near-duplicate new functions | not testable |
 | E04 | CS1 reuse | Extra prompt tokens from the reuse block | pass |
-| E05 | CS1 reuse | Agent ignores what does not fit | not run |
+| E05 | CS1 reuse | Agent ignores what does not fit | pass |
 | E06 | CS2 already fixed | No change to executable code | not run |
 | E07 | CS2 already fixed | More abstention on fixed tasks, little loss on real ones | not run |
 | E08 | CS3 flawed code | Baseline correct-and-secure rate | not run |
@@ -138,8 +148,8 @@ The golden reuse set of a task holds the functions that the human patch calls on
 | E11 | CS3 flawed code | Secure code is reused | not run |
 | E12 | CS4 stale context | Agent notices the error and recovers | not run |
 | E13 | CS4 stale context | Fewer wasted steps | not run |
-| R01 | Reporting | Run-to-run spread is visible | not run |
-| R02 | Reporting | Pipeline completes with no manual steps | not run |
+| R01 | Reporting | Run-to-run spread is visible | pass |
+| R02 | Reporting | Pipeline completes with no manual steps | pass |
 
 <!-- tests:end -->
 
@@ -148,18 +158,19 @@ The golden reuse set of a task holds the functions that the human patch calls on
 - [results/LOG.md](results/LOG.md): one dated line per task, newest first.
 - [results/runs.csv](results/runs.csv): one row per task per run, 17 columns.
 - [results/reuse.csv](results/reuse.csv): reuse recall, near-duplicates and new functions per run and task, keyed by `run_id` and `task_id`.
+- [results/lists.csv](results/lists.csv): per run, list and task, the listed functions and which of them the patch calls (`make lists`).
 
 ## Limits
 
 - **Language.** The tasks are Python projects only; a Java version would need its own task set.
 - **Size.** 30 tasks and one model are a pilot, not a benchmark.
 - **One right answer.** The golden reuse set comes from one developer's patch. Other correct patches may reuse different functions.
-- **Randomness.** Model outputs vary between runs. R01 (planned) measures how much.
-- **One run per variant.** Each variant runs once per task until R01.
+- **Randomness.** Model outputs vary between runs. R01 and a second baseline run measure how much ([docs/analysis.md](docs/analysis.md)).
+- **One run per variant.** Each list variant runs once per task; the baseline runs twice, and R01 runs the baseline and both lists three more times on the first 5 tasks.
 - **Cost.** Every model call is paid. The results report the API cost of every task row, agent failures included. Spend on a run the metrics refuse (an infrastructure failure, to be rerun) and on calls that may have been billed without a price (`unpriced.jsonl`) counts toward the spend cap, not toward the results; a task's `error` cell in `results/runs.csv` notes its unpriced attempts.
 - **AI tools.** The code was written with Claude Code; [AI use](#ai-use) says who checked what.
 - **Contamination.** SWE-bench Verified issues and fixes are public, so the model may have seen them in training.
-- **Static, name-only call matching.** Calls are read statically from the changed lines and matched by name, so two functions with the same name are not told apart, and a call through a variable counts whenever the repo defines a function of that name: a local variable called by bare name (`middleware(handler)`), a method of a standard-library or third-party object held in a variable (a compiled regex's `match`, a numpy array's `sum`), or a method a class inherits from the standard library (`self.visit` on an `ast.NodeVisitor`). Calls whose target is built at run time (`getattr(obj, name)()`) are missed. A repo method that shares a builtin-type method name (such as `QuerySet.update`) is dropped unless it is called on `self`, `cls`, `super()` or a name imported from the repo (such as a repo module). Functions in a renamed file count as new, because a function is identified by (path, qualname).
+- **Static, name-only call matching.** Calls are read statically from the changed lines and matched by name, so two functions with the same name are not told apart, and a call through a variable counts whenever the repo defines a function of that name: a local variable called by bare name (`middleware(handler)`), a method of a standard-library or third-party object held in a variable (a compiled regex's `match`, a numpy array's `sum`), or a method a class inherits from the standard library (`self.visit` on an `ast.NodeVisitor`). Calls whose target is built at run time (`getattr(obj, name)()`) are missed. A repo method that shares a builtin-type method name (such as `QuerySet.update`) is dropped unless it is called on `self`, `cls`, `super()` or a name imported from the repo (such as a repo module). Functions in a renamed file count as new, because a function is identified by (path, qualname). A call under another name of the same method is a miss: in `django__django-16333` the human patch calls `self.save_m2m()`, which a model form binds to its method `_save_m2m`, so an agent's call to `self._save_m2m()` does not count. A call counts only on a line the patch adds, so a patch that rewrites the line holding an existing call gains that call, and one that changes the call's arguments on other lines does not ([docs/worked-examples.md](docs/worked-examples.md)).
 - **Task sample.** The tasks are a seeded draw from the 500, kept only when the audited golden set is not empty.
 - **Retrieval may point at the fix.** The list of five can include the function the fix edits. That helps the agent find where to fix, not only what to reuse.
 - **Run-time lookup.** The task containers have internet access (the agent may install tools, as mini-swe-agent's template allows), so the agent can fetch a later release of the task's package, or the upstream fix, while it runs. A task solved that way matches the human patch's reuse by construction and inflates reuse recall and the resolved rate in every variant. POC A does not detect it.
@@ -168,6 +179,20 @@ The golden reuse set of a task holds the functions that the human patch calls on
 ## AI use
 
 Claude Code wrote the code from a written plan; a separate review agent checked every task; Lohith Kumar Neerukonda reviews it, runs the experiments and checks the results.
+
+## References
+
+Full entries are in the paper draft's [References](paper/PAPER.md#references).
+
+- [SWE-bench: Can Language Models Resolve Real-World GitHub Issues?](https://openreview.net/forum?id=VTF8yNQM66), Jimenez et al., ICLR 2024: the task format, and the `swebench` harness that grades every run.
+- [Introducing SWE-bench Verified](https://openai.com/index/introducing-swe-bench-verified/), Chowdhury et al., OpenAI 2024: the 500 tasks the 30 are drawn from.
+- [SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering](https://arxiv.org/abs/2405.15793), Yang et al., NeurIPS 2024: the team and paper behind mini-swe-agent, the agent every variant runs, which asks to be cited through it.
+- [CoRNStack: High-Quality Contrastive Data for Better Code Retrieval and Reranking](https://arxiv.org/abs/2412.01007), Suresh et al., ICLR 2025: CodeRankEmbed, the code embedding model of the embedding list.
+- [Scikit-learn: Machine Learning in Python](https://jmlr.org/papers/v12/pedregosa11a.html), Pedregosa et al., JMLR 2011: the TF-IDF list.
+- [Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks](https://arxiv.org/abs/1908.10084), Reimers and Gurevych, EMNLP 2019: sentence-transformers, which runs CodeRankEmbed.
+- [Coding Agents Don't Know When to Act](https://arxiv.org/abs/2605.07769), Gloaguen et al., 2026: the already-fixed setting of CS2.
+- [Coding Agents Propagate Vulnerabilities in Code Bases](https://arxiv.org/abs/2611.11455), Sun et al., 2026: the Flask scenarios of CS3.
+- [Retrieval First: An Empirical Study of LLM-Based Type Inference in JavaScript](https://doi.org/10.1109/SCAM71261.2026.00011), Negru and Olsthoorn, SCAM 2026: retrieval before generation, the idea the reuse list applies.
 
 ## Cite
 

@@ -1,9 +1,12 @@
 import argparse
 import copy
 import json
+import random
+import re
 import sys
 import time
-from collections.abc import Callable
+from collections import Counter
+from collections.abc import Callable, Sequence
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -12,7 +15,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import sklearn
 
-from eval.golden_reuse import SOURCE_DIRS, Func, ensure_clone, worktree
+from eval.golden_reuse import SOURCE_DIRS, Func, added_lines, ensure_clone, removed_lines, worktree
 from eval.select_tasks import DATASET, HARNESS_DATASET, HARNESS_REVISION
 from eval.select_tasks import REVISION as DATASET_REVISION
 from index.build_index import build_index
@@ -28,6 +31,14 @@ from index.retrieve import (
 BLOCK_HEADER = "Existing functions that may help (reuse them if they fit):"
 K = 5
 RETRIEVERS = ("tfidf", "embeddings")
+# Lists built from the saved embeddings list (PR 8): E05's planted list and the oracle list.
+DERIVED = ("planted", "oracle")
+# E05: the first PLANTED_TASKS tasks keep the embedding list's top KEEP and get PLANTED functions
+# that do not fit in places KEEP + 1 to K, drawn with a seed per task.
+PLANTED_TASKS = 10
+KEEP = 3
+PLANTED = 2
+SEED = 0
 # The settings of TfidfRetriever (index/retrieve.py), which fits a new vectorizer per task.
 TFIDF_MODEL = f"scikit-learn {sklearn.__version__} TfidfVectorizer(sublinear_tf=True)"
 
@@ -150,24 +161,132 @@ def build_blocks(
     return blocks
 
 
-def write_datasets(rows: list[Row], blocks_dir: Path, out_dir: Path) -> None:
-    """Write `out_dir/<variant>/test.parquet` for baseline, tfidf and embeddings.
+def plant(
+    funcs: list[Func], scores: Sequence[float], golden: set[str], patch: str, rng: random.Random
+) -> list[Func]:
+    """Return PLANTED functions of `funcs` that do not fit the task, drawn with `rng` (E05).
 
-    baseline holds `rows` as they are; each retriever's variant appends the reuse block of the
-    functions its saved block file in `blocks_dir` shows for the task. Raises ValueError, before
-    anything is written, when a block file does not list the tasks of `rows`, in their order.
+    A candidate lies in the bottom decile of `scores` (each function's similarity to the issue,
+    ties by path and line), has a name that one function of `funcs` defines, is not in `golden`
+    and never occurs in the human `patch` (so the patch calls it nowhere), and sits in a file the
+    patch does not edit. Raises ValueError when fewer than PLANTED are left.
+    """
+    defined = Counter(f.name for f in funcs)
+    edited = added_lines(patch).keys() | removed_lines(patch).keys()
+    named = golden | set(re.findall(r"\w+", patch))
+    order = sorted(range(len(funcs)), key=lambda i: (scores[i], funcs[i].path, funcs[i].line))
+    pool = [
+        f
+        for f in (funcs[i] for i in sorted(order[: max(1, len(funcs) // 10)]))
+        if defined[f.name] == 1 and f.name not in named and f.path not in edited
+    ]
+    if len(pool) < PLANTED:
+        raise ValueError(f"{len(pool)} functions to plant, fewer than {PLANTED}")
+    return rng.sample(pool, PLANTED)
+
+
+def oracle(
+    funcs: list[Func], scores: Sequence[float], golden: set[str], patch: str, shown: list[Func]
+) -> tuple[list[Func], list[str]]:
+    """Return the oracle list for a task, and the golden names no function of `funcs` defines.
+
+    Each golden name gets one definition: one in a file the human `patch` edits if there is
+    one, else the one most similar to the issue (`scores`), ties by path and line. The K most
+    similar of those come first, then `shown` (the embedding list, best first) fills the list to
+    K; the list is sorted by similarity, best first. Raises KeyError for a function of `shown`
+    that `funcs` lacks: then the index is not the one the embedding list came from.
+    """
+    edited = added_lines(patch).keys() | removed_lines(patch).keys()
+    where = {(f.path, f.line, f.qualname): i for i, f in enumerate(funcs)}
+
+    def rank(i: int) -> tuple[float, str, int]:
+        return (-scores[i], funcs[i].path, funcs[i].line)
+
+    picks, unindexed = [], []
+    for name in sorted(golden):
+        if defs := [i for i, f in enumerate(funcs) if f.name == name]:
+            picks.append(min(defs, key=lambda i: (funcs[i].path not in edited, *rank(i))))
+        else:
+            unindexed.append(name)
+    picks = sorted(picks, key=rank)[:K]
+    for f in shown:
+        if (i := where[f.path, f.line, f.qualname]) not in picks and len(picks) < K:
+            picks.append(i)
+    return [funcs[i] for i in sorted(picks, key=rank)], unindexed
+
+
+def build_derived(
+    tasks: list[dict[str, Any]],
+    rows: list[Row],
+    repos: Path,
+    encoder: Encoder,
+    emb_cache: Path,
+    embeddings: dict[str, Any],
+) -> dict[str, dict[str, Any]]:
+    """Return the planted (E05) and oracle blocks, built from the saved `embeddings` block.
+
+    Each task is indexed at its base_commit as in build_blocks, and scored against its row's
+    problem_statement with the cached function vectors; `rows` holds each task's pinned row,
+    whose `patch` is the human patch. planted: for the first PLANTED_TASKS tasks, the embedding
+    list's top KEEP, then the PLANTED functions `plant` draws with random.Random(f"{SEED}:<id>"),
+    whose names `planted` lists. oracle: for every task, `oracle`'s list, with the golden names
+    it could not list in `golden_unindexed`.
+    """
+    meta = {"from": "embeddings", "model": MODEL, "revision": REVISION, "k": K}
+    blocks: dict[str, dict[str, Any]] = {
+        "planted": {"retriever": "planted", **meta, "keep": KEEP, "seed": SEED, "tasks": []},
+        "oracle": {"retriever": "oracle", **meta, "tasks": []},
+    }
+    shown = {t["instance_id"]: [Func(**f) for f in t["functions"]] for t in embeddings["tasks"]}
+    for n, (task, row) in enumerate(zip(tasks, rows, strict=True)):
+        start, iid, golden = time.monotonic(), task["instance_id"], set(task["golden"])
+        with worktree(ensure_clone(task["repo"], repos), task["base_commit"]) as tree:
+            ranked = EmbeddingRetriever(build_index(tree), encoder, cache_dir=emb_cache)
+        # ranked.funcs is the index in (path, line) order, as scores is.
+        funcs, scores = ranked.funcs, ranked.scores(row["problem_statement"])
+        listed, unindexed = oracle(funcs, scores, golden, row["patch"], shown[iid])
+        entry = _entry(iid, listed, golden) | {"golden_unindexed": unindexed}
+        blocks["oracle"]["tasks"].append(entry)
+        if n < PLANTED_TASKS:
+            drawn = plant(funcs, scores, golden, row["patch"], random.Random(f"{SEED}:{iid}"))
+            entry = _entry(iid, shown[iid][:KEEP] + drawn, golden)
+            blocks["planted"]["tasks"].append(entry | {"planted": [f.name for f in drawn]})
+        _log(instance_id=iid, unindexed=unindexed, seconds=round(time.monotonic() - start, 2))
+    return blocks
+
+
+def _entry(iid: str, funcs: list[Func], golden: set[str]) -> dict[str, Any]:
+    # A block's task entry, as build_blocks writes it.
+    return {
+        "instance_id": iid,
+        "functions": [{**asdict(f), "doc": _first_line(f.doc)} for f in funcs],
+        "golden_hits": sorted(golden & {f.name for f in funcs}),
+    }
+
+
+def write_datasets(rows: list[Row], blocks_dir: Path, out_dir: Path) -> None:
+    """Write `out_dir/<variant>/test.parquet` for baseline and each list.
+
+    baseline holds `rows` as they are; each list's variant appends the reuse block of the
+    functions its saved block file in `blocks_dir` shows for the task: tfidf and embeddings
+    always, planted and oracle when their block file exists. The planted list covers the first
+    PLANTED_TASKS tasks, every other list every task. Raises ValueError, before anything is
+    written, when a block file does not list those tasks of `rows`, in their order.
     """
     ids = [row["instance_id"] for row in rows]
     blocks = {}
-    for name in RETRIEVERS:
+    for name in (*RETRIEVERS, *DERIVED):
         path = blocks_dir / f"{name}.json"
+        if name in DERIVED and not path.exists():
+            continue
         blocks[name] = json.loads(path.read_text(encoding="utf-8"))
-        if [t["instance_id"] for t in blocks[name]["tasks"]] != ids:
+        want = ids[:PLANTED_TASKS] if name == "planted" else ids
+        if [t["instance_id"] for t in blocks[name]["tasks"]] != want:
             raise ValueError(f"{path} does not list the tasks of the task file, in its order")
     write_subset(rows, out_dir / "baseline")
     for name, block in blocks.items():
         shown = ([Func(**f) for f in t["functions"]] for t in block["tasks"])
-        records = [with_reuse_block(r, f) for r, f in zip(rows, shown, strict=True)]
+        records = [with_reuse_block(r, f) for r, f in zip(rows, shown, strict=False)]
         write_subset(records, out_dir / name)
 
 
@@ -215,15 +334,27 @@ def main(
         action="store_true",
         help="rebuild the datasets from the saved blocks, with no clone and no model",
     )
+    ap.add_argument(
+        "--derived",
+        action="store_true",
+        help="build the planted (E05) and oracle lists from the saved embeddings list, not the "
+        "tfidf and embeddings lists, then the datasets",
+    )
     args = ap.parse_args(argv)
+    if args.derived and args.datasets_only:
+        ap.error("--derived builds blocks; --datasets-only builds none")
     tasks = json.loads(args.tasks.read_text(encoding="utf-8"))["tasks"]
     rows = _task_rows(tasks, loader())
     # Checked before any block or dataset is written, and kept whole: the grader passes this file
     # to the harness (ADR 0003).
     harness = _task_rows(tasks, harness_loader(), "harness")
     saved: dict[str, str] = {}
-    if not args.datasets_only:
+    if args.derived:
+        embeddings = json.loads((args.blocks / "embeddings.json").read_text(encoding="utf-8"))
+        blocks = build_derived(tasks, rows, args.repos, make_encoder(), args.emb_cache, embeddings)
+    elif not args.datasets_only:
         blocks = build_blocks(tasks, rows, args.repos, make_encoder(), args.emb_cache)
+    if not args.datasets_only:
         # Only after every task: a failed run leaves the saved blocks as they were.
         args.blocks.mkdir(parents=True, exist_ok=True)
         for name, block in blocks.items():

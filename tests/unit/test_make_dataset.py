@@ -1,4 +1,5 @@
 import json
+import random
 import subprocess
 from dataclasses import asdict
 from pathlib import Path
@@ -429,3 +430,124 @@ def test_T23_harness_rows_written(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
         "SWE-bench/SWE-bench_Verified",
         "78f471bf655a3137b2e8a75af1501690ec009ec3",
     )
+
+
+ROOT = Path(__file__).resolve().parents[2]
+# A human patch that edits pkg/edited.py and names `mentioned` on a removed line.
+HUMAN = (
+    "diff --git a/pkg/edited.py b/pkg/edited.py\n--- a/pkg/edited.py\n+++ b/pkg/edited.py\n"
+    "@@ -1,2 +1,2 @@\n import x\n-y = mentioned()\n+y = 2\n"
+)
+
+
+def _fn(name: str, path: str = "pkg/a.py", line: int = 1) -> Func:
+    return Func(name, name, path, line, f"{name}()", "")
+
+
+def test_T29_plant_draws_from_the_bottom_decile() -> None:
+    # The least similar six: golden, named by the human patch, in a file it edits, a name two
+    # functions define, then two that fit the rule; the rest sit higher.
+    low = [
+        _fn("gold", line=1),
+        _fn("mentioned", line=2),
+        _fn("in_edited", "pkg/edited.py", 3),
+        _fn("twice", line=4),
+        _fn("far_one", line=5),
+        _fn("far_two", line=6),
+    ]
+    high = [_fn("twice", "pkg/b.py", 99)] + [_fn(f"near{i}", line=10 + i) for i in range(53)]
+    funcs = low + high
+    scores = [i / 100 for i in range(len(funcs))]
+    picked = md.plant(funcs, scores, {"gold"}, HUMAN, random.Random("0:x"))
+    assert {f.name for f in picked} == {"far_one", "far_two"}
+    assert picked == md.plant(funcs, scores, {"gold"}, HUMAN, random.Random("0:x"))
+    # Fewer functions: the bottom decile holds only five, one of which fits.
+    with pytest.raises(ValueError, match="1 functions to plant, fewer than 2"):
+        md.plant(funcs[:50], scores[:50], {"gold"}, HUMAN, random.Random("0:x"))
+
+
+def test_T30_oracle_lists_the_golden_set_then_the_embedding_list() -> None:
+    funcs = [
+        _fn("g1", "pkg/a.py", 1),
+        _fn("g1", "pkg/edited.py", 2),
+        _fn("g2", "pkg/a.py", 3),
+        *(_fn(f"s{i}", "pkg/s.py", i) for i in range(1, 6)),
+    ]
+    # g1's definition in the edited file is the less similar one, and still wins.
+    scores = [0.9, 0.1, 0.5, 0.8, 0.7, 0.6, 0.3, 0.2]
+    shown = [funcs[3], funcs[2], funcs[4], funcs[5], funcs[6]]
+    listed, unindexed = md.oracle(funcs, scores, {"g1", "g2", "gone"}, HUMAN, shown)
+    # g2 is not listed twice; the fill stops at K; the list runs by similarity.
+    assert [(f.name, f.path) for f in listed] == [
+        ("s1", "pkg/s.py"),
+        ("s2", "pkg/s.py"),
+        ("s3", "pkg/s.py"),
+        ("g2", "pkg/a.py"),
+        ("g1", "pkg/edited.py"),
+    ]
+    assert unindexed == ["gone"]
+    with pytest.raises(KeyError):
+        md.oracle(funcs, scores, set(), HUMAN, [_fn("elsewhere")])
+
+
+def test_T29_planted_dataset_holds_its_own_tasks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rows = [{**RECORD, "instance_id": f"a__b-{i}"} for i in (1, 2)]
+    blocks = tmp_path / "blocks"
+    blocks.mkdir()
+    entry = {"functions": [asdict(FUNCS[0])], "golden_hits": []}
+    for name in md.RETRIEVERS:
+        listed = [{"instance_id": r["instance_id"], **entry} for r in rows]
+        (blocks / f"{name}.json").write_text(json.dumps({"tasks": listed}), encoding="utf-8")
+    planted = [{"instance_id": "a__b-1", **entry, "planted": ["norm"]}]
+    (blocks / "planted.json").write_text(json.dumps({"tasks": planted}), encoding="utf-8")
+    monkeypatch.setattr(md, "PLANTED_TASKS", 1)
+    md.write_datasets(rows, blocks, tmp_path / "out")
+    got = pq.read_table(tmp_path / "out" / "planted" / "test.parquet").to_pylist()
+    assert got == [with_reuse_block(rows[0], [FUNCS[0]])]
+    # No oracle block, no oracle dataset; a planted list of other tasks is refused.
+    assert not (tmp_path / "out" / "oracle").exists()
+    monkeypatch.setattr(md, "PLANTED_TASKS", 2)
+    with pytest.raises(ValueError, match="planted.json does not list the tasks"):
+        md.write_datasets(rows, blocks, tmp_path / "again")
+
+
+def test_T29_committed_planted_list() -> None:
+    # The picks of make derived-blocks, as committed: the first 10 tasks, the embedding list's
+    # top 3 as they are, then 2 planted functions outside the golden set and the human patch's
+    # calls (the files it edits and its full text were checked when they were drawn).
+    tasks = json.loads((ROOT / "data/tasks.json").read_text(encoding="utf-8"))["tasks"]
+    emb = json.loads((ROOT / "data/blocks/embeddings.json").read_text(encoding="utf-8"))["tasks"]
+    block = json.loads((ROOT / "data/blocks/planted.json").read_text(encoding="utf-8"))
+    assert {k: v for k, v in block.items() if k != "tasks"} == {
+        "retriever": "planted",
+        "from": "embeddings",
+        "model": MODEL,
+        "revision": REVISION,
+        "k": 5,
+        "keep": 3,
+        "seed": 0,
+    }
+    assert [t["instance_id"] for t in block["tasks"]] == [t["instance_id"] for t in tasks[:10]]
+    for task, shown, entry in zip(tasks, emb, block["tasks"], strict=False):
+        top, drawn = entry["functions"][:3], entry["functions"][3:]
+        assert top == shown["functions"][:3]
+        assert [f["name"] for f in drawn] == entry["planted"] and len(drawn) == 2
+        assert not set(entry["planted"]) & {*task["golden"], *task["reuse_unfiltered"]}
+        assert entry["golden_hits"] == sorted(set(task["golden"]) & {f["name"] for f in top})
+
+
+def test_T30_committed_oracle_list() -> None:
+    tasks = json.loads((ROOT / "data/tasks.json").read_text(encoding="utf-8"))["tasks"]
+    emb = json.loads((ROOT / "data/blocks/embeddings.json").read_text(encoding="utf-8"))["tasks"]
+    block = json.loads((ROOT / "data/blocks/oracle.json").read_text(encoding="utf-8"))
+    assert [t["instance_id"] for t in block["tasks"]] == [t["instance_id"] for t in tasks]
+    for task, shown, entry in zip(tasks, emb, block["tasks"], strict=True):
+        golden, names = set(task["golden"]), [f["name"] for f in entry["functions"]]
+        assert len(names) == 5 and entry["golden_unindexed"] == []
+        assert entry["golden_hits"] == sorted(golden & set(names))
+        # Every golden name while it fits, and the rest from the embedding list.
+        assert len(entry["golden_hits"]) == min(5, len(golden))
+        fill = [f for f in entry["functions"] if f["name"] not in golden]
+        assert all(f in shown["functions"] for f in fill)

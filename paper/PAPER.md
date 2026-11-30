@@ -36,35 +36,45 @@ RQ1 is studied on real fixes from SWE-bench Verified (case study CS1). RQ2 uses 
 
 ### References
 
-1. Carlos E. Jimenez, John Yang, Alexander Wettig, Shunyu Yao, Kexin Pei, Ofir Press, Karthik R. Narasimhan. *SWE-bench: Can Language Models Resolve Real-World GitHub Issues?* ICLR 2024.
-2. Thibaud Gloaguen, Niels Mündler, Mark Müller, Veselin Raychev, Martin Vechev. *Coding Agents Don't Know When to Act.* arXiv:2605.07769, 2026.
-3. Chenhao Sun, Niels Mündler-Sasahara, Mark Vero, Martin Vechev. *Coding Agents Propagate Vulnerabilities in Code Bases.* arXiv:2611.11455, 2026.
-4. Thibaud Gloaguen, Niels Mündler-Sasahara, Mark Niklas Müller, Veselin Raychev, Martin Vechev. *Evaluating AGENTS.md: Are Repository-Level Context Files Helpful for Coding Agents?* arXiv:2602.11988, 2026.
-5. L. Negru, Mitchell Olsthoorn. *Retrieval First: An Empirical Study of LLM-Based Type Inference in JavaScript.* 26th IEEE International Conference on Source Code Analysis and Manipulation (SCAM 2026), 2026.
-6. Ibragim Badertdinov, Maksim Nekrashevich, Anton Shevtsov, Alexander Golubev. *SWE-rebench V2: Language-Agnostic SWE Task Collection at Scale.* arXiv:2602.23866, 2026.
-7. Baris Ardic, Quentin Le Dilavrec, Andy Zaidman. *How Students Use Generative AI for Software Testing: An Observational Study.* arXiv:2510.10551, 2025.
+1. Carlos E. Jimenez, John Yang, Alexander Wettig, Shunyu Yao, Kexin Pei, Ofir Press, Karthik R. Narasimhan. *SWE-bench: Can Language Models Resolve Real-World GitHub Issues?* ICLR 2024. https://openreview.net/forum?id=VTF8yNQM66
+2. Thibaud Gloaguen, Niels Mündler, Mark Müller, Veselin Raychev, Martin Vechev. *Coding Agents Don't Know When to Act.* arXiv:2605.07769, 2026. https://arxiv.org/abs/2605.07769
+3. Chenhao Sun, Niels Mündler-Sasahara, Mark Vero, Martin Vechev. *Coding Agents Propagate Vulnerabilities in Code Bases.* arXiv:2611.11455, 2026. https://arxiv.org/abs/2611.11455
+4. Thibaud Gloaguen, Niels Mündler-Sasahara, Mark Niklas Müller, Veselin Raychev, Martin Vechev. *Evaluating AGENTS.md: Are Repository-Level Context Files Helpful for Coding Agents?* arXiv:2602.11988, 2026. https://arxiv.org/abs/2602.11988
+5. Lucian Negru, Mitchell Olsthoorn. *Retrieval First: An Empirical Study of LLM-Based Type Inference in JavaScript.* 2026 IEEE International Conference on Source Code Analysis and Manipulation (SCAM), pp. 35–45, 2026. https://doi.org/10.1109/SCAM71261.2026.00011
+6. Ibragim Badertdinov, Maksim Nekrashevich, Anton Shevtsov, Alexander Golubev. *SWE-rebench V2: Language-Agnostic SWE Task Collection at Scale.* ICML 2026. https://arxiv.org/abs/2602.23866
+7. Baris Ardic, Quentin Le Dilavrec, Andy Zaidman. *How Students Use Generative AI for Software Testing: An Observational Study.* arXiv:2510.10551, 2025. https://arxiv.org/abs/2510.10551
+8. John Yang, Carlos E. Jimenez, Alexander Wettig, Kilian Lieret, Shunyu Yao, Karthik R. Narasimhan, Ofir Press. *SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering.* NeurIPS 2024. https://arxiv.org/abs/2405.15793
+9. Neil Chowdhury et al. *Introducing SWE-bench Verified.* OpenAI, 13 August 2024. https://openai.com/index/introducing-swe-bench-verified/
+10. Tarun Suresh, Revanth Gangi Reddy, Yifei Xu, Zach Nussbaum, Andriy Mulyar, Brandon Duderstadt, Heng Ji. *CoRNStack: High-Quality Contrastive Data for Better Code Retrieval and Reranking.* ICLR 2025. https://arxiv.org/abs/2412.01007
+11. Fabian Pedregosa, Gaël Varoquaux, Alexandre Gramfort, Vincent Michel, Bertrand Thirion, Olivier Grisel, Mathieu Blondel, Peter Prettenhofer, Ron Weiss, Vincent Dubourg, Jake Vanderplas, Alexandre Passos, David Cournapeau, Matthieu Brucher, Matthieu Perrot, Édouard Duchesnay. *Scikit-learn: Machine Learning in Python.* Journal of Machine Learning Research 12, pp. 2825–2830, 2011. https://jmlr.org/papers/v12/pedregosa11a.html
+12. Nils Reimers, Iryna Gurevych. *Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks.* EMNLP 2019. https://arxiv.org/abs/1908.10084
 
 ## Method
 
-This section states the design. The code for each step lands in the pull request named in brackets; the task selection (PR 3), the retrieval blocks (PR 5) and the baseline, TF-IDF and embedding runs (PR 7) have run so far; the planted check (E05) has not.
+This section states the design. The code for each step lands in the pull request named in brackets; the task selection (PR 3), the retrieval blocks (PR 5) and the baseline, TF-IDF and embedding runs (PR 7) came first; PR 8 adds the planted check (E05), an exploratory oracle list, a second baseline run and the R01 and R02 checks.
 
-- **Tasks.** `princeton-nlp/SWE-bench_Verified`, split `test`, revision `c104f840cc67f8b6eec6f759ebc8b2693d585d4a`. A seeded draw of 30 tasks whose audited golden set is not empty (PR 3).
+- **Tasks.** SWE-bench Verified [9]: `princeton-nlp/SWE-bench_Verified`, split `test`, revision `c104f840cc67f8b6eec6f759ebc8b2693d585d4a`. A seeded draw of 30 tasks whose audited golden set is not empty (PR 3).
 - **Golden reuse set.** From the human patch: the functions called on added lines that were defined before the patch and are not defined by it. It leaves out builtins called by bare name, calls through a name imported from the standard library or a third-party package, dunder names, and builtin-type method names (`str`, `list`, `dict`, ...) unless they are called on `self`, `cls`, `super()` or a name imported from the repo. Calls are read statically from the changed lines and matched by name. A stricter set, per file the calls added minus the calls removed, is kept alongside, and the set without the builtin-type method rule for audit (PR 3).
-- **Variants.** Every variant runs mini-swe-agent with `anthropic/claude-haiku-5-5`, the same configuration and the same limits; only the issue text differs. The baseline gets the issue as written. The reuse-aware variants append the top 5 existing functions for the issue, ranked by TF-IDF or by `nomic-ai/CodeRankEmbed` code embeddings (PRs 4 and 5). A planted check swaps 2 of the 5 for unrelated functions (E05).
-- **Grading.** swebench 5.0.2 on an x86_64 Linux host, on the rows of `SWE-bench/SWE-bench_Verified` at a pinned revision, checked against the task rows before every grade (ADR 0003).
+- **Variants.** Every variant runs mini-swe-agent, from the SWE-agent team [8], with `anthropic/claude-haiku-5-5`, the same configuration and the same limits; only the issue text differs. The baseline gets the issue as written. The reuse-aware variants append the top 5 existing functions for the issue, ranked by TF-IDF (scikit-learn [11]) or by `nomic-ai/CodeRankEmbed` code embeddings [10], run with sentence-transformers [12] (PRs 4 and 5). A planted check swaps the 4th and 5th of the embedding list for 2 unrelated functions on the first 10 tasks (E05). An oracle list, exploratory and not pre-registered, holds each task's golden functions, filled to 5 from the embedding list (PR 8); a second baseline run and R01's three runs per variant on the first 5 tasks show the run-to-run spread.
+- **Grading.** The swebench harness of SWE-bench [1], version 5.0.2, on an x86_64 Linux host, on the rows of `SWE-bench/SWE-bench_Verified` at a pinned revision, checked against the task rows before every grade (ADR 0003).
 - **Measures.** Resolved rate; reuse recall against the audited golden set, with recall against the audited strict set alongside; new functions that closely match an existing function; cost, steps, tokens and time per task (PRs 2 and 6). The audit (`data/golden_audit.json`, PR 3) removes a name from both sets when the patch's call does not resolve to a function or method defined in the repository, and records the call site. The pass rules in `docs/test-cases.md` were fixed before any run.
 
 ## Results
 
 <!-- results:start -->
 
-One row per run and variant. Reuse recall, steps and tokens are means per task; strict recall averages the tasks with a strict set; near-duplicates and cost are totals; latency is the median of the per-task p50. Means and totals skip empty cells, so the reuse columns leave out a task whose patch our check rejects, graded or not, and can cover fewer tasks than Tasks.
+One row per run and variant. Reuse recall, steps and tokens are means per task; strict recall averages the tasks with a strict set; near-duplicates and cost are totals; latency is the median of the per-task p50. Means and totals skip empty cells, so the reuse columns leave out a task whose patch our check rejects, graded or not, and can cover fewer tasks than Tasks. planted-v1 runs E05's 10 tasks; oracle-v1 is exploratory, not pre-registered; baseline-v2 runs the baseline again. R01's and R02's runs are in docs/analysis.md.
 
 | Run | Variant | Tasks | Resolved % | Reuse recall | Strict recall | Near-duplicates | Steps | Tokens in | Tokens out | Cost (USD) | Latency p50 (ms) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | baseline-v1 | baseline | 30 | 60.0 | 0.72 | 0.68 | 0 | 9.1 | 70,448 | 3,921 | 0.11 | 1375 |
+| baseline-v2 | baseline | 30 | 60.0 | 0.70 | 0.59 | 0 | 9.6 | 80,490 | 4,533 | 0.13 | 1401 |
 | embeddings-v1 | embeddings | 30 | 56.7 | 0.65 | 0.56 | 0 | 9.4 | 84,518 | 4,394 | 0.13 | 1528 |
+| oracle-v1 | oracle | 30 | 56.7 | 0.66 | 0.56 | 0 | 9.4 | 84,005 | 4,459 | 0.13 | 1188 |
+| planted-v1 | planted | 10 | 60.0 | 0.53 | 0.58 | 0 | 8.9 | 80,438 | 3,922 | 0.04 | 1058 |
 | tfidf-v1 | tfidf | 30 | 66.7 | 0.69 | 0.56 | 0 | 9.6 | 89,592 | 4,586 | 0.14 | 1570 |
+
+R01, run to run on the first 5 tasks, 3 runs per variant: baseline resolved 4, 4, 2, recall 0.32 to 0.72; TF-IDF resolved 4, 3, 3, recall 0.60 to 0.68; embeddings resolved 4, 4, 4, recall 0.72 to 0.72 ([docs/analysis.md](docs/analysis.md#r01-run-to-run-spread)).
 
 <!-- results:end -->
 
@@ -75,7 +85,7 @@ Planned: written from the results.
 ## Threats to validity
 
 - **Construct.** The golden reuse set comes from one developer's patch; other correct patches may reuse different functions. Calls are matched statically by name, so dynamic calls are missed and functions that share a name are not told apart.
-- **Internal.** The list of five can include the function the fix edits, which helps the agent find where to fix as well as what to reuse. Each variant runs once per task until R01 measures the run-to-run spread (planned).
+- **Internal.** The list of five can include the function the fix edits, which helps the agent find where to fix as well as what to reuse. Each list variant runs once per task; R01 and the second baseline run measure the run-to-run spread, against which a list's effect has to stand out.
 - **External.** 30 Python tasks and one model are a pilot, not a benchmark. The tasks are a seeded sample of those whose audited golden set is not empty. SWE-bench Verified issues and fixes are public, so the model may have seen them in training.
 - **Run-time lookup.** The task containers have internet access (the agent may install tools, as mini-swe-agent's template allows), so the agent can fetch a later release of the task's package, or the upstream fix, while it runs. A task solved that way matches the human patch's reuse by construction and inflates reuse recall and the resolved rate in every variant. POC A does not detect it.
 

@@ -1,4 +1,4 @@
-.PHONY: setup lint fmt test test-integration test-host smoke run status grade check-images eval report tasks blocks datasets
+.PHONY: setup lint fmt test test-integration test-host smoke run status grade check-images eval lists report tasks blocks derived-blocks datasets
 
 VARIANT ?= baseline
 # First recipe line of a target that needs RUN: stops make, before any command, when RUN is empty.
@@ -41,10 +41,11 @@ test-host:
 smoke:
 	uv run --no-sync python -m integrations.runner run --variant baseline --run-id $(or $(RUN),smoke-v1) --smoke
 
-# Paid: only after the owner's go-ahead. RUN required; VARIANT, INSTANCES=a,b and RERUN_OF=<run id> optional.
+# Paid: only after the owner's go-ahead. RUN required; VARIANT, TASKS=<a planned subset's tasks
+# file>, INSTANCES=a,b and RERUN_OF=<run id> optional.
 run:
 	$(need-run)
-	uv run --no-sync python -m integrations.runner run --variant $(VARIANT) --run-id $(RUN) $(if $(INSTANCES),--instances $(INSTANCES)) $(if $(RERUN_OF),--rerun-of $(RERUN_OF))
+	uv run --no-sync python -m integrations.runner run --variant $(VARIANT) --run-id $(RUN) $(if $(TASKS),--tasks $(TASKS)) $(if $(INSTANCES),--instances $(INSTANCES)) $(if $(RERUN_OF),--rerun-of $(RERUN_OF))
 
 # Read-only and lock-free: any machine, also while the run goes on.
 status:
@@ -60,9 +61,17 @@ check-images:
 	uv run --no-sync python -m integrations.grader gold
 
 # On the host, where the trajectories are: appends a final, graded run's rows to results/ once.
+# TASKS: the tasks file the run ran (a planned subset's).
 eval:
 	$(need-run)
-	uv run --no-sync python -m eval.metrics --run-dir runs/$(RUN)
+	uv run --no-sync python -m eval.metrics --run-dir runs/$(RUN) $(if $(TASKS),--tasks $(TASKS))
+
+# Any machine with the task clones (GitHub): a final run's list uptake into results/lists.csv, from
+# its committed preds.json and data/blocks/. LIST defaults to the run's variant; a baseline run
+# needs one (the control).
+lists:
+	$(need-run)
+	uv run --no-sync python -m eval.lists --run-dir runs/$(RUN) $(if $(LIST),--list $(LIST))
 
 report:
 	uv run --no-sync python -m eval.report
@@ -75,6 +84,11 @@ tasks:
 # (GitHub, Hugging Face) and the embeddings group; vectors are cached in .cache/emb.
 blocks:
 	uv run python -m data.make_dataset --tasks data/tasks.json
+
+# The planted (E05) and oracle lists from the committed embeddings list, then the datasets (PR 8).
+# Needs network (GitHub, Hugging Face) and the embeddings group; reads the vectors in .cache/emb.
+derived-blocks:
+	uv run python -m data.make_dataset --tasks data/tasks.json --derived
 
 # The datasets from the committed blocks and the pinned rows, and the harness rows of ADR 0003
 # (Hugging Face): no clone, no model. The run host uses this, so its hardware cannot change a top 5.

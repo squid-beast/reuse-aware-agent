@@ -410,7 +410,12 @@ def test_T17_analysis_checks_headline_and_tasks(tmp_path: Path) -> None:
         "0.0100 / 0.0200 / 0.0200 |"
     ) in block
     assert "| psf/requests | Requests: another bug. | 1 | TF-IDF | ✗ / ✓ / ✗ |" in block
-    assert "both resolved 1, only the baseline 0, only `embeddings-v1` 0, neither 1." in block
+    # Paired, against the baseline: embeddings' recall rose on one task and held on the other,
+    # tfidf's fell on one; tfidf and the baseline each resolved a task the other did not.
+    assert "| `tfidf-v1` | 2 | 0 / 1 / 1 | 1.000 | 0 / 1 / 1 / 0 | 1.000 |" in block
+    assert "| `embeddings-v1` | 2 | 1 / 0 / 1 | 1.000 | 1 / 0 / 0 / 1 | 1.000 |" in block
+    assert "| 1 of 2 | 1 of 2 | 1 of 2 | McNemar exact p 1.000 | pass |" in block
+    assert "| 0.75 | 1.00 | 0.25 | sign test p 1.000 | pass |" in block
     assert "`embeddings-v1` +500 input tokens and +0.0100 USD" in block
 
 
@@ -471,11 +476,48 @@ def test_T17_analysis_waits_for_both_graded_runs() -> None:
     assert analysis.headline(alone) == analysis.HEADLINE_BLANK
     assert (
         "| E01 | Resolved tasks | At least the baseline's count minus 1 | 2 of 2 | n/a | n/a "
-        "| not run |" in analysis.render(alone)
+        "| n/a | not run |" in analysis.render(alone)
     )
     ungraded = _inputs(baseline, [_row(ANALYSIS_TASKS[0], "patch_error"), _row(ANALYSIS_TASKS[1])])
     assert analysis.checks(ungraded) == {}
     assert analysis.headline(ungraded) == analysis.HEADLINE_BLANK
+
+
+@pytest.mark.parametrize(
+    ("a", "b", "p"),
+    [
+        # embeddings-v1 against baseline-v1: recall up on 1 task, down on 3.
+        (1, 3, 0.625),
+        (3, 1, 0.625),
+        (0, 5, 0.0625),
+        (1, 9, 0.021484375),
+        (2, 2, 1.0),
+        # No task changed, or one did: nothing to test.
+        (0, 0, 1.0),
+        (1, 0, 1.0),
+    ],
+)
+def test_T17_exact_paired_p(a: int, b: int, p: float) -> None:
+    assert analysis.exact_p(a, b) == pytest.approx(p, abs=1e-12)
+
+
+def test_T17_paired_counts_skip_tasks_without_recall() -> None:
+    baseline = [_row(ANALYSIS_TASKS[0], recall=""), _row(ANALYSIS_TASKS[1], "unresolved", "0.5")]
+    judged = [_row(ANALYSIS_TASKS[0], "unresolved", "1.0"), _row(ANALYSIS_TASKS[1], recall="0.0")]
+    got = analysis.paired(_inputs(baseline, judged), analysis.JUDGED)
+    assert got == {
+        "tasks": 2,
+        "up": 0,
+        "down": 1,
+        "same": 0,
+        "recall_p": 1.0,
+        "both": 0,
+        "only_base": 1,
+        "only_run": 1,
+        "neither": 0,
+        "resolved_p": 1.0,
+    }
+    assert analysis.paired(_inputs(baseline, None), analysis.JUDGED) is None
 
 
 def test_T17_analysis_notes_must_match_tasks(tmp_path: Path) -> None:
@@ -494,6 +536,133 @@ def test_T17_repo_task_notes_cover_every_task() -> None:
     assert all(note.strip() and "\n" not in note for note in notes.values())
 
 
-def test_replace_inline_missing_marker() -> None:
+def test_replace_block_inline() -> None:
+    text = "Abstract. <!-- headline:start -->old<!-- headline:end --> End."
+    assert report.replace_block(text, "headline", " new ", inline=True) == (
+        "Abstract. <!-- headline:start -->new<!-- headline:end --> End."
+    )
     with pytest.raises(ValueError, match="headline:end"):
-        report.replace_inline("<!-- headline:start -->x", "headline", "y")
+        report.replace_block("<!-- headline:start -->x", "headline", "y", inline=True)
+
+
+def test_T17_e05_r01_r02_statuses() -> None:
+    base = [_row(t) for t in ANALYSIS_TASKS]
+    inputs = _inputs(base, None)
+    planted = {ANALYSIS_TASKS[0]: {**_row(ANALYSIS_TASKS[0]), "run_id": "planted-v1"}}
+
+    def lists(called: str = "", error: str = "") -> tuple[dict[str, str], ...]:
+        row = {"run_id": "planted-v1", "list": "planted", "task_id": ANALYSIS_TASKS[0]}
+        cells = {"listed": "a;b;c;C.far;near", "golden": "a", "called": called}
+        return (
+            {**row, **cells, "planted": "C.far;near", "planted_called": called, "error": error},
+        )
+
+    def r01(resolved: dict[str, str]) -> dict[str, dict[str, dict[str, str]]]:
+        # Three runs per variant on both tasks; the baseline's second run misses task 1.
+        return {
+            f"r01-{v}-{n}": {
+                t: _row(t, "unresolved" if (v, n, t) == ("baseline", 2, ANALYSIS_TASKS[0]) else
+                        resolved.get(t, "resolved"), recall="1.0" if n == 1 else "0.5")
+                for t in ANALYSIS_TASKS
+            }
+            for v in analysis.R01_VARIANTS
+            for n in (1, 2, 3)
+        }  # fmt: skip
+
+    def status(
+        runs: dict, lists_rows: tuple = (), others: dict | None = None, covered: int = 1
+    ) -> dict:
+        new = analysis.Inputs(
+            inputs.tasks,
+            inputs.notes,
+            inputs.shown,
+            runs,
+            lists_rows,
+            others or {},
+            tuple(ANALYSIS_TASKS[:covered]),
+        )
+        return {k: v for k, v in analysis.checks(new).items() if k in ("E05", "R01", "R02")}
+
+    runs = {**inputs.runs, "planted": planted}
+    assert status(runs) == {}
+    assert status(runs, lists()) == {"E05": "pass"}
+    assert status(runs, lists(called="C.far")) == {"E05": "fail"}
+    assert status(runs, lists(error="PatchError: x")) == {"E05": "not testable"}
+    # A planted run of fewer tasks than the planted list covers settles nothing.
+    assert status(runs, lists(), covered=2) == {}
+    spread = r01({})
+    assert status(inputs.runs, others=spread) == {"R01": "pass"}
+    # Two runs of one variant are not R01's three.
+    assert status(inputs.runs, others={k: v for k, v in spread.items() if k != "r01-tfidf-3"}) == {}
+    graded = {t: _row(t) for t in ANALYSIS_TASKS[:1]}
+    assert status(inputs.runs, others={"r02-v1": graded}) == {"R02": "pass"}
+    pending = {t: _row(t, "not_graded") for t in ANALYSIS_TASKS[:1]}
+    assert status(inputs.runs, others={"r02-v1": pending}) == {}
+
+    full = analysis.Inputs(
+        inputs.tasks, inputs.notes, inputs.shown, runs, lists(), spread, (ANALYSIS_TASKS[0],)
+    )
+    # A variant whose patches all failed our check has no recall to span.
+    unread = {
+        k: {t: r | {"reuse_recall": ""} for t, r in v.items()} if "tfidf" in k else v
+        for k, v in spread.items()
+    }
+    blank = analysis.Inputs(inputs.tasks, inputs.notes, inputs.shown, runs, (), unread)
+    assert "TF-IDF resolved 2, 2, 2, recall n/a;" in analysis.spread_line(blank)
+    assert analysis.spread_line(full) == (
+        "R01, run to run on the first 2 tasks, 3 runs per variant: baseline resolved 2, 1, 2, "
+        "recall 0.50 to 1.00; TF-IDF resolved 2, 2, 2, recall 0.50 to 1.00; embeddings resolved "
+        "2, 2, 2, recall 0.50 to 1.00 ([docs/analysis.md](docs/analysis.md#r01-run-to-run-spread))."
+    )
+    text = analysis.render(full)
+    assert "`planted-v1` called 0 of the 2 planted functions on its 1 tasks: E05 pass." in text
+    assert "| baseline | `r01-baseline-2` | 1 of 2 | 0.50 | 5.0 | 0.0200 |" in text
+    assert "baseline: 1 task resolved in some runs and not in others (django__django-1)" in text
+
+
+def test_T17_results_table_leaves_out_r01_and_r02(tmp_path: Path) -> None:
+    _paper_and_results(tmp_path)
+    rows = [
+        {"run_id": run_id, "task_id": "t1", "variant": "baseline", "outcome": "resolved"}
+        for run_id in ("baseline-v1", "r01-baseline-1", "r02-v1")
+    ]
+    _csv(tmp_path / "results" / "runs.csv", rows)
+    _csv(tmp_path / "results" / "reuse.csv", rows)
+    table = report.results_table(tmp_path)
+    assert "| baseline-v1 | baseline | 1 | 100.0 |" in table
+    assert "r01-" not in table.split("\n\n")[1] and "r02-" not in table.split("\n\n")[1]
+
+
+def test_T17_worked_examples(tmp_path: Path) -> None:
+    base = [_row(ANALYSIS_TASKS[0], recall="1.0"), _row(ANALYSIS_TASKS[1])]
+    judged = [_row(ANALYSIS_TASKS[0], "no_patch", "0.0"), _row(ANALYSIS_TASKS[1])]
+    inputs = _inputs(base, judged)
+    lists_rows = ({"run_id": "baseline-v1", "list": "embeddings", "task_id": ANALYSIS_TASKS[0]}
+                  | {"called": "C.helper"},)  # fmt: skip
+    inputs = analysis.Inputs(inputs.tasks, inputs.notes, inputs.shown, inputs.runs, lists_rows)
+    func = {"path": "p.py", "qualname": "C.helper", "name": "helper", "line": 1}
+    blocks = [{"instance_id": t, "functions": [func | {"signature": "helper(self, x)"}]}
+              for t in ANALYSIS_TASKS]  # fmt: skip
+    (tmp_path / "data" / "blocks").mkdir(parents=True)
+    (tmp_path / "data" / "blocks" / "embeddings.json").write_text(json.dumps({"tasks": blocks}))
+    for run_id, patch, exit_status in (
+        ("baseline-v1", "diff --git a/p.py b/p.py\n+x = helper(1)\n", "Submitted"),
+        ("embeddings-v1", "", "RepeatedFormatError"),
+    ):
+        (tmp_path / "runs" / run_id).mkdir(parents=True)
+        preds = {t: {"model_patch": patch} for t in ANALYSIS_TASKS}
+        tasks = {t: {"exit_status": exit_status} for t in ANALYSIS_TASKS}
+        (tmp_path / "runs" / run_id / "preds.json").write_text(json.dumps(preds))
+        (tmp_path / "runs" / run_id / "manifest.json").write_text(json.dumps({"tasks": tasks}))
+    text = analysis.examples(tmp_path, inputs)
+    # Only the task whose recall differs, with its list, outcomes, exit statuses and patches.
+    assert ANALYSIS_TASKS[1] not in text
+    assert "### [django__django-1](https://github.com/o/r/pull/1)" in text
+    assert "1. `C.helper(self, x)`" in text
+    assert (
+        "`baseline-v1`: resolved, reuse recall 1.00, exit status Submitted; listed functions its "
+        "patch calls: `C.helper`." in text
+    )
+    assert "````diff\ndiff --git a/p.py b/p.py\n+x = helper(1)\n````" in text
+    assert "`embeddings-v1`: no patch, reuse recall 0.00, exit status RepeatedFormatError" in text
+    assert text.endswith("No patch.")

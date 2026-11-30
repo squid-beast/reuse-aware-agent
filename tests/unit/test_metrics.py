@@ -1309,3 +1309,14 @@ def test_T25_append_rows_rolls_back_a_ctrl_c(
         with pytest.raises(KeyboardInterrupt):
             metrics.append_rows(tmp_path, run, [task])
     assert [path.read_bytes() for path in files] == before
+
+
+def test_T25_subset_tasks_files_are_the_first_tasks() -> None:
+    # A planned subset runs and is scored with the very entries of data/tasks.json, so its
+    # task_sha256 matches the full runs' and make eval compares it with them.
+    full = json.loads((ROOT / "data" / "tasks.json").read_text(encoding="utf-8"))["tasks"]
+    subsets = sorted((ROOT / "data").glob("tasks-*.json"))
+    assert [p.name for p in subsets] == ["tasks-e05.json", "tasks-r01.json", "tasks-r02.json"]
+    for path in subsets:
+        subset = json.loads(path.read_text(encoding="utf-8"))
+        assert subset["tasks"] == full[: subset["first"]], path.name

@@ -1,0 +1,49 @@
+{
+ "subset_of": "data/tasks.json",
+ "first": 2,
+ "for": "R02: make run from a fresh clone",
+ "tasks": [
+  {
+   "instance_id": "sphinx-doc__sphinx-9591",
+   "repo": "sphinx-doc/sphinx",
+   "base_commit": "9ed054279aeffd5b1d0642e2d24a8800389de29f",
+   "reuse": [
+    "_parse_annotation"
+   ],
+   "reuse_strict": [
+    "_parse_annotation"
+   ],
+   "reuse_unfiltered": [
+    "_parse_annotation"
+   ],
+   "new_functions": [],
+   "golden": [
+    "_parse_annotation"
+   ],
+   "golden_strict": [
+    "_parse_annotation"
+   ],
+   "audited": true
+  },
+  {
+   "instance_id": "django__django-13810",
+   "repo": "django/django",
+   "base_commit": "429d089d0a8fbd400e0c010708df4f0d16218970",
+   "reuse": [
+    "adapt_method_mode",
+    "middleware"
+   ],
+   "reuse_strict": [],
+   "reuse_unfiltered": [
+    "adapt_method_mode",
+    "middleware"
+   ],
+   "new_functions": [],
+   "golden": [
+    "adapt_method_mode"
+   ],
+   "golden_strict": [],
+   "audited": true
+  }
+ ]
+}

@@ -29,8 +29,11 @@ RESULTS_NOTE = (
     "recall averages the tasks with a strict set; near-duplicates and cost are totals; latency "
     "is the median of the per-task p50. Means and totals skip empty cells, so the reuse columns "
     "leave out a task whose patch our check rejects, graded or not, and can cover fewer tasks "
-    "than Tasks."
+    "than Tasks. planted-v1 runs E05's 10 tasks; oracle-v1 is exploratory, not pre-registered; "
+    "baseline-v2 runs the baseline again. R01's and R02's runs are in docs/analysis.md."
 )
+# R01's and R02's runs check reruns, not variants: docs/analysis.md reports them.
+CHECK_RUNS = ("r01-", "r02-")
 RESULTS_HEADER = (
     "Run",
     "Variant",
@@ -291,6 +294,38 @@ TEST_CASES: list[tuple[str, str, str, str, str]] = [
         "temporary folder passes (rows equal `api_calls`, cost within 1 %); `results/` unchanged",
     ),
     (
+        "T28",
+        "List uptake",
+        "A fixture repo, a final run folder with a patch that calls a golden and a planted listed "
+        "function and a task with no patch, a baseline run, blocks, stopped and mismatched runs",
+        "`make lists` reads which listed functions each patch calls, as reuse recall does",
+        "Exact rows per run, list and task (listed, golden, called, planted, planted called); a "
+        "baseline row only for the tasks the list covers; a group written again is replaced; a "
+        "PatchError is named; a run that is not final, a baseline without a list, another list "
+        "or a changed task entry raises",
+    ),
+    (
+        "T29",
+        "Planted list",
+        "A fixture index with similarity scores and a human patch; a planted block of fewer tasks "
+        "than the task file; the committed `data/blocks/planted.json`",
+        "E05's 2 planted functions do not fit the task",
+        "Drawn with a fixed seed from the bottom similarity decile: a name defined once, outside "
+        "the golden set, never in the human patch, in a file it does not edit; fewer than 2 such "
+        "functions raises; the first 10 tasks keep the embedding top 3; the planted dataset holds "
+        "only its tasks",
+    ),
+    (
+        "T30",
+        "Oracle list",
+        "A fixture index with scores, a golden name defined twice and one not indexed; the "
+        "committed `data/blocks/oracle.json`",
+        "The list holds the audited golden functions, filled from the embedding list",
+        "One definition per golden name (in a file the human patch edits, else the most similar); "
+        "at most 5; the rest from the embedding list; ordered by similarity; an unindexed name is "
+        "returned, and a listed function the index lacks raises",
+    ),
+    (
         "E01",
         "CS1 reuse",
         "30 tasks, baseline and reuse-aware, same model",
@@ -439,10 +474,11 @@ def combined_status(statuses: Iterable[str]) -> str:
     return next((s for s in PRECEDENCE if s in seen), NOT_RUN)
 
 
-def replace_block(text: str, name: str, body: str) -> str:
+def replace_block(text: str, name: str, body: str, *, inline: bool = False) -> str:
     """Replace the text between `<!-- name:start -->` and `<!-- name:end -->` with `body`.
 
-    Raises ValueError if a marker is missing.
+    `inline` adds no line break, for a sentence inside a paragraph such as the abstract's
+    headline. Raises ValueError if a marker is missing.
     """
     start, end = f"<!-- {name}:start -->", f"<!-- {name}:end -->"
     i = text.find(start)
@@ -450,21 +486,8 @@ def replace_block(text: str, name: str, body: str) -> str:
     if i < 0 or j < 0:
         raise ValueError(f"missing {start if i < 0 else end}")
     # Blank lines stop a generated table from taking the end marker as one more row.
-    return f"{text[:i]}{start}\n\n{body.strip()}\n\n{text[j:]}"
-
-
-def replace_inline(text: str, name: str, body: str) -> str:
-    """Replace the text between the markers of `name` with `body`, adding no line break.
-
-    For a sentence inside a paragraph, such as the abstract's headline. Raises ValueError if a
-    marker is missing.
-    """
-    start, end = f"<!-- {name}:start -->", f"<!-- {name}:end -->"
-    i = text.find(start)
-    j = text.find(end, i)
-    if i < 0 or j < 0:
-        raise ValueError(f"missing {start if i < 0 else end}")
-    return f"{text[:i]}{start}{body.strip()}{text[j:]}"
+    gap = "" if inline else "\n\n"
+    return f"{text[:i]}{start}{gap}{body.strip()}{gap}{text[j:]}"
 
 
 def results_table(root: Path) -> str:
@@ -492,9 +515,11 @@ def results_table(root: Path) -> str:
         return NO_RUNS
     groups: dict[tuple[str, str], list[dict[str, str]]] = {}
     for key, row in runs.items():
+        if row["run_id"].startswith(CHECK_RUNS):
+            continue
         groups.setdefault((row["run_id"], row["variant"]), []).append({**row, **reuse[key]})
     rows = [_summary(run_id, variant, tasks) for (run_id, variant), tasks in sorted(groups.items())]
-    return f"{RESULTS_NOTE}\n\n{_table(RESULTS_HEADER, rows)}"
+    return f"{RESULTS_NOTE}\n\n{analysis.table(RESULTS_HEADER, rows)}"
 
 
 def _keyed(path: Path) -> dict[tuple[str, str], dict[str, str]]:
@@ -547,8 +572,10 @@ def build(root: Path) -> None:
     Reads reports/test-status.json under `root`; if it is missing, every id is `not run`.
     README.md and paper/PAPER.md get results_table in their results block. When
     docs/analysis.md exists, it gets eval.analysis.render in its analysis block, the headline
-    sentence goes into the headline block of README.md and, inline, of paper/PAPER.md, and E01
-    to E04 take their status from eval.analysis.checks. Raises ValueError for a status id with
+    sentence goes into the headline block of README.md and, inline, of paper/PAPER.md, R01's
+    spread line joins both results blocks once R01 is in, docs/worked-examples.md (when it
+    exists) gets eval.analysis.examples, and E01 to E05, R01 and R02 take their status from
+    eval.analysis.checks. Raises ValueError for a status id with
     no row in TEST_CASES. Writes no times, durations or dates, so a second run gives identical
     bytes.
     """
@@ -566,7 +593,11 @@ def build(root: Path) -> None:
         verdicts = analysis.checks(inputs)
         headline = analysis.headline(inputs)
         readme_blocks["headline"] = headline
+        if spread := analysis.spread_line(inputs):
+            results = readme_blocks["results"] = f"{results}\n\n{spread}"
         _rewrite(root / analysis.ANALYSIS, {"analysis": analysis.render(inputs)})
+        if (root / analysis.EXAMPLES).exists():
+            _rewrite(root / analysis.EXAMPLES, {"examples": analysis.examples(root, inputs)})
     rows = [
         (*case, verdicts.get(case[0]) or combined_status(status.get(case[0], {}).values()))
         for case in TEST_CASES
@@ -575,31 +606,23 @@ def build(root: Path) -> None:
     # An experiment's "not testable" has no place among the test statuses, so it is counted after.
     shown = ("pass", "fail", "skip", NOT_RUN, *sorted(set(counts) - {*PRECEDENCE, NOT_RUN}))
     summary = ", ".join(f"{counts[s]} {s}" for s in shown) + "."
-    readme_table = _table(
+    readme_table = analysis.table(
         ("ID", "Group", "Expected behaviour", "Status"), [(r[0], r[1], r[3], r[5]) for r in rows]
     )
     tests = f"{summary}\n\n{readme_table}"
     _rewrite(root / "README.md", {**readme_blocks, "tests": tests})
     header = ("ID", "Group", "Setup / input", "Expected behaviour", "Pass when", "Status")
-    _rewrite(root / "docs" / "test-cases.md", {"status": _table(header, rows)})
+    _rewrite(root / "docs" / "test-cases.md", {"status": analysis.table(header, rows)})
     paper = root / "paper" / "PAPER.md"
     _rewrite(paper, {"results": results})
     if headline is not None:
         text = paper.read_text(encoding="utf-8")
-        paper.write_text(replace_inline(text, "headline", headline), encoding="utf-8")
+        paper.write_text(replace_block(text, "headline", headline, inline=True), encoding="utf-8")
 
 
 def _read_status(root: Path) -> dict[str, dict[str, str]]:
     path = root / STATUS_FILE
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
-
-
-def _table(header: tuple[str, ...], rows: list[tuple[str, ...]]) -> str:
-    lines = [header, ("---",) * len(header), *rows]
-    # An unescaped | inside a cell would start a new column.
-    return "\n".join(
-        "| " + " | ".join(cell.replace("|", "\\|") for cell in cells) + " |" for cells in lines
-    )
 
 
 def _rewrite(path: Path, blocks: dict[str, str]) -> None:
