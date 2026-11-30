@@ -1,12 +1,12 @@
 # Do Coding Agents Reuse Existing Code? Reuse and Duplication on SWE-bench Verified
 
-Draft. No experiment has run yet; sections marked "planned" describe work still to come.
+Draft. RQ1 has run and is reported below; RQ2 and RQ3, marked "planned", describe work still to come.
 
 ## Abstract
 
-<!-- At most 250 words. make report will fill the number blanks from results/ once the runs exist (PR 8), so no result is typed by hand; the CS2 to CS4 sentence and the repo link are written by hand. -->
+<!-- At most 250 words. make report fills the headline sentence from results/, so no result is typed by hand; the conclusion that follows it (no numbers), the CS2 to CS4 sentence and the repo link are written by hand. -->
 
-Coding agents fix issues fast but may rewrite code that already exists. We ran Claude Haiku 5.5 in mini-swe-agent on 30 SWE-bench Verified tasks with and without a list of five existing functions taken from the repository. <!-- headline:start -->Reuse recall went from 0.72 to 0.65 and near-duplicates from 0 to 0, while the resolved rate went from 60.0% to 56.7%, at 14,070 extra input tokens and 0.0006 extra USD per task.<!-- headline:end --> Already-fixed tasks, flawed code nearby and stale lists are planned as further case studies. Code, runs and scripts: https://github.com/squid-beast/reuse-aware-agent.
+Coding agents fix issues fast but may rewrite code that already exists. We ran Claude Haiku 5.5 in mini-swe-agent on 30 SWE-bench Verified tasks with and without a list of five existing functions taken from the repository. <!-- headline:start -->Reuse recall went from 0.72 to 0.65 and near-duplicates from 0 to 0, while the resolved rate went from 60.0% to 56.7%, at 14,070 extra input tokens and 0.0006 extra USD per task.<!-- headline:end --> The list did not raise reuse recall: even a list naming the functions the human patch reuses changed little of what the agent called, and no list's effect stood out from run-to-run noise. Already-fixed tasks, flawed code nearby and stale lists are planned as further case studies. Code, runs and scripts: https://github.com/squid-beast/reuse-aware-agent.
 
 ## Keywords
 
@@ -74,18 +74,24 @@ One row per run and variant. Reuse recall, steps and tokens are means per task; 
 | planted-v1 | planted | 10 | 60.0 | 0.53 | 0.58 | 0 | 8.9 | 80,438 | 3,922 | 0.04 | 1058 |
 | tfidf-v1 | tfidf | 30 | 66.7 | 0.69 | 0.56 | 0 | 9.6 | 89,592 | 4,586 | 0.14 | 1570 |
 
-R01, run to run on the first 5 tasks, 3 runs per variant: baseline resolved 4, 4, 2, recall 0.32 to 0.72; TF-IDF resolved 4, 3, 3, recall 0.60 to 0.68; embeddings resolved 4, 4, 4, recall 0.72 to 0.72 ([docs/analysis.md](docs/analysis.md#r01-run-to-run-spread)).
+R01, run to run on the first 5 tasks, 3 runs per variant: baseline resolved 4, 4, 2, recall 0.32 to 0.72; TF-IDF resolved 4, 3, 3, recall 0.60 to 0.68; embeddings resolved 4, 4, 4, recall 0.72 to 0.72 ([docs/analysis.md](../docs/analysis.md#r01-run-to-run-spread)).
 
 <!-- results:end -->
 
 ## Discussion
 
-Planned: written from the results.
+<!-- make report fills the uptake and noise sentences from results/; the rest is written by hand and types no result. -->
+
+The list of five did not raise reuse recall. E02 fails, and recall moved on too few tasks for the sign test to show a lean either way ([paired tests](../docs/analysis.md#paired-tests)); E01 passes, so the resolved rate stayed within its margin. The agent did not call what it was shown blindly: E05 passes, as it called none of the unrelated functions planted in its list. Even a list that held the golden functions themselves changed little. <!-- uptake:start -->The oracle list held 53 golden functions: the oracle run called 33 of them and the baseline, which never saw the list, 35; of the 18 the baseline missed, the oracle run called 2.<!-- uptake:end --> The list mostly named functions the agent would call anyway, and rarely brought in one it would miss.
+
+Recall also reads patches narrowly. It takes calls statically from the lines a patch adds and matches them by name ([Limits](../README.md#limits)). A patch that keeps an existing call on a line it leaves alone gets no credit for that call, and one that rewrites the line does; a call to the same method under another name is a miss, and a call to a different function with the same name is a hit. The [worked examples](../docs/worked-examples.md), the tasks where the embedding run's recall differs from the baseline's, show this at work. In django__django-16950 and pydata__xarray-7229 both runs use the golden function, but only one calls it on an added line. In django__django-16333 the run with the list called the listed `_save_m2m`, the method the human patch calls as `save_m2m`, and name matching counts a miss. In django__django-15569 the run with the list ended in a RepeatedFormatError before it wrote any patch. In none of them did the list lead the agent to reuse a different function.
+
+The runs also vary on their own. <!-- noise:start -->Run again with no list, the baseline changed the resolved outcome of 2 of 30 tasks and the reuse recall of 4; against the same first run, the embedding list changed 1 and 4 tasks, the TF-IDF list 2 and 6, and the oracle list 3 and 6.<!-- noise:end --> R01's repeated runs on the first 5 tasks (Results) show how far one variant can move between runs. With one run per variant on 30 tasks, a list's effect has to stand out from this spread, and the paired tests find none that does. A larger study would need several runs per task, and a recall that resolves calls in the patched code so that kept calls and aliases count.
 
 ## Threats to validity
 
-- **Construct.** The golden reuse set comes from one developer's patch; other correct patches may reuse different functions. Calls are matched statically by name, so dynamic calls are missed and functions that share a name are not told apart.
-- **Internal.** The list of five can include the function the fix edits, which helps the agent find where to fix as well as what to reuse. Each list variant runs once per task; R01 and the second baseline run measure the run-to-run spread, against which a list's effect has to stand out.
+- **Construct.** The golden reuse set comes from one developer's patch; other correct patches may reuse different functions. Calls are matched statically by name, so dynamic calls are missed and functions that share a name are not told apart. Only calls on added lines count: a patch that rewrites the line holding an existing call gains that call, one that keeps the line does not, and a call to the same method under another name, such as an alias, is a miss.
+- **Internal.** The list of five can include the function the fix edits, which helps the agent find where to fix as well as what to reuse. Each list variant runs once per task; R01 and the second baseline run measure the run-to-run spread, against which a list's effect has to stand out. Both measure it on little data: R01 covers the first 5 tasks, and the second baseline is a single rerun.
 - **External.** 30 Python tasks and one model are a pilot, not a benchmark. The tasks are a seeded sample of those whose audited golden set is not empty. SWE-bench Verified issues and fixes are public, so the model may have seen them in training.
 - **Run-time lookup.** The task containers have internet access (the agent may install tools, as mini-swe-agent's template allows), so the agent can fetch a later release of the task's package, or the upstream fix, while it runs. A task solved that way matches the human patch's reuse by construction and inflates reuse recall and the resolved rate in every variant. POC A does not detect it.
 
