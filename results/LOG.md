@@ -2,6 +2,7 @@
 
 Newest first. One line per task: date · what changed.
 
+- 2026-11-30 · Evaluate tfidf-v1 and embeddings-v1: 30 rows each in results/, with eval/ unchanged since baseline-v1's eval (Q10) and no refusal in any of the three runs (Q11); the numbers are in the README results table
 - 2026-11-30 · Add run embeddings-v1 (PR 8): 30 tasks, final, graded with swebench 5.0.2 on the ADR 0003 rows; not evaluated until the owner decides Q10 and Q11
 - 2026-11-30 · Add run tfidf-v1 (PR 8): 30 tasks, final, graded with swebench 5.0.2 on the ADR 0003 rows; not evaluated until the owner decides Q10 and Q11
 - 2026-11-30 · Update README and paper for the baseline run: the README gets the host run commands and the workspace-key note, and the paper's method says the baseline ran
