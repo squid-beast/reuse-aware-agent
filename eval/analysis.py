@@ -64,6 +64,8 @@ HEADLINE_BLANK = (
 )
 NOT_TESTABLE = "not testable"
 NA = "n/a"
+# A row of paper/claims.md: the claim, the number as the paper shows it, its runs, the function.
+Claim = tuple[str, str, str, str]
 # A run with a task the harness did not grade has no resolved count yet.
 UNGRADED = {"not_graded", "patch_error"}
 
@@ -179,10 +181,11 @@ def checks(inputs: Inputs) -> dict[str, str]:
     return out
 
 
-def headline(inputs: Inputs) -> str:
+def headline(inputs: Inputs, claims: list[Claim] | None = None) -> str:
     """Return the abstract's sentence, filled from the baseline and the judged run.
 
-    Keeps the blanks until both runs have every task, all graded.
+    Keeps the blanks until both runs have every task, all graded. `claims`, when given, gets
+    one row per number for paper/claims.md.
     """
     if not _ready(inputs):
         return HEADLINE_BLANK
@@ -191,13 +194,43 @@ def headline(inputs: Inputs) -> str:
         raise ValueError(f"{RUNS['baseline']} or {RUNS[JUDGED]} has no tokens_in or cost_usd")
     tokens = j["tokens_in"] - b["tokens_in"]
     usd = j["cost_mean"] - b["cost_mean"]
-    return (
-        f"Reuse recall went from {_f(b['recall'], '.2f')} to {_f(j['recall'], '.2f')} and "
-        f"near-duplicates from {b['near']:.0f} to {j['near']:.0f}, while the resolved rate went "
-        f"from {_rate(b)} to {_rate(j)}, at {abs(tokens):,.0f} "
-        f"{'extra' if tokens >= 0 else 'fewer'} input tokens and {abs(usd):.4f} "
-        f"{'extra' if usd >= 0 else 'less'} USD per task."
+    base, judged = RUNS["baseline"], RUNS[JUDGED]
+    # The ledger keeps the sentence's word for the sign, as both show the difference unsigned.
+    tok_word, usd_word = "extra" if tokens >= 0 else "fewer", "extra" if usd >= 0 else "less"
+    n = _claims(
+        claims,
+        "eval.analysis.headline",
+        [
+            ("Abstract: mean reuse recall, baseline", _f(b["recall"], ".2f"), base),
+            ("Abstract: mean reuse recall, embedding list", _f(j["recall"], ".2f"), judged),
+            ("Abstract: near-duplicates, baseline", f"{b['near']:.0f}", base),
+            ("Abstract: near-duplicates, embedding list", f"{j['near']:.0f}", judged),
+            ("Abstract: resolved rate, baseline", _rate(b), base),
+            ("Abstract: resolved rate, embedding list", _rate(j), judged),
+            (
+                f"Abstract: {tok_word} input tokens per task, embedding list",
+                f"{abs(tokens):,.0f}",
+                "",
+            ),
+            (f"Abstract: {usd_word} USD per task, embedding list", f"{abs(usd):.4f}", ""),
+        ],
+        f"{judged}, {base}",
     )
+    return (
+        f"Reuse recall went from {n[0]} to {n[1]} and near-duplicates from {n[2]} to {n[3]}, "
+        f"while the resolved rate went from {n[4]} to {n[5]}, at {n[6]} {tok_word} input tokens "
+        f"and {n[7]} {usd_word} USD per task."
+    )
+
+
+def _claims(
+    claims: list[Claim] | None, script: str, rows: list[tuple[str, str, str]], runs: str = ""
+) -> list[str]:
+    # Records each (claim, number, runs) row for paper/claims.md, a row with no runs taking
+    # `runs`, and returns the numbers in order, so a sentence shows what the ledger lists.
+    if claims is not None:
+        claims.extend((claim, number, r or runs, script) for claim, number, r in rows)
+    return [number for _, number, _ in rows]
 
 
 def render(inputs: Inputs) -> str:
@@ -625,34 +658,66 @@ def _held(inputs: Inputs, name: str, run_id: str) -> Counter[str]:
     return n
 
 
-def discussion(inputs: Inputs) -> dict[str, str]:
+def discussion(inputs: Inputs, claims: list[Claim] | None = None) -> dict[str, str]:
     """Return the sentences make report writes into the Discussion of paper/PAPER.md, by block.
 
     uptake: how many of the oracle list's golden functions the oracle run and the baseline, never
     shown the list, called. noise: on how many tasks the second baseline and each list run
     changed the resolved outcome and the reuse recall against the baseline. Each reads n/a until
-    its list rows, or its runs graded, are in.
+    its list rows, or its runs graded, are in. `claims`, when given, gets one row per number for
+    paper/claims.md.
     """
-    n = _held(inputs, "oracle", RUNS["oracle"])
-    uptake = (
-        f"The oracle list held {n['held']} golden functions: the oracle run called {n['called']} "
-        f"of them and the baseline, which never saw the list, {n['held'] - n['missed']}; of the "
-        f"{n['missed']} the baseline missed, the oracle run called {n['taken']}."
-        if n["held"]
-        else NA
-    )
-    pairs = {r: paired(inputs, r) for r in ("baseline2", "embeddings", "tfidf", "oracle")}
+    script, base, oracle = "eval.analysis.discussion", RUNS["baseline"], RUNS["oracle"]
+    n = _held(inputs, "oracle", oracle)
+    uptake = NA
+    if n["held"]:
+        u = _claims(
+            claims,
+            script,
+            [
+                ("Discussion: golden functions the oracle list held", f"{n['held']}", ""),
+                ("Discussion: of those, called by the oracle run", f"{n['called']}", oracle),
+                (
+                    "Discussion: of those, called by the baseline",
+                    f"{n['held'] - n['missed']}",
+                    base,
+                ),
+                ("Discussion: of those, missed by the baseline", f"{n['missed']}", base),
+                ("Discussion: of the missed, called by the oracle run", f"{n['taken']}", ""),
+            ],
+            f"{oracle}, {base}",
+        )
+        uptake = (
+            f"The oracle list held {u[0]} golden functions: the oracle run called {u[1]} of them "
+            f"and the baseline, which never saw the list, {u[2]}; of the {u[3]} the baseline "
+            f"missed, the oracle run called {u[4]}."
+        )
+    names = {
+        "baseline2": "second baseline",
+        JUDGED: "embedding list",
+        "tfidf": "TF-IDF list",
+        "oracle": "oracle list",
+    }
+    pairs = {r: paired(inputs, r) for r in names}
     if any(p is None for p in pairs.values()):
         return {"uptake": uptake, "noise": NA}
-    flips = {r: p["only_base"] + p["only_run"] for r, p in pairs.items()}
-    moved = {r: p["up"] + p["down"] for r, p in pairs.items()}
+    rows = [
+        ("Discussion: tasks both baseline runs cover", f"{pairs['baseline2']['tasks']:.0f}", "")
+    ]
+    for r, p in pairs.items():
+        runs = f"{RUNS[r]}, {base}"
+        rows += [
+            (f"Discussion: tasks whose resolved outcome changed, {names[r]}",
+             f"{p['only_base'] + p['only_run']:.0f}", runs),
+            (f"Discussion: tasks whose reuse recall changed, {names[r]}",
+             f"{p['up'] + p['down']:.0f}", runs),
+        ]  # fmt: skip
+    v = _claims(claims, script, rows, f"{RUNS['baseline2']}, {base}")
     noise = (
-        f"Run again with no list, the baseline changed the resolved outcome of "
-        f"{flips['baseline2']:.0f} of {pairs['baseline2']['tasks']:.0f} tasks and the reuse "
-        f"recall of {moved['baseline2']:.0f}; against the same first run, the embedding list "
-        f"changed {flips['embeddings']:.0f} and {moved['embeddings']:.0f} tasks, the TF-IDF list "
-        f"{flips['tfidf']:.0f} and {moved['tfidf']:.0f}, and the oracle list "
-        f"{flips['oracle']:.0f} and {moved['oracle']:.0f}."
+        f"Run again with no list, the baseline changed the resolved outcome of {v[1]} of {v[0]} "
+        f"tasks and the reuse recall of {v[2]}; against the same first run, the embedding list "
+        f"changed {v[3]} and {v[4]} tasks, the TF-IDF list {v[5]} and {v[6]}, and the oracle "
+        f"list {v[7]} and {v[8]}."
     )
     return {"uptake": uptake, "noise": noise}
 
@@ -726,17 +791,35 @@ def _second_baseline(inputs: Inputs, s: dict[str, dict]) -> str:
     )
 
 
-def spread_line(inputs: Inputs) -> str:
-    """Return R01's spread in one sentence for the README, "" until R01's runs are all in."""
+def spread_line(inputs: Inputs, claims: list[Claim] | None = None) -> str:
+    """Return R01's spread in one sentence for the README, "" until R01's runs are all in.
+
+    `claims`, when given, gets one row per number for paper/claims.md.
+    """
     if not (spread := _spread(inputs)):
         return ""
     parts = []
     for v, ids in spread.items():
-        runs = [inputs.others[r] for r in ids]
-        resolved = ", ".join(str(sum(t["outcome"] == "resolved" for t in r.values())) for r in runs)
-        recalls = [x for r in runs if (x := _mean(list(r.values()), "reuse_recall")) is not None]
-        span = f"{min(recalls):.2f} to {max(recalls):.2f}" if recalls else NA
-        parts.append(f"{LIST_NAMES.get(v, v)} resolved {resolved}, recall {span}")
+        name, runs = LIST_NAMES.get(v, v), [inputs.others[r] for r in ids]
+        rows = [
+            (f"Results, R01: resolved tasks, {name}",
+             str(sum(t["outcome"] == "resolved" for t in run.values())), run_id)
+            for run_id, run in zip(ids, runs, strict=True)
+        ]  # fmt: skip
+        recalls = {
+            run_id: x
+            for run_id, run in zip(ids, runs, strict=True)
+            if (x := _mean(list(run.values()), "reuse_recall")) is not None
+        }
+        if recalls:
+            low, high = min(recalls.values()), max(recalls.values())
+            rows += [
+                (f"Results, R01: lowest mean reuse recall, {name}", f"{low:.2f}", ""),
+                (f"Results, R01: highest mean reuse recall, {name}", f"{high:.2f}", ""),
+            ]
+        x = _claims(claims, "eval.analysis.spread_line", rows, ", ".join(recalls))
+        span = f"{x[-2]} to {x[-1]}" if recalls else NA
+        parts.append(f"{name} resolved {', '.join(x[: len(ids)])}, recall {span}")
     n = len(inputs.others[spread["baseline"][0]])
     return (
         f"R01, run to run on the first {n} tasks, {R01_RUNS} runs per variant: "

@@ -490,8 +490,10 @@ def replace_block(text: str, name: str, body: str, *, inline: bool = False) -> s
     return f"{text[:i]}{start}{gap}{body.strip()}{gap}{text[j:]}"
 
 
-def results_table(root: Path) -> str:
+def results_table(root: Path, claims: list[analysis.Claim] | None = None) -> str:
     """Return the results block: one row per (run_id, variant) of results/runs.csv.
+
+    `claims`, when given, gets one row per cell after Run and Variant, for paper/claims.md.
 
     results/reuse.csv adds the reuse columns, joined by (run_id, task_id). Per run and variant:
     tasks, resolved % (outcome `resolved`; "not graded" when a task is not_graded or
@@ -519,6 +521,12 @@ def results_table(root: Path) -> str:
             continue
         groups.setdefault((row["run_id"], row["variant"]), []).append({**row, **reuse[key]})
     rows = [_summary(run_id, variant, tasks) for (run_id, variant), tasks in sorted(groups.items())]
+    if claims is not None:
+        claims.extend(
+            (f"Results table: {column}", number, row[0], "eval.report.results_table")
+            for row in rows
+            for column, number in zip(RESULTS_HEADER[2:], row[2:], strict=True)
+        )
     return f"{RESULTS_NOTE}\n\n{analysis.table(RESULTS_HEADER, rows)}"
 
 
@@ -576,7 +584,9 @@ def build(root: Path) -> None:
     sentences of eval.analysis.discussion go inline into the Discussion of paper/PAPER.md, R01's
     spread line joins both results blocks once R01 is in, docs/worked-examples.md (when it
     exists) gets eval.analysis.examples, and E01 to E05, R01 and R02 take their status from
-    eval.analysis.checks. Raises ValueError for a status id with
+    eval.analysis.checks. The paper's copy of the results block links docs/ from paper/, and
+    paper/claims.md (when it exists) gets one row per number of the paper's blocks, in the
+    order the paper shows them. Raises ValueError for a status id with
     no row in TEST_CASES. Writes no times, durations or dates, so a second run gives identical
     bytes.
     """
@@ -585,17 +595,19 @@ def build(root: Path) -> None:
     unknown = sorted(set(status) - {case[0] for case in TEST_CASES})
     if unknown:
         raise ValueError(f"test ids with no row in TEST_CASES: {', '.join(unknown)}")
-    results = results_table(root)
+    # By the paper's order: the abstract, the results table, R01's line, the Discussion.
+    claims: dict[str, list[analysis.Claim]] = {"abstract": [], "results": [], "r01": [], "disc": []}
+    results = results_table(root, claims["results"])
     readme_blocks = {"results": results}
     verdicts: dict[str, str] = {}
     paper_inline: dict[str, str] = {}
     if (root / analysis.ANALYSIS).exists():
         inputs = analysis.load(root)
         verdicts = analysis.checks(inputs)
-        headline = analysis.headline(inputs)
+        headline = analysis.headline(inputs, claims["abstract"])
         readme_blocks["headline"] = headline
-        paper_inline = {"headline": headline, **analysis.discussion(inputs)}
-        if spread := analysis.spread_line(inputs):
+        paper_inline = {"headline": headline, **analysis.discussion(inputs, claims["disc"])}
+        if spread := analysis.spread_line(inputs, claims["r01"]):
             results = readme_blocks["results"] = f"{results}\n\n{spread}"
         _rewrite(root / analysis.ANALYSIS, {"analysis": analysis.render(inputs)})
         if (root / analysis.EXAMPLES).exists():
@@ -616,8 +628,12 @@ def build(root: Path) -> None:
     header = ("ID", "Group", "Setup / input", "Expected behaviour", "Pass when", "Status")
     _rewrite(root / "docs" / "test-cases.md", {"status": analysis.table(header, rows)})
     paper = root / "paper" / "PAPER.md"
-    _rewrite(paper, {"results": results})
+    # The shared block links docs/ from the repo root, as the README needs; the paper is in paper/.
+    _rewrite(paper, {"results": results.replace("](docs/", "](../docs/")})
     _rewrite(paper, paper_inline, inline=True)
+    if (ledger := paper.with_name("claims.md")).exists():
+        rows = [c for part in claims.values() for c in part]
+        _rewrite(ledger, {"claims": analysis.table(("claim", "number", "run_id", "script"), rows)})
 
 
 def _read_status(root: Path) -> dict[str, dict[str, str]]:

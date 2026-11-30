@@ -331,6 +331,9 @@ def _analysis_root(root: Path, runs: dict[str, list[tuple[str, str, str, str, st
         "A. <!-- uptake:start -->OLD<!-- uptake:end --> "
         "B. <!-- noise:start -->OLD<!-- noise:end -->\n",
     )
+    (root / "paper" / "claims.md").write_text(
+        "# C\n\n<!-- claims:start -->\n<!-- claims:end -->\n", encoding="utf-8"
+    )
     run_rows, reuse_rows = [], []
     for variant, rows in runs.items():
         run_id = analysis.RUNS[variant]
@@ -368,7 +371,12 @@ def _status(text: str, tid: str) -> str:
     return re.search(rf"^\| {tid} \|.*\| ([^|]+) \|$", text, re.M).group(1)
 
 
-def test_T17_analysis_checks_headline_and_tasks(tmp_path: Path) -> None:
+def test_T17_analysis_checks_headline_and_tasks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # No R01 runs here: a stand-in line shows where the shared results block links docs/.
+    line = "R01 ([docs/analysis.md](docs/analysis.md#r01-run-to-run-spread))."
+    monkeypatch.setattr(analysis, "spread_line", lambda inputs, claims=None: line)
     _analysis_root(
         tmp_path,
         {
@@ -388,7 +396,13 @@ def test_T17_analysis_checks_headline_and_tasks(tmp_path: Path) -> None:
     )
     files = [
         tmp_path / p
-        for p in ("README.md", "docs/test-cases.md", "docs/analysis.md", "paper/PAPER.md")
+        for p in (
+            "README.md",
+            "docs/test-cases.md",
+            "docs/analysis.md",
+            "paper/PAPER.md",
+            "paper/claims.md",
+        )
     ]
     report.build(tmp_path)
     first = [p.read_bytes() for p in files]
@@ -404,6 +418,19 @@ def test_T17_analysis_checks_headline_and_tasks(tmp_path: Path) -> None:
     assert f"Abstract. <!-- headline:start -->{sentence}<!-- headline:end --> End." in paper
     # No oracle list rows and no second baseline here, so the Discussion's sentences wait.
     assert "A. <!-- uptake:start -->n/a<!-- uptake:end --> B. <!-- noise:start -->n/a" in paper
+    # The README links docs/ from the repo root, the paper from paper/.
+    assert line in _block(tmp_path / "README.md", "results")
+    assert "R01 ([docs/analysis.md](../docs/analysis.md#r01-run-to-run-spread))." in paper
+    claims = _block(tmp_path / "paper" / "claims.md", "claims")
+    assert claims.startswith("| claim | number | run_id | script |")
+    for row in (
+        "| Abstract: mean reuse recall, baseline | 0.75 | baseline-v1 | eval.analysis.headline |",
+        "| Abstract: extra input tokens per task, embedding list | 500 | embeddings-v1, "
+        "baseline-v1 | eval.analysis.headline |",
+        "| Results table: Resolved % | 50.0 | embeddings-v1 | eval.report.results_table |",
+    ):
+        assert row in claims
+    assert claims.index("Abstract:") < claims.index("Results table:")
     cases = (tmp_path / "docs" / "test-cases.md").read_text(encoding="utf-8")
     want = {"E01": "pass", "E02": "pass", "E03": "not testable", "E04": "pass", "E05": "not run"}
     assert {tid: _status(cases, tid) for tid in want} == want
@@ -525,6 +552,18 @@ def test_T17_paired_counts_skip_tasks_without_recall() -> None:
     assert analysis.paired(_inputs(baseline, None), analysis.JUDGED) is None
 
 
+def test_T17_headline_claims_keep_the_sign() -> None:
+    base = [_row(t) for t in ANALYSIS_TASKS]
+    cheaper = [_row(t) | {"tokens_in": "400", "cost_usd": "0.004"} for t in ANALYSIS_TASKS]
+    claims: list[analysis.Claim] = []
+    sentence = analysis.headline(_inputs(base, cheaper), claims)
+    assert sentence.endswith("at 600 fewer input tokens and 0.0060 less USD per task.")
+    assert [c[:2] for c in claims[-2:]] == [
+        ("Abstract: fewer input tokens per task, embedding list", "600"),
+        ("Abstract: less USD per task, embedding list", "0.0060"),
+    ]
+
+
 def test_T17_discussion_sentences() -> None:
     t0, t1 = ANALYSIS_TASKS
     base = [_row(t0), _row(t1, "unresolved", "1.0")]
@@ -552,7 +591,22 @@ def test_T17_discussion_sentences() -> None:
         row("baseline-v1", t1, "c", ""),
         row("oracle-v1", t1, "c", "", "rejected"),
     )
-    got = analysis.discussion(dataclasses.replace(inputs, runs=runs, lists=lists))
+    claims: list[analysis.Claim] = []
+    got = analysis.discussion(dataclasses.replace(inputs, runs=runs, lists=lists), claims)
+    # One claims row per number, each with its runs.
+    uptake, noise = ["2", "2", "1", "1", "1"], ["2", "1", "1", "0", "0", "1", "2", "2", "0"]
+    assert [c[1] for c in claims] == uptake + noise
+    assert claims[0] == (
+        "Discussion: golden functions the oracle list held",
+        "2",
+        "oracle-v1, baseline-v1",
+        "eval.analysis.discussion",
+    )
+    assert claims[-1][:3] == (
+        "Discussion: tasks whose reuse recall changed, oracle list",
+        "0",
+        "oracle-v1, baseline-v1",
+    )
     assert got == {
         "uptake": "The oracle list held 2 golden functions: the oracle run called 2 of them and "
         "the baseline, which never saw the list, 1; of the 1 the baseline missed, the oracle run "
@@ -652,10 +706,21 @@ def test_T17_e05_r01_r02_statuses() -> None:
     }
     blank = analysis.Inputs(inputs.tasks, inputs.notes, inputs.shown, runs, (), unread)
     assert "TF-IDF resolved 2, 2, 2, recall n/a;" in analysis.spread_line(blank)
-    assert analysis.spread_line(full) == (
+    claims: list[analysis.Claim] = []
+    assert analysis.spread_line(full, claims) == (
         "R01, run to run on the first 2 tasks, 3 runs per variant: baseline resolved 2, 1, 2, "
         "recall 0.50 to 1.00; TF-IDF resolved 2, 2, 2, recall 0.50 to 1.00; embeddings resolved "
         "2, 2, 2, recall 0.50 to 1.00 ([docs/analysis.md](docs/analysis.md#r01-run-to-run-spread))."
+    )
+    # Per variant: each run's resolved count, then the lowest and highest mean recall.
+    assert len(claims) == 15
+    script = "eval.analysis.spread_line"
+    assert ("Results, R01: resolved tasks, baseline", "1", "r01-baseline-2", script) in claims
+    assert claims[3] == (
+        "Results, R01: lowest mean reuse recall, baseline",
+        "0.50",
+        "r01-baseline-1, r01-baseline-2, r01-baseline-3",
+        script,
     )
     text = analysis.render(full)
     assert "`planted-v1` called 0 of the 2 planted functions on its 1 tasks: E05 pass." in text
