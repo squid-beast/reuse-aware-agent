@@ -24,6 +24,7 @@ from minisweagent.exceptions import Submitted
 from minisweagent.models.utils.actions_toolcall import BASH_TOOL
 from minisweagent.run.benchmarks import swebench
 
+from data import make_dataset
 from data.make_dataset import write_datasets, write_subset
 from eval import metrics
 from eval.metrics import RUN_FIELDS, RUNS_COLUMNS
@@ -2318,3 +2319,36 @@ def test_T22_pre_run_check_writes_no_results(repo: SimpleNamespace) -> None:
     assert _run(variant="tfidf", run_id="r2", instances=[IDS[0]])["status"] == "final"
     assert (repo.root / "results" / "runs.csv").read_bytes() == before
     assert not (repo.root / "results" / "reuse.csv").exists()
+
+
+def test_T22_planned_subset_runs_from_its_tasks_file(
+    repo: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # E05's planted list covers its own tasks only, so its dataset holds just their rows; a run of
+    # a planned subset names the subset's tasks file, as make eval does.
+    root = repo.root
+    tasks = json.loads((root / "data" / "tasks.json").read_text(encoding="utf-8"))["tasks"]
+    monkeypatch.setattr(make_dataset, "PLANTED_TASKS", 3)
+    block = [
+        {"instance_id": t["instance_id"], "functions": [FUNC], "golden_hits": []}
+        | {"planted": [FUNC["name"]]}
+        for t in tasks[:3]
+    ]
+    _write_json(root / "data" / "blocks" / "planted.json", {"tasks": block})
+    subset = root / "data" / "tasks-sub.json"
+    _write_json(subset, {"tasks": tasks[:2]})
+    _commit(root, "planted list")
+    rows = pq.read_table(root / "data" / "datasets" / "baseline" / "test.parquet").to_pylist()
+    write_datasets(rows, root / "data" / "blocks", root / "data" / "datasets")
+
+    manifest = _run(variant="planted", run_id="p1", tasks=subset)
+    assert manifest["status"] == "final"
+    assert manifest["instances"] == list(manifest["task_sha256"]) == IDS[:2]
+    # The full task file asks for rows the planted dataset does not hold.
+    with pytest.raises(ValueError, match="does not hold the tasks of .*tasks.json in order"):
+        _run(variant="planted", run_id="p2")
+    # So does a subset file out of order.
+    _write_json(subset, {"tasks": tasks[1::-1]})
+    _commit(root, "reordered")
+    with pytest.raises(ValueError, match="tasks-sub.json in order"):
+        _run(variant="planted", run_id="p3", tasks=subset)

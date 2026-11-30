@@ -54,7 +54,7 @@ from integrations import agent_model
 
 MODEL = "anthropic/claude-haiku-5-5"
 POC = "A"
-VARIANTS = ("baseline", "tfidf", "embeddings")
+VARIANTS = ("baseline", "tfidf", "embeddings", "planted")
 # A constant, so every variant runs with as many workers.
 WORKERS = 2
 # Below this many GB free on Docker's root, containerd's or runs/, no task starts.
@@ -105,6 +105,9 @@ def main(argv: list[str] | None = None) -> int:
     start.add_argument("--variant", required=True, choices=VARIANTS)
     start.add_argument("--run-id", required=True)
     start.add_argument("--instances", help="task ids, comma-separated; default every task")
+    start.add_argument(
+        "--tasks", type=Path, help="a planned subset's tasks file; default data/tasks.json"
+    )
     start.add_argument("--smoke", action="store_true", help="only the first task")
     start.add_argument("--rerun-of", help="the run whose tasks this one reruns")
     show = commands.add_parser("status", help="print a run's progress as JSON")
@@ -118,7 +121,7 @@ def main(argv: list[str] | None = None) -> int:
     instances = None if args.instances is None else args.instances.split(",")
     if args.smoke:
         instances = [json.loads(TASKS.read_text(encoding="utf-8"))["tasks"][0]["instance_id"]]
-    manifest = run(args.variant, args.run_id, instances, args.rerun_of)
+    manifest = run(args.variant, args.run_id, instances, args.rerun_of, tasks=args.tasks)
     print(json.dumps({k: manifest[k] for k in ("run_id", "status", "stopped_reason")}))
     return 0 if manifest["status"] == "final" else 3
 
@@ -129,9 +132,14 @@ def run(
     instances: list[str] | None = None,
     rerun_of: str | None = None,
     *,
+    tasks: Path | None = None,
     process: Callable[..., None] | None = None,
 ) -> dict:
     """Run `variant` on the tasks of data/tasks.json, or `instances` of them, in runs/<run_id>.
+
+    `tasks` names another tasks file, a planned subset (E05's first 10 tasks, R01's first 5):
+    the variant's dataset must hold its tasks in its order, among others or alone, and make eval
+    takes the same file.
 
     Before the folder exists, in order: the host, the lock, the environment (the key and the cap
     from .env only, nothing else in .env, no base URL in the shell, no mini-swe-agent setting, the
@@ -157,9 +165,10 @@ def run(
         config = get_config_from_spec(CONFIG)
         check_config(config)
         versions = _versions()
-        tasks_file = json.loads(TASKS.read_text(encoding="utf-8"))["tasks"]
+        tasks = tasks or TASKS
+        tasks_file = json.loads(tasks.read_text(encoding="utf-8"))["tasks"]
         ids = [task["instance_id"] for task in tasks_file]
-        rows, dataset_sha256 = _selected_rows(variant, instances, ids)
+        rows, dataset_sha256 = _selected_rows(variant, instances, ids, tasks)
         entries = {task["instance_id"]: task for task in tasks_file}
         recorded = _recorded_images()
         _check_treatment(variant, rows, recorded)
@@ -733,23 +742,25 @@ def _grade_to_come(recorded: dict) -> dict[str, str]:
 
 
 def _selected_rows(
-    variant: str, instances: list[str] | None, ids: list[str]
+    variant: str, instances: list[str] | None, ids: list[str], tasks: Path
 ) -> tuple[list[dict], str]:
     if variant not in VARIANTS:
         raise ValueError(f"variant {variant!r} is not one of {list(VARIANTS)}")
     path = DATASETS / variant / "test.parquet"
     if not path.is_file():
         raise FileNotFoundError(f"no {path}: run make datasets")
-    rows = pq.read_table(path).to_pylist()
+    # A planned subset's tasks are some of the dataset's rows (E05's planted list covers only
+    # its own tasks); every task of the file needs its row, in the file's order.
+    rows = [row for row in pq.read_table(path).to_pylist() if row["instance_id"] in set(ids)]
     if [row["instance_id"] for row in rows] != ids:
-        raise ValueError(f"{path} does not hold the tasks of {TASKS} in order: run make datasets")
+        raise ValueError(f"{path} does not hold the tasks of {tasks} in order: run make datasets")
     if instances is not None:
         if not instances:
             raise ValueError("--instances names no task")
         repeated = sorted({i for i in instances if instances.count(i) > 1})
         unknown = sorted(set(instances) - set(ids))
         if repeated or unknown:
-            raise ValueError(f"--instances: repeated {repeated}, not in {TASKS}: {unknown}")
+            raise ValueError(f"--instances: repeated {repeated}, not in {tasks}: {unknown}")
         # In task order, whatever order they were given in.
         rows = [row for row in rows if row["instance_id"] in instances]
     return rows, _sha256(path)

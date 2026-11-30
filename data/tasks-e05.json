@@ -1,0 +1,246 @@
+{
+ "subset_of": "data/tasks.json",
+ "first": 10,
+ "for": "E05: the planted list (run planted-v1)",
+ "tasks": [
+  {
+   "instance_id": "sphinx-doc__sphinx-9591",
+   "repo": "sphinx-doc/sphinx",
+   "base_commit": "9ed054279aeffd5b1d0642e2d24a8800389de29f",
+   "reuse": [
+    "_parse_annotation"
+   ],
+   "reuse_strict": [
+    "_parse_annotation"
+   ],
+   "reuse_unfiltered": [
+    "_parse_annotation"
+   ],
+   "new_functions": [],
+   "golden": [
+    "_parse_annotation"
+   ],
+   "golden_strict": [
+    "_parse_annotation"
+   ],
+   "audited": true
+  },
+  {
+   "instance_id": "django__django-13810",
+   "repo": "django/django",
+   "base_commit": "429d089d0a8fbd400e0c010708df4f0d16218970",
+   "reuse": [
+    "adapt_method_mode",
+    "middleware"
+   ],
+   "reuse_strict": [],
+   "reuse_unfiltered": [
+    "adapt_method_mode",
+    "middleware"
+   ],
+   "new_functions": [],
+   "golden": [
+    "adapt_method_mode"
+   ],
+   "golden_strict": [],
+   "audited": true
+  },
+  {
+   "instance_id": "sympy__sympy-13091",
+   "repo": "sympy/sympy",
+   "base_commit": "d1320814eda6549996190618a21eaf212cfd4d1e",
+   "reuse": [
+    "sympify"
+   ],
+   "reuse_strict": [],
+   "reuse_unfiltered": [
+    "sympify"
+   ],
+   "new_functions": [],
+   "golden": [
+    "sympify"
+   ],
+   "golden_strict": [],
+   "audited": true
+  },
+  {
+   "instance_id": "django__django-15629",
+   "repo": "django/django",
+   "base_commit": "694cf458f16b8d340a3195244196980b2dec34fd",
+   "reuse": [
+    "_alter_column_collation_sql",
+    "_alter_column_type_sql",
+    "db_check",
+    "db_parameters",
+    "db_type"
+   ],
+   "reuse_strict": [
+    "_alter_column_collation_sql",
+    "db_parameters"
+   ],
+   "reuse_unfiltered": [
+    "_alter_column_collation_sql",
+    "_alter_column_type_sql",
+    "db_check",
+    "db_parameters",
+    "db_type",
+    "get"
+   ],
+   "new_functions": [],
+   "golden": [
+    "_alter_column_collation_sql",
+    "_alter_column_type_sql",
+    "db_check",
+    "db_parameters",
+    "db_type"
+   ],
+   "golden_strict": [
+    "_alter_column_collation_sql",
+    "db_parameters"
+   ],
+   "audited": true
+  },
+  {
+   "instance_id": "psf__requests-2931",
+   "repo": "psf/requests",
+   "base_commit": "5f7a3a74aab1625c2bb65f643197ee885e3da576",
+   "reuse": [
+    "to_native_string"
+   ],
+   "reuse_strict": [],
+   "reuse_unfiltered": [
+    "to_native_string"
+   ],
+   "new_functions": [],
+   "golden": [
+    "to_native_string"
+   ],
+   "golden_strict": [],
+   "audited": true
+  },
+  {
+   "instance_id": "django__django-16950",
+   "repo": "django/django",
+   "base_commit": "f64fd47a7627ed6ffe2df2a32ded6ee528a784eb",
+   "reuse": [
+    "has_default"
+   ],
+   "reuse_strict": [],
+   "reuse_unfiltered": [
+    "has_default"
+   ],
+   "new_functions": [],
+   "golden": [
+    "has_default"
+   ],
+   "golden_strict": [],
+   "audited": true
+  },
+  {
+   "instance_id": "sympy__sympy-21596",
+   "repo": "sympy/sympy",
+   "base_commit": "110997fe18b9f7d5ba7d22f624d156a29bf40759",
+   "reuse": [
+    "denoms",
+    "make_args",
+    "numer",
+    "solve_linear"
+   ],
+   "reuse_strict": [
+    "numer"
+   ],
+   "reuse_unfiltered": [
+    "append",
+    "denoms",
+    "make_args",
+    "numer",
+    "solve_linear"
+   ],
+   "new_functions": [
+    "_solution_union"
+   ],
+   "golden": [
+    "denoms",
+    "make_args",
+    "numer",
+    "solve_linear"
+   ],
+   "golden_strict": [
+    "numer"
+   ],
+   "audited": true
+  },
+  {
+   "instance_id": "django__django-14672",
+   "repo": "django/django",
+   "base_commit": "00ea883ef56fb5e092cbe4a6f7ff2e7470886ac4",
+   "reuse": [
+    "make_hashable"
+   ],
+   "reuse_strict": [
+    "make_hashable"
+   ],
+   "reuse_unfiltered": [
+    "make_hashable"
+   ],
+   "new_functions": [],
+   "golden": [
+    "make_hashable"
+   ],
+   "golden_strict": [
+    "make_hashable"
+   ],
+   "audited": true
+  },
+  {
+   "instance_id": "django__django-13128",
+   "repo": "django/django",
+   "base_commit": "2d67222472f80f251607ae1b720527afceba06ad",
+   "reuse": [
+    "as_sql",
+    "get_internal_type",
+    "resolve_expression"
+   ],
+   "reuse_strict": [
+    "resolve_expression"
+   ],
+   "reuse_unfiltered": [
+    "as_sql",
+    "get_internal_type",
+    "resolve_expression"
+   ],
+   "new_functions": [],
+   "golden": [
+    "as_sql",
+    "get_internal_type",
+    "resolve_expression"
+   ],
+   "golden_strict": [
+    "resolve_expression"
+   ],
+   "audited": true
+  },
+  {
+   "instance_id": "django__django-15569",
+   "repo": "django/django",
+   "base_commit": "884b4c27f506b3c29d58509fc83a35c30ea10d94",
+   "reuse": [
+    "_clear_cached_lookups"
+   ],
+   "reuse_strict": [
+    "_clear_cached_lookups"
+   ],
+   "reuse_unfiltered": [
+    "_clear_cached_lookups"
+   ],
+   "new_functions": [],
+   "golden": [
+    "_clear_cached_lookups"
+   ],
+   "golden_strict": [
+    "_clear_cached_lookups"
+   ],
+   "audited": true
+  }
+ ]
+}

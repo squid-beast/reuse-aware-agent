@@ -302,6 +302,17 @@ TEST_CASES: list[tuple[str, str, str, str, str]] = [
         "or a changed task entry raises",
     ),
     (
+        "T29",
+        "Planted list",
+        "A fixture index with similarity scores and a human patch; a planted block of fewer tasks "
+        "than the task file; the committed `data/blocks/planted.json`",
+        "E05's 2 planted functions do not fit the task",
+        "Drawn with a fixed seed from the bottom similarity decile: a name defined once, outside "
+        "the golden set, never in the human patch, in a file it does not edit; fewer than 2 such "
+        "functions raises; the first 10 tasks keep the embedding top 3; the planted dataset holds "
+        "only its tasks",
+    ),
+    (
         "E01",
         "CS1 reuse",
         "30 tasks, baseline and reuse-aware, same model",

@@ -1,0 +1,517 @@
+{
+ "from": "embeddings",
+ "k": 5,
+ "keep": 3,
+ "model": "nomic-ai/CodeRankEmbed",
+ "retriever": "planted",
+ "revision": "3c4b60807d71f79b43f3c4363786d9493691f8b1",
+ "seed": 0,
+ "tasks": [
+  {
+   "functions": [
+    {
+     "doc": "",
+     "line": 242,
+     "name": "add_crossref_type",
+     "path": "sphinx/registry.py",
+     "qualname": "SphinxComponentRegistry.add_crossref_type",
+     "signature": "add_crossref_type(self, directivename: str, rolename: str, indextemplate: str='', ref_nodeclass: Type[TextElement]=None, objname: str='', override: bool=False) -> None"
+    },
+    {
+     "doc": "",
+     "line": 365,
+     "name": "make_xref",
+     "path": "sphinx/domains/python.py",
+     "qualname": "PyTypedField.make_xref",
+     "signature": "make_xref(self, rolename: str, domain: str, target: str, innernode: Type[TextlikeNode]=nodes.emphasis, contnode: Node=None, env: BuildEnvironment=None, inliner: Inliner=None, location: Node=None) -> Node"
+    },
+    {
+     "doc": "Check the exisitence of uninitialized instance attribute when failed to import",
+     "line": 2687,
+     "name": "import_object",
+     "path": "sphinx/ext/autodoc/__init__.py",
+     "qualname": "PropertyDocumenter.import_object",
+     "signature": "import_object(self, raiseerror: bool=False) -> bool"
+    },
+    {
+     "doc": "Reads HTML data from a response object `response` searching for `anchor`.",
+     "line": 96,
+     "name": "check_anchor",
+     "path": "sphinx/builders/linkcheck.py",
+     "qualname": "check_anchor",
+     "signature": "check_anchor(response: requests.requests.Response, anchor: str) -> bool"
+    },
+    {
+     "doc": "",
+     "line": 358,
+     "name": "append_filter",
+     "path": "sphinx/directives/code.py",
+     "qualname": "LiteralIncludeReader.append_filter",
+     "signature": "append_filter(self, lines: List[str], location: Tuple[str, int]=None) -> List[str]"
+    }
+   ],
+   "golden_hits": [],
+   "instance_id": "sphinx-doc__sphinx-9591",
+   "planted": [
+    "check_anchor",
+    "append_filter"
+   ]
+  },
+  {
+   "functions": [
+    {
+     "doc": "Populate middleware lists from settings.MIDDLEWARE.",
+     "line": 26,
+     "name": "load_middleware",
+     "path": "django/core/handlers/base.py",
+     "qualname": "BaseHandler.load_middleware",
+     "signature": "load_middleware(self, is_async=False)"
+    },
+    {
+     "doc": "If get_response is a coroutine function, turns us into async mode so",
+     "line": 100,
+     "name": "_async_check",
+     "path": "django/utils/deprecation.py",
+     "qualname": "MiddlewareMixin._async_check",
+     "signature": "_async_check(self)"
+    },
+    {
+     "doc": "",
+     "line": 23,
+     "name": "load_middleware",
+     "path": "django/contrib/staticfiles/handlers.py",
+     "qualname": "StaticFilesHandlerMixin.load_middleware",
+     "signature": "load_middleware(self)"
+    },
+    {
+     "doc": "",
+     "line": 1425,
+     "name": "single_alias",
+     "path": "django/db/models/sql/compiler.py",
+     "qualname": "SQLDeleteCompiler.single_alias",
+     "signature": "single_alias(self)"
+    },
+    {
+     "doc": "",
+     "line": 54,
+     "name": "_validate_app_names",
+     "path": "django/core/management/commands/showmigrations.py",
+     "qualname": "Command._validate_app_names",
+     "signature": "_validate_app_names(self, loader, app_names)"
+    }
+   ],
+   "golden_hits": [],
+   "instance_id": "django__django-13810",
+   "planted": [
+    "single_alias",
+    "_validate_app_names"
+   ]
+  },
+  {
+   "functions": [
+    {
+     "doc": "Return True if self can be computed to a real number",
+     "line": 560,
+     "name": "is_comparable",
+     "path": "sympy/core/basic.py",
+     "qualname": "Basic.is_comparable",
+     "signature": "is_comparable(self)"
+    },
+    {
+     "doc": "Return -1, 0, 1 if the object is smaller, equal, or greater than other.",
+     "line": 155,
+     "name": "compare",
+     "path": "sympy/core/basic.py",
+     "qualname": "Basic.compare",
+     "signature": "compare(self, other)"
+    },
+    {
+     "doc": "Is it allowed to take derivative wrt to this instance.",
+     "line": 32,
+     "name": "_diff_wrt",
+     "path": "sympy/core/expr.py",
+     "qualname": "Expr._diff_wrt",
+     "signature": "_diff_wrt(self)"
+    },
+    {
+     "doc": "Initialize the data structures needed for the VSIDS heuristic.",
+     "line": 462,
+     "name": "_vsids_init",
+     "path": "sympy/logic/algorithms/dpll2.py",
+     "qualname": "SATSolver._vsids_init",
+     "signature": "_vsids_init(self)"
+    },
+    {
+     "doc": "Change all Float entries in `subs` to have precision prec.",
+     "line": 852,
+     "name": "evalf_subs",
+     "path": "sympy/core/evalf.py",
+     "qualname": "evalf_subs",
+     "signature": "evalf_subs(prec, subs)"
+    }
+   ],
+   "golden_hits": [],
+   "instance_id": "sympy__sympy-13091",
+   "planted": [
+    "_vsids_init",
+    "evalf_subs"
+   ]
+  },
+  {
+   "functions": [
+    {
+     "doc": "",
+     "line": 1158,
+     "name": "_check_db_collation",
+     "path": "django/db/models/fields/__init__.py",
+     "qualname": "CharField._check_db_collation",
+     "signature": "_check_db_collation(self, databases)"
+    },
+    {
+     "doc": "",
+     "line": 71,
+     "name": "test_collations",
+     "path": "django/db/backends/mysql/features.py",
+     "qualname": "DatabaseFeatures.test_collations",
+     "signature": "test_collations(self)"
+    },
+    {
+     "doc": "",
+     "line": 2347,
+     "name": "_check_db_collation",
+     "path": "django/db/models/fields/__init__.py",
+     "qualname": "TextField._check_db_collation",
+     "signature": "_check_db_collation(self, databases)"
+    },
+    {
+     "doc": "Return True or False depending on whether the ``path`` should be",
+     "line": 8,
+     "name": "matches_patterns",
+     "path": "django/contrib/staticfiles/utils.py",
+     "qualname": "matches_patterns",
+     "signature": "matches_patterns(path, patterns)"
+    },
+    {
+     "doc": "Given an email, return matching user(s) who should receive a reset.",
+     "line": 286,
+     "name": "get_users",
+     "path": "django/contrib/auth/forms.py",
+     "qualname": "PasswordResetForm.get_users",
+     "signature": "get_users(self, email)"
+    }
+   ],
+   "golden_hits": [],
+   "instance_id": "django__django-15629",
+   "planted": [
+    "matches_patterns",
+    "get_users"
+   ]
+  },
+  {
+   "functions": [
+    {
+     "doc": "Given a string object, regardless of type, returns a representation of that",
+     "line": 686,
+     "name": "to_native_string",
+     "path": "requests/utils.py",
+     "qualname": "to_native_string",
+     "signature": "to_native_string(string, encoding='ascii')"
+    },
+    {
+     "doc": "Sends a PUT request.",
+     "line": 110,
+     "name": "put",
+     "path": "requests/api.py",
+     "qualname": "put",
+     "signature": "put(url, data=None, **kwargs)"
+    },
+    {
+     "doc": "Sends a PUT request. Returns :class:`Response` object.",
+     "line": 513,
+     "name": "put",
+     "path": "requests/sessions.py",
+     "qualname": "Session.put",
+     "signature": "put(self, url, data=None, **kwargs)"
+    },
+    {
+     "doc": "Gets the time elapsed since the call to :meth:`start_connect`.",
+     "line": 182,
+     "name": "get_connect_duration",
+     "path": "requests/packages/urllib3/util/timeout.py",
+     "qualname": "Timeout.get_connect_duration",
+     "signature": "get_connect_duration(self)"
+    },
+    {
+     "doc": "",
+     "line": 17,
+     "name": "default_hooks",
+     "path": "requests/hooks.py",
+     "qualname": "default_hooks",
+     "signature": "default_hooks()"
+    }
+   ],
+   "golden_hits": [
+    "to_native_string"
+   ],
+   "instance_id": "psf__requests-2931",
+   "planted": [
+    "get_connect_duration",
+    "default_hooks"
+   ]
+  },
+  {
+   "functions": [
+    {
+     "doc": "Check all inline model admin classes.",
+     "line": 840,
+     "name": "_check_inlines",
+     "path": "django/contrib/admin/checks.py",
+     "qualname": "ModelAdminChecks._check_inlines",
+     "signature": "_check_inlines(self, obj)"
+    },
+    {
+     "doc": "",
+     "line": 496,
+     "name": "needs_explicit_pk_field",
+     "path": "django/contrib/admin/helpers.py",
+     "qualname": "InlineAdminForm.needs_explicit_pk_field",
+     "signature": "needs_explicit_pk_field(self)"
+    },
+    {
+     "doc": "Check one inline model admin.",
+     "line": 855,
+     "name": "_check_inlines_item",
+     "path": "django/contrib/admin/checks.py",
+     "qualname": "ModelAdminChecks._check_inlines_item",
+     "signature": "_check_inlines_item(self, obj, inline, label)"
+    },
+    {
+     "doc": "",
+     "line": 163,
+     "name": "get_full_path_info",
+     "path": "django/http/request.py",
+     "qualname": "HttpRequest.get_full_path_info",
+     "signature": "get_full_path_info(self, force_append_slash=False)"
+    },
+    {
+     "doc": "",
+     "line": 1610,
+     "name": "explain_query",
+     "path": "django/db/models/sql/compiler.py",
+     "qualname": "SQLCompiler.explain_query",
+     "signature": "explain_query(self)"
+    }
+   ],
+   "golden_hits": [],
+   "instance_id": "django__django-16950",
+   "planted": [
+    "get_full_path_info",
+    "explain_query"
+   ]
+  },
+  {
+   "functions": [
+    {
+     "doc": "",
+     "line": 109,
+     "name": "is_subset_sets",
+     "path": "sympy/sets/handlers/issubset.py",
+     "qualname": "is_subset_sets",
+     "signature": "is_subset_sets(a_interval, b_rationals)"
+    },
+    {
+     "doc": "",
+     "line": 151,
+     "name": "_eval_is_subset",
+     "path": "sympy/sets/fancysets.py",
+     "qualname": "Naturals0._eval_is_subset",
+     "signature": "_eval_is_subset(self, other)"
+    },
+    {
+     "doc": "",
+     "line": 28,
+     "name": "is_subset_sets",
+     "path": "sympy/sets/handlers/issubset.py",
+     "qualname": "is_subset_sets",
+     "signature": "is_subset_sets(a_interval, b_fs)"
+    },
+    {
+     "doc": "",
+     "line": 2326,
+     "name": "replacement914",
+     "path": "sympy/integrals/rubi/rules/binomial_products.py",
+     "qualname": "replacement914",
+     "signature": "replacement914(m, p, q, u, v, x)"
+    },
+    {
+     "doc": "",
+     "line": 8148,
+     "name": "replacement3227",
+     "path": "sympy/integrals/rubi/rules/sine.py",
+     "qualname": "replacement3227",
+     "signature": "replacement3227(c, d, e, f, m, x)"
+    }
+   ],
+   "golden_hits": [],
+   "instance_id": "sympy__sympy-21596",
+   "planted": [
+    "replacement914",
+    "replacement3227"
+   ]
+  },
+  {
+   "functions": [
+    {
+     "doc": "Check if no relationship model is used by more than one m2m field.",
+     "line": 1392,
+     "name": "_check_m2m_through_same_relationship",
+     "path": "django/db/models/base.py",
+     "qualname": "Model._check_m2m_through_same_relationship",
+     "signature": "_check_m2m_through_same_relationship(cls)"
+    },
+    {
+     "doc": "",
+     "line": 1263,
+     "name": "_check_relationship_model",
+     "path": "django/db/models/fields/related.py",
+     "qualname": "ManyToManyField._check_relationship_model",
+     "signature": "_check_relationship_model(self, from_model=None, **kwargs)"
+    },
+    {
+     "doc": "Check that self.model is compatible with target_opts. Compatibility",
+     "line": 251,
+     "name": "check_rel_lookup_compatibility",
+     "path": "django/db/models/query_utils.py",
+     "qualname": "check_rel_lookup_compatibility",
+     "signature": "check_rel_lookup_compatibility(model, target_opts, field)"
+    },
+    {
+     "doc": "",
+     "line": 298,
+     "name": "addUnexpectedSuccess",
+     "path": "django/test/runner.py",
+     "qualname": "RemoteTestResult.addUnexpectedSuccess",
+     "signature": "addUnexpectedSuccess(self, test)"
+    },
+    {
+     "doc": "Return the expiry time of the file storing the session's content.",
+     "line": 65,
+     "name": "_expiry_date",
+     "path": "django/contrib/sessions/backends/file.py",
+     "qualname": "SessionStore._expiry_date",
+     "signature": "_expiry_date(self, session_data)"
+    }
+   ],
+   "golden_hits": [],
+   "instance_id": "django__django-14672",
+   "planted": [
+    "addUnexpectedSuccess",
+    "_expiry_date"
+   ]
+  },
+  {
+   "functions": [
+    {
+     "doc": "",
+     "line": 518,
+     "name": "as_sql",
+     "path": "django/db/models/expressions.py",
+     "qualname": "TemporalSubtraction.as_sql",
+     "signature": "as_sql(self, compiler, connection)"
+    },
+    {
+     "doc": "",
+     "line": 632,
+     "name": "subtract_temporals",
+     "path": "django/db/backends/base/operations.py",
+     "qualname": "BaseDatabaseOperations.subtract_temporals",
+     "signature": "subtract_temporals(self, internal_type, lhs, rhs)"
+    },
+    {
+     "doc": "",
+     "line": 317,
+     "name": "subtract_temporals",
+     "path": "django/db/backends/mysql/operations.py",
+     "qualname": "DatabaseOperations.subtract_temporals",
+     "signature": "subtract_temporals(self, internal_type, lhs, rhs)"
+    },
+    {
+     "doc": "Given a datatuple of (subject, message, from_email, recipient_list), send",
+     "line": 64,
+     "name": "send_mass_mail",
+     "path": "django/core/mail/__init__.py",
+     "qualname": "send_mass_mail",
+     "signature": "send_mass_mail(datatuple, fail_silently=False, auth_user=None, auth_password=None, connection=None)"
+    },
+    {
+     "doc": "",
+     "line": 105,
+     "name": "_set_point_2d",
+     "path": "django/contrib/gis/geos/coordseq.py",
+     "qualname": "GEOSCoordSeq._set_point_2d",
+     "signature": "_set_point_2d(self, index, value)"
+    }
+   ],
+   "golden_hits": [
+    "as_sql"
+   ],
+   "instance_id": "django__django-13128",
+   "planted": [
+    "send_mass_mail",
+    "_set_point_2d"
+   ]
+  },
+  {
+   "functions": [
+    {
+     "doc": "Remove given lookup from cls lookups. For use in tests only as it's",
+     "line": 212,
+     "name": "_unregister_lookup",
+     "path": "django/db/models/query_utils.py",
+     "qualname": "RegisterLookupMixin._unregister_lookup",
+     "signature": "_unregister_lookup(cls, lookup, lookup_name=None)"
+    },
+    {
+     "doc": "",
+     "line": 197,
+     "name": "_clear_cached_lookups",
+     "path": "django/db/models/query_utils.py",
+     "qualname": "RegisterLookupMixin._clear_cached_lookups",
+     "signature": "_clear_cached_lookups(cls)"
+    },
+    {
+     "doc": "",
+     "line": 202,
+     "name": "register_lookup",
+     "path": "django/db/models/query_utils.py",
+     "qualname": "RegisterLookupMixin.register_lookup",
+     "signature": "register_lookup(cls, lookup, lookup_name=None)"
+    },
+    {
+     "doc": "",
+     "line": 264,
+     "name": "file_permissions_mode",
+     "path": "django/core/files/storage.py",
+     "qualname": "FileSystemStorage.file_permissions_mode",
+     "signature": "file_permissions_mode(self)"
+    },
+    {
+     "doc": "Day of the week, numeric, i.e. '0' (Sunday) to '6' (Saturday)",
+     "line": 305,
+     "name": "w",
+     "path": "django/utils/dateformat.py",
+     "qualname": "DateFormat.w",
+     "signature": "w(self)"
+    }
+   ],
+   "golden_hits": [
+    "_clear_cached_lookups"
+   ],
+   "instance_id": "django__django-15569",
+   "planted": [
+    "file_permissions_mode",
+    "w"
+   ]
+  }
+ ]
+}

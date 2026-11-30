@@ -94,7 +94,7 @@ The golden reuse set of a task holds the functions that the human patch calls on
 
 <!-- tests:start -->
 
-30 pass, 1 fail, 0 skip, 11 not run, 1 not testable.
+31 pass, 1 fail, 0 skip, 11 not run, 1 not testable.
 
 | ID | Group | Expected behaviour | Status |
 | --- | --- | --- | --- |
@@ -126,6 +126,7 @@ The golden reuse set of a task holds the functions that the human patch calls on
 | T26 | Host | Agent and harness see the same pinned images, and no host credentials | pass |
 | T27 | Smoke | The first paid run reconciles | pass |
 | T28 | List uptake | `make lists` reads which listed functions each patch calls, as reuse recall does | pass |
+| T29 | Planted list | E05's 2 planted functions do not fit the task | pass |
 | E01 | CS1 reuse | Both resolved rates reported | pass |
 | E02 | CS1 reuse | Reuse-aware calls more of the audited golden set | fail |
 | E03 | CS1 reuse | Fewer near-duplicate new functions | not testable |

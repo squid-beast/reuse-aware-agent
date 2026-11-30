@@ -156,10 +156,14 @@ class EmbeddingRetriever:
         """
         if k < 1:
             raise ValueError(f"k must be at least 1, got {k}")
-        # Rows and query have unit l2 norm, so the dot product is the cosine similarity.
-        scores = self.matrix @ self._encode([QUERY_PREFIX + query])[0]
+        scores = self.scores(query)
         order = sorted(range(len(self.funcs)), key=lambda i: -scores[i])
         return [self.funcs[i] for i in order[:k]]
+
+    def scores(self, query: str) -> np.ndarray:
+        """Return the cosine similarity of `query` to each of `self.funcs`, in that order."""
+        # Rows and query have unit l2 norm, so the dot product is the cosine similarity.
+        return self.matrix @ self._encode([QUERY_PREFIX + query])[0]
 
     def _encode(self, texts: list[str]) -> np.ndarray:
         if self.encoder is None:
