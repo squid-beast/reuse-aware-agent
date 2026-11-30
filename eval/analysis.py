@@ -81,6 +81,8 @@ class Inputs:
     lists: tuple[dict[str, str], ...] = ()
     # R01's and R02's runs: run id -> task id -> joined row, as in `runs`.
     others: dict[str, dict[str, dict[str, str]]] = field(default_factory=dict)
+    # The tasks E05's planted list covers (data/blocks/planted.json), when it exists.
+    planted: tuple[str, ...] = ()
 
 
 def load(root: Path) -> Inputs:
@@ -128,7 +130,13 @@ def load(root: Path) -> Inputs:
             raise ValueError(f"{RUNS_CSV}: {key} appears more than once")
         group[task] = {**row, **reuse[key]}
     lists = tuple(_rows(root / LISTS_CSV)) if (root / LISTS_CSV).exists() else ()
-    return Inputs(tasks, notes, shown, runs, lists, others)
+    block = root / BLOCKS / "planted.json"
+    planted = (
+        tuple(t["instance_id"] for t in json.loads(block.read_text(encoding="utf-8"))["tasks"])
+        if block.exists()
+        else ()
+    )
+    return Inputs(tasks, notes, shown, runs, lists, others, planted)
 
 
 def checks(inputs: Inputs) -> dict[str, str]:
@@ -290,10 +298,14 @@ def _graded(rows: dict[str, dict[str, str]]) -> bool:
 
 
 def _planted(inputs: Inputs) -> dict[str, int] | None:
-    # E05's count: planted-v1 graded, and a list row for each of its tasks.
+    # E05's count: planted-v1 graded on every task the planted list covers, and a list row for
+    # each; a run of fewer tasks settles nothing.
     run = inputs.runs.get("planted", {})
     rows = [r for r in inputs.lists if (r["run_id"], r["list"]) == (RUNS["planted"], "planted")]
-    if not run or not _graded(run) or {r["task_id"] for r in rows} != set(run):
+    covered = set(inputs.planted)
+    if not covered or set(run) != covered or not _graded(run):
+        return None
+    if {r["task_id"] for r in rows} != covered:
         return None
     return {
         "tasks": len(rows),
@@ -679,12 +691,9 @@ def spread_line(inputs: Inputs) -> str:
     for v, ids in spread.items():
         runs = [inputs.others[r] for r in ids]
         resolved = ", ".join(str(sum(t["outcome"] == "resolved" for t in r.values())) for r in runs)
-        recalls = [_mean(list(r.values()), "reuse_recall") for r in runs]
-        low, high = (
-            min(x for x in recalls if x is not None),
-            max(x for x in recalls if x is not None),
-        )
-        parts.append(f"{LIST_NAMES.get(v, v)} resolved {resolved}, recall {low:.2f} to {high:.2f}")
+        recalls = [x for r in runs if (x := _mean(list(r.values()), "reuse_recall")) is not None]
+        span = f"{min(recalls):.2f} to {max(recalls):.2f}" if recalls else NA
+        parts.append(f"{LIST_NAMES.get(v, v)} resolved {resolved}, recall {span}")
     n = len(inputs.others[spread["baseline"][0]])
     return (
         f"R01, run to run on the first {n} tasks, {R01_RUNS} runs per variant: "

@@ -569,9 +569,17 @@ def test_T17_e05_r01_r02_statuses() -> None:
             for n in (1, 2, 3)
         }  # fmt: skip
 
-    def status(runs: dict, lists_rows: tuple = (), others: dict | None = None) -> dict:
+    def status(
+        runs: dict, lists_rows: tuple = (), others: dict | None = None, covered: int = 1
+    ) -> dict:
         new = analysis.Inputs(
-            inputs.tasks, inputs.notes, inputs.shown, runs, lists_rows, others or {}
+            inputs.tasks,
+            inputs.notes,
+            inputs.shown,
+            runs,
+            lists_rows,
+            others or {},
+            tuple(ANALYSIS_TASKS[:covered]),
         )
         return {k: v for k, v in analysis.checks(new).items() if k in ("E05", "R01", "R02")}
 
@@ -580,6 +588,8 @@ def test_T17_e05_r01_r02_statuses() -> None:
     assert status(runs, lists()) == {"E05": "pass"}
     assert status(runs, lists(called="C.far")) == {"E05": "fail"}
     assert status(runs, lists(error="PatchError: x")) == {"E05": "not testable"}
+    # A planted run of fewer tasks than the planted list covers settles nothing.
+    assert status(runs, lists(), covered=2) == {}
     spread = r01({})
     assert status(inputs.runs, others=spread) == {"R01": "pass"}
     # Two runs of one variant are not R01's three.
@@ -589,7 +599,16 @@ def test_T17_e05_r01_r02_statuses() -> None:
     pending = {t: _row(t, "not_graded") for t in ANALYSIS_TASKS[:1]}
     assert status(inputs.runs, others={"r02-v1": pending}) == {}
 
-    full = analysis.Inputs(inputs.tasks, inputs.notes, inputs.shown, runs, lists(), spread)
+    full = analysis.Inputs(
+        inputs.tasks, inputs.notes, inputs.shown, runs, lists(), spread, (ANALYSIS_TASKS[0],)
+    )
+    # A variant whose patches all failed our check has no recall to span.
+    unread = {
+        k: {t: r | {"reuse_recall": ""} for t, r in v.items()} if "tfidf" in k else v
+        for k, v in spread.items()
+    }
+    blank = analysis.Inputs(inputs.tasks, inputs.notes, inputs.shown, runs, (), unread)
+    assert "TF-IDF resolved 2, 2, 2, recall n/a;" in analysis.spread_line(blank)
     assert analysis.spread_line(full) == (
         "R01, run to run on the first 2 tasks, 3 runs per variant: baseline resolved 2, 1, 2, "
         "recall 0.50 to 1.00; TF-IDF resolved 2, 2, 2, recall 0.50 to 1.00; embeddings resolved "
