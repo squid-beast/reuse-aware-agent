@@ -2,6 +2,7 @@
 
 Newest first. One line per task: date · what changed.
 
+- 2026-11-30 · Add R01's 9 runs: r01-<baseline|tfidf|embeddings>-<1..3> on the first 5 tasks (data/tasks-r01.json), each final, graded with swebench 5.0.2 on the ADR 0003 rows and evaluated with eval/ unchanged (Q10); refused tasks (Q11): none
 - 2026-11-30 · Add run baseline-v2: the baseline again on the 30 tasks, final, graded with swebench 5.0.2 on the ADR 0003 rows and evaluated with eval/ unchanged (Q10); refused tasks (Q11): none
 - 2026-11-30 · Add run oracle-v1 (exploratory, not pre-registered): 30 tasks on the oracle list, final, graded with swebench 5.0.2 on the ADR 0003 rows and evaluated with eval/ unchanged (Q10); refused tasks (Q11): none
 - 2026-11-30 · Add run planted-v1 (E05): the first 10 tasks (data/tasks-e05.json) on the planted list, final, graded with swebench 5.0.2 on the ADR 0003 rows and evaluated with eval/ unchanged (Q10); refused tasks (Q11): none

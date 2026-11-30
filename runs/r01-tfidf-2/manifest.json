@@ -1,0 +1,127 @@
+{
+ "code_sha256": {
+  "integrations/agent_model.py": "67469a1fd7d904f5572ee7fd6f05720ae0e877e4e89c8509ce75ace77dfd067c",
+  "integrations/llm.py": "170111e7d72673e594cbe47c4424c3f1ef5aa3c4f3a3b678d0d435a3a5e95c29"
+ },
+ "config_sha256": "c90c244db992bf5d69fa42123500646299738b5cc77ffcdc4b0e652f830f706f",
+ "dataset_sha256": "b8c3e81857f2e7f39ef11e515de1e45127c98055fcad7214abb2f69155621a00",
+ "ended_at_utc": "2026-11-30T09:42:04+00:00",
+ "git_commit": "f69d01a9c9d6790111d9510795ae8dbc86e85650",
+ "grade": {
+  "ambiguous_failure_ids": [],
+  "dataset": "SWE-bench/SWE-bench_Verified",
+  "grade_id": "r01-tfidf-2-20261130T101431Z",
+  "graded_at_utc": "2026-11-30T10:15:31+00:00",
+  "report": "grades/anthropic__claude-haiku-5-5.r01-tfidf-2-20261130T101431Z.json",
+  "revision": "78f471bf655a3137b2e8a75af1501690ec009ec3",
+  "rows_sha256": "f6a2ad22dd376388d9a92447e375136baaae32f51bb666590ac19dde4385a2fb",
+  "swebench": "5.0.2"
+ },
+ "images": {
+  "django__django-13810": {
+   "id": "sha256:99afe0762b1d494eda78928fbd5917fb3fb2b5dfe5b8624542007ed76e49346b",
+   "image": "docker.io/swebench/sweb.eval.x86_64.django_1776_django-13810:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-13810@sha256:b3b2851bafad29b19506a85779bf248365381c6f04b228989f57d5c5c54c5ddb"
+   ]
+  },
+  "django__django-15629": {
+   "id": "sha256:030cf63287cdaa49710da2746e6428ec27474faa0a5357d08f5d20e513bbf723",
+   "image": "docker.io/swebench/sweb.eval.x86_64.django_1776_django-15629:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-15629@sha256:59f1f89efe666569df30dd7dee656f4a4368cec715857e7e845010ed5dc29ed7"
+   ]
+  },
+  "psf__requests-2931": {
+   "id": "sha256:d169b644e994bc20c0d77719b008e34fdd9afab2c211d7f52e27a578e692c75b",
+   "image": "docker.io/swebench/sweb.eval.x86_64.psf_1776_requests-2931:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.psf_1776_requests-2931@sha256:705258c23c73d25bc78ed6fa4b14836078d848a64ab9c3ea3032d1d523d7cca4"
+   ]
+  },
+  "sphinx-doc__sphinx-9591": {
+   "id": "sha256:2dca3f31f7195a925a7f0d48a0c6bbfc7d10a7f7b7d67af7c90e7863b5ae1529",
+   "image": "docker.io/swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-9591:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-9591@sha256:74df74273298874f532c3386fddad8b90528d256b01eaafe8472eef4da437057"
+   ]
+  },
+  "sympy__sympy-13091": {
+   "id": "sha256:40a5da49c9efb0c673d288216d4bd2bd0280480ce095a92dfaf47b8cb9334faa",
+   "image": "docker.io/swebench/sweb.eval.x86_64.sympy_1776_sympy-13091:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sympy_1776_sympy-13091@sha256:0b025245e81c4ce1d888f3b3088ef220f20661d8241c0c50797ebf3a46d393ac"
+   ]
+  }
+ },
+ "instances": [
+  "sphinx-doc__sphinx-9591",
+  "django__django-13810",
+  "sympy__sympy-13091",
+  "django__django-15629",
+  "psf__requests-2931"
+ ],
+ "limits": {
+  "cost_limit": 0.5,
+  "max_tokens": 4096,
+  "spend_cap_usd": 48.0,
+  "step_limit": 100,
+  "wall_time_limit_seconds": 1800
+ },
+ "model": "anthropic/claude-haiku-5-5",
+ "poc": "A",
+ "rerun_of": null,
+ "rerun_of_git_commit": null,
+ "run_id": "r01-tfidf-2",
+ "spent_usd_at_start": 0.7792359050000012,
+ "started_at_utc": "2026-11-30T09:39:54+00:00",
+ "status": "final",
+ "stopped_reason": null,
+ "task_sha256": {
+  "django__django-13810": "9a243dc326a6721f40d9be7df4d842eabf8d766cbc77a89498a1665183750591",
+  "django__django-15629": "414510a8ea23be0190b31ab7eb70bf5b774e50d066caf6c59c7656121f3b713e",
+  "psf__requests-2931": "a6075b3cf9bf4948c64791b7713277d179163060133c0bb6100efeca49cc1639",
+  "sphinx-doc__sphinx-9591": "7b7b25f792809933453050babcc57533d21e1b51d4238280ed360dd317a3881b",
+  "sympy__sympy-13091": "9ce2625ac9c0892e7a09ff1c70bacf39978517aee0c47914dfeb703ddcfa24b0"
+ },
+ "tasks": {
+  "django__django-13810": {
+   "error": null,
+   "exit_status": "Submitted",
+   "status": "ran",
+   "wall_s": 30.6
+  },
+  "django__django-15629": {
+   "error": null,
+   "exit_status": "Submitted",
+   "status": "ran",
+   "wall_s": 98.7
+  },
+  "psf__requests-2931": {
+   "error": null,
+   "exit_status": "Submitted",
+   "status": "ran",
+   "wall_s": 20.3
+  },
+  "sphinx-doc__sphinx-9591": {
+   "error": null,
+   "exit_status": "Submitted",
+   "status": "ran",
+   "wall_s": 19.0
+  },
+  "sympy__sympy-13091": {
+   "error": null,
+   "exit_status": "Submitted",
+   "status": "ran",
+   "wall_s": 53.7
+  }
+ },
+ "variant": "tfidf",
+ "versions": {
+  "litellm": "1.109.1",
+  "mini-swe-agent": "2.4.6",
+  "python": "3.11.15",
+  "uv.lock": "c2733c838b439110b4e6317ab29d1cfd600b82d0ab6ee0a8e166d138bf7660aa"
+ },
+ "workers": 2
+}
