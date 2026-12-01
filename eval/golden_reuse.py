@@ -7,7 +7,7 @@ import subprocess
 import sys
 import tempfile
 from collections import Counter
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
@@ -78,6 +78,35 @@ class GoldenResult:
     reuse_strict: set[str]
     reuse_unfiltered: set[str]
     new_functions: set[str]
+    skipped: list[str]
+
+
+@dataclass
+class ScopeResult:
+    hits: set[str]
+    skipped: list[str]
+
+
+@dataclass
+class _Touched:
+    # A .py file the patch touches, as (tree, functions, source) at base_commit and after the
+    # patch (an empty module on a side where it does not exist), and the lines the patch adds,
+    # by their new numbers, and removes, by their old ones, where git applied each hunk.
+    path: str
+    pre: tuple[ast.Module, list[Func], bytes]
+    post: tuple[ast.Module, list[Func], bytes]
+    gained: dict[int, str]
+    lost: dict[int, str]
+
+
+@dataclass
+class _Read:
+    # A patch as _read_patch reads it: the names of every function and method the .py files
+    # define at base_commit, the repo's own top-level names, the files it touches and the files
+    # left out, with the reason.
+    defined: set[str]
+    local: set[str]
+    touched: list[_Touched]
     skipped: list[str]
 
 
@@ -159,6 +188,72 @@ def golden_reuse(repo_dir: Path, base_commit: str, patch: str) -> GoldenResult:
     after a passing check (a full disk), or when another git command (cat-file and fetch,
     worktree, ls-files) fails.
     """
+    read = _read_patch(repo_dir, base_commit, patch)
+    new = _new_names(read.touched)
+    reuse: set[str] = set()
+    strict: set[str] = set()
+    unfiltered: set[str] = set()
+    for t in read.touched:
+        (pre_tree, _, _), (post_tree, _, _) = t.pre, t.post
+        calls = _kept_calls(post_tree, set(t.gained), read.local)
+        gone = _kept_calls(pre_tree, set(t.lost), read.local)
+        reuse.update(calls)
+        strict.update(Counter(calls) - Counter(gone))
+        unfiltered.update(_kept_calls(post_tree, set(t.gained), read.local, keep_type_methods=True))
+    keep = read.defined - new
+    return GoldenResult(reuse & keep, strict & keep, unfiltered & keep, new, read.skipped)
+
+
+def scope_reuse(repo_dir: Path, base_commit: str, patch: str, golden: set[str]) -> ScopeResult:
+    """Return the names of `golden` that `patch` calls in its scope, for scope recall.
+
+    The scope (docs/test-cases.md, round 2) is every function the patch edits, after the patch
+    from its first decorator (or its def line) to its last line, plus the lines it adds outside
+    them. A function is edited when no definition of its qualname in its file at base_commit
+    has that text: a new function, or one whose text changed, so also the function around an
+    edited nested one. Calls there count as golden_reuse counts the calls on added lines, with
+    the same filters, and a name the patch defines anew never counts. A class that binds an
+    attribute to one of its own methods, `self.a = self.b` in a method or `a = b` in its body,
+    in any .py file after the patch, makes the two names one function: a call of the attribute
+    on self, cls or super() (`self.a()`) also calls b, and a golden name a is also called by a
+    call of b. Names, as everywhere here, not definitions: which class a self is, is not
+    checked. Reads the patch as golden_reuse does, and raises as it does.
+    """
+    pairs: dict[str, set[tuple[str, str]]] = {}
+
+    def bind(path: str, tree: ast.Module) -> None:
+        pairs[path] = _aliases(tree)
+
+    read = _read_patch(repo_dir, base_commit, patch, at_base=bind)
+    for t in read.touched:
+        pairs[t.path] = _aliases(t.post[0])
+    method: dict[str, set[str]] = {}
+    for attr, name in (pair for found in pairs.values() for pair in found):
+        method.setdefault(attr, set()).add(name)
+    new = _new_names(read.touched)
+    called: set[str] = set()
+    for t in read.touched:
+        for name, recv in _kept(t.post[0], _scope_lines(t), read.local):
+            if name in new:
+                continue
+            called.add(name)
+            if recv in _OWN_RECEIVERS:
+                called.update(method.get(name, set()) - new)
+    # As golden_reuse keeps names: defined at base_commit.
+    called &= read.defined
+    hits = {g for g in golden if ({g} | method.get(g, set())) & called}
+    return ScopeResult(hits, read.skipped)
+
+
+def _read_patch(
+    repo_dir: Path,
+    base_commit: str,
+    patch: str,
+    at_base: Callable[[str, ast.Module], None] | None = None,
+) -> _Read:
+    # The reading golden_reuse describes, up to the calls: every .py file parsed at base_commit
+    # (each tree also goes to `at_base`), the patch checked and applied, and each file it touches
+    # read on both sides at the lines where git applied its hunks.
     if not COMMIT_ID.fullmatch(base_commit):
         raise ValueError(f"base_commit is not 40 lowercase hex digits: {base_commit!r}")
     where = f"patch for {repo_dir} at {base_commit}"
@@ -171,11 +266,8 @@ def golden_reuse(repo_dir: Path, base_commit: str, patch: str) -> GoldenResult:
 
     skipped: list[str] = []
     defined: set[str] = set()
-    before: dict[str, tuple[ast.Module, set[str], bytes]] = {}
-    reuse: set[str] = set()
-    strict: set[str] = set()
-    unfiltered: set[str] = set()
-    new: set[str] = set()
+    before: dict[str, tuple[ast.Module, list[Func], bytes]] = {}
+    read: list[_Touched] = []
     with worktree(repo_dir, base_commit) as tree_dir:
         root = tree_dir.resolve()
         # No pathspec: GIT_GLOB_PATHSPECS or GIT_LITERAL_PATHSPECS would change what *.py matches.
@@ -190,7 +282,9 @@ def golden_reuse(repo_dir: Path, base_commit: str, patch: str) -> GoldenResult:
                 tree, funcs, data = parsed
                 defined.update(f.name for f in funcs)
                 if path in touched:
-                    before[path] = (tree, {f.qualname for f in funcs}, data)
+                    before[path] = parsed
+                if at_base is not None:
+                    at_base(path, tree)
         _check_patch(tree_dir, patch, added, removed, where)
         # The check passed, so a failure here is the machine's (a full disk): a GitError. -v
         # reports each hunk git applied off its +start, in English in the C locale.
@@ -201,36 +295,110 @@ def golden_reuse(repo_dir: Path, base_commit: str, patch: str) -> GoldenResult:
             except ValueError as err:
                 raise PatchError(f"{where} does not parse where git applied it: {err}") from err
 
-        at_base = set(paths)
+        at_base_commit = set(paths)
         for path in sorted(touched):
-            if path in at_base and path not in before:
+            if path in at_base_commit and path not in before:
                 continue  # skipped at base_commit; already in skipped
-            pre_tree, pre_qualnames, pre_data = before.get(path, (_EMPTY, set(), b""))
-            post_tree, post_funcs, post_data = _EMPTY, [], b""
+            pre = before.get(path, (_EMPTY, [], b""))
+            post: tuple[ast.Module, list[Func], bytes] = (_EMPTY, [], b"")
             # A dangling link does not exist(), yet it is no deleted file.
             if (tree_dir / path).is_symlink() or (tree_dir / path).exists():
                 parsed = _parse(root, path, "after the patch", skipped, True)
                 if parsed is None:
                     continue
-                post_tree, post_funcs, post_data = parsed
+                post = parsed
             gained, lost = added.get(path, {}), removed.get(path, {})
             # A changed line must hold the patch's text where git applied its hunk; off it (a
             # header whose -start and +start disagree) the calls would come from lines the patch
             # did not change.
-            if not (_holds(post_data, gained) and _holds(pre_data, lost)):
+            if not (_holds(post[2], gained) and _holds(pre[2], lost)):
                 raise PatchError(
                     f"{where}: in {path} a changed line does not hold the patch's text where git "
                     "applied its hunk"
                 )
-            # By (path, qualname), so a changed signature or body is not a new function.
-            new.update(f.name for f in post_funcs if f.qualname not in pre_qualnames)
-            calls = _kept_calls(post_tree, set(gained), local)
-            gone = _kept_calls(pre_tree, set(lost), local)
-            reuse.update(calls)
-            strict.update(Counter(calls) - Counter(gone))
-            unfiltered.update(_kept_calls(post_tree, set(gained), local, keep_type_methods=True))
-    keep = defined - new
-    return GoldenResult(reuse & keep, strict & keep, unfiltered & keep, new, skipped)
+            read.append(_Touched(path, pre, post, gained, lost))
+    return _Read(defined, local, read, skipped)
+
+
+def _new_names(touched: list[_Touched]) -> set[str]:
+    # The names of the definitions only the patch makes: by (path, qualname), so a changed
+    # signature or body is not a new function.
+    new: set[str] = set()
+    for t in touched:
+        before = {f.qualname for f in t.pre[1]}
+        new.update(f.name for f in t.post[1] if f.qualname not in before)
+    return new
+
+
+def _scope_lines(t: _Touched) -> set[int]:
+    # The lines of the functions the patch edits in t's file, after it, and the lines it adds.
+    unchanged = Counter(source for source, _ in _defs(*t.pre))
+    lines = set(t.gained)
+    for source, span in _defs(*t.post):
+        if unchanged[source]:
+            unchanged[source] -= 1
+        else:
+            lines.update(span)
+    return lines
+
+
+def _defs(
+    tree: ast.Module, funcs: list[Func], data: bytes
+) -> list[tuple[tuple[str, bytes], range]]:
+    # Each function's (qualname, text) and the lines of that text: from its first decorator, or
+    # its def line, to its last line, without the first line's indentation. The bytes are split
+    # as the parser numbers lines (see _holds).
+    nodes = {
+        n.lineno: n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef)
+    }
+    lines = data.split(b"\n")
+    found = []
+    for func in funcs:
+        # A def is a compound statement, so no two start on the same line.
+        node = nodes[func.line]
+        first = min([node.lineno, *(d.lineno for d in node.decorator_list)])
+        last = node.end_lineno or node.lineno
+        text = b"\n".join([lines[first - 1].lstrip(), *lines[first:last]])
+        found.append(((func.qualname, text), range(first, last + 1)))
+    return found
+
+
+def _aliases(tree: ast.AST) -> set[tuple[str, str]]:
+    # (attribute, method) for each attribute a class binds to one of its own methods: `a = b` in
+    # its body, or `self.a = self.b` in one of its methods.
+    found: set[tuple[str, str]] = set()
+    for cls in ast.walk(tree):
+        if not isinstance(cls, ast.ClassDef):
+            continue
+        defs = [n for n in cls.body if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef)]
+        methods = {d.name for d in defs}
+        for stmt in cls.body:
+            if isinstance(stmt, ast.Assign) and isinstance(stmt.value, ast.Name):
+                if stmt.value.id in methods:
+                    targets = (t.id for t in stmt.targets if isinstance(t, ast.Name))
+                    found.update((attr, stmt.value.id) for attr in targets)
+        for node in (n for d in defs for n in _outside_classes(d)):
+            if isinstance(node, ast.Assign) and (name := _self_attr(node.value)) in methods:
+                targets = (_self_attr(t) for t in node.targets)
+                found.update((attr, name) for attr in targets if attr)
+    return {(attr, name) for attr, name in found if attr != name}
+
+
+def _outside_classes(node: ast.AST) -> Iterator[ast.AST]:
+    # node and every node under it but those of a class inside it, whose self is another
+    # instance; a stack, not recursion, as deeply nested code exceeds the recursion limit.
+    stack = [node]
+    while stack:
+        node = stack.pop()
+        yield node
+        stack.extend(c for c in ast.iter_child_nodes(node) if not isinstance(c, ast.ClassDef))
+
+
+def _self_attr(node: ast.expr) -> str | None:
+    # a for `self.a`, else None.
+    if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
+        return node.attr if node.value.id == "self" else None
+    return None
 
 
 def ensure_clone(repo: str, cache: Path = Path(".cache/repos")) -> Path:
@@ -411,10 +579,17 @@ def _receiver(node: ast.expr) -> str:
 def _kept_calls(
     tree: ast.AST, lines: set[int], local: set[str], keep_type_methods: bool = False
 ) -> list[str]:
+    return [name for name, _ in _kept(tree, lines, local, keep_type_methods)]
+
+
+def _kept(
+    tree: ast.AST, lines: set[int], local: set[str], keep_type_methods: bool = False
+) -> list[tuple[str, str | None]]:
+    # The calls on `lines` that count, as (name, receiver) (see _calls), in source order.
     external = _external_names(tree, local)
     own = _OWN_RECEIVERS | (_imported_names(tree) - external)
     return [
-        name
+        (name, recv)
         for name, root, recv in _calls(tree, lines)
         if not (recv is None and name in _BUILTINS)
         and root not in external

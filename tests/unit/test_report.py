@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 # Import the module, not its names, so a test can swap TEST_CASES.
-from eval import analysis, report
+from eval import analysis, report, scope
 
 FIXTURES = Path(__file__).parent / "fixtures"
 # Times and a timestamp the report must never copy into its output.
@@ -438,7 +438,7 @@ def test_T17_analysis_checks_headline_and_tasks(
     block = _block(tmp_path / "docs" / "analysis.md", "analysis")
     assert (
         "| [django__django-1](https://github.com/django/django/pull/1) | django/django | "
-        "Django: a bug. | 2 | embeddings | ✓ / ✗ / ✓ | 1.00 / 0.00 / 1.00 | "
+        "Django: a bug. | 2 | embeddings | ✓ / ✗ / ✓ | 1.00 / 0.00 / 1.00 | n/a / n/a / n/a | "
         "0.0100 / 0.0200 / 0.0200 |"
     ) in block
     assert "| psf/requests | Requests: another bug. | 1 | TF-IDF | ✗ / ✓ / ✗ |" in block
@@ -623,6 +623,34 @@ def test_T17_analysis_notes_must_match_tasks(tmp_path: Path) -> None:
     notes.write_text(json.dumps({"tasks": {ANALYSIS_TASKS[0]: "only one"}}), encoding="utf-8")
     with pytest.raises(ValueError, match=r"missing \['psf__requests-2'\]"):
         analysis.load(tmp_path)
+
+
+def test_T31_scope_rows_checked_against_reuse(tmp_path: Path) -> None:
+    _analysis_root(tmp_path, {"baseline": [("resolved", "0.5", "0", "1", "0.01")] * 2})
+    rows = [
+        {"run_id": "baseline-v1", "task_id": t, "variant": "baseline", "golden_size": "2"}
+        | {"scope_hits": "2", "scope_recall": "1.0", "called": "a;b", "error": ""}
+        for t in ANALYSIS_TASKS
+    ]
+    path = tmp_path / analysis.SCOPE_CSV
+    path.write_text(",".join(scope.COLUMNS) + "\n", encoding="utf-8")
+    _csv(path, rows)
+    inputs = analysis.load(tmp_path)
+    assert inputs.runs["baseline"][ANALYSIS_TASKS[0]]["scope_recall"] == "1.0"
+    assert analysis.checks(inputs)["E14"] == "pass"
+    assert "| `baseline-v1` | 2 | 0.50 | 1.00 | 2 / 4 of 4 | 2 |" in analysis.render(inputs)
+    # Scope recall reads every patch and call reuse recall reads, so it never counts fewer.
+    cases = [
+        ([rows[0] | {"scope_hits": "0", "scope_recall": "0.0"}], "fewer golden calls"),
+        ([rows[0] | {"scope_hits": "", "scope_recall": ""}], "read a patch"),
+        ([rows[0], rows[0]], "repeats"),
+        ([rows[0] | {"golden_size": "3"}], "is not its"),
+        ([rows[0] | {"run_id": "tfidf-v1"}], "is not its"),
+    ]
+    for bad, message in cases:
+        _csv(path, bad)
+        with pytest.raises(ValueError, match=message):
+            analysis.load(tmp_path)
 
 
 def test_T17_repo_task_notes_cover_every_task() -> None:

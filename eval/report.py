@@ -326,6 +326,19 @@ TEST_CASES: list[tuple[str, str, str, str, str]] = [
         "returned, and a listed function the index lacks raises",
     ),
     (
+        "T31",
+        "Scope recall",
+        "A fixture repo; patches that keep a golden call on an unchanged line of the function "
+        "they edit, rename a function, call one on an added line outside any function, call a "
+        "method through an attribute its class binds to it, and one git cannot apply; run "
+        "folders with them",
+        "`make scope` reads calls anywhere in the functions a patch edits, aliases resolved, with "
+        "reuse recall's filters",
+        "Exact golden names per patch; a function the patch leaves alone adds none; a PatchError "
+        "keeps the row's cells empty and names it; a run that is not final or a changed task "
+        "entry raises; E14 passes only when every run's tasks have a row",
+    ),
+    (
         "E01",
         "CS1 reuse",
         "30 tasks, baseline and reuse-aware, same model",
@@ -619,7 +632,7 @@ def build(root: Path) -> None:
     sentence goes into the headline block of README.md and, inline, of paper/PAPER.md, the
     sentences of eval.analysis.discussion go inline into the Discussion of paper/PAPER.md, R01's
     spread line joins both results blocks once R01 is in, docs/worked-examples.md (when it
-    exists) gets eval.analysis.examples, and E01 to E05, R01 and R02 take their status from
+    exists) gets eval.analysis.examples, and E01 to E05, E14, R01 and R02 take their status from
     eval.analysis.checks. The paper's copy of the results block links docs/ from paper/, and
     paper/claims.md (when it exists) gets one row per number of the paper's blocks, in the
     order the paper shows them. Raises ValueError for a status id with
