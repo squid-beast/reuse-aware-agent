@@ -29,15 +29,11 @@ def indexed(path: str) -> bool:
     )
 
 
-def build_index(tree: Path) -> list[Func]:
-    """Return the functions and methods of the `.py` files under `tree`, sorted by (path, line).
+def py_files(tree: Path) -> list[str]:
+    """Return the `.py` paths under `tree`, relative to it.
 
     The files are those `git ls-files` lists when `tree` has a .git (a worktree), else every
-    `.py` file under it; paths are relative to `tree`. Only paths that `indexed` keeps count,
-    and dunder methods (`__init__`, `__repr__`, ...) are left out; private helpers stay. A
-    symlink, a file that is not regular or resolves outside `tree`, and a file that does not
-    parse are skipped, each with one JSON line (path, error) on stderr. Raises ValueError when
-    nothing is left to index, and GitError when git fails.
+    `.py` file under it. Raises GitError when git fails.
     """
     root = tree.resolve()
     if (root / ".git").exists():
@@ -45,12 +41,36 @@ def build_index(tree: Path) -> list[Func]:
         listed = git("ls-files", "-z", cwd=root).split("\0")
     else:
         listed = [p.relative_to(root).as_posix() for p in root.rglob("*.py")]
+    return [p for p in listed if p.endswith(".py")]
+
+
+def indexed_files(tree: Path) -> list[str]:
+    """Return the paths of `py_files` that `indexed` keeps, sorted."""
+    return sorted(p for p in py_files(tree) if indexed(p))
+
+
+def regular_file(root: Path, path: str) -> bool:
+    """Return whether `path` under the resolved `root` is a regular file inside it."""
+    file = root / path
+    # A link, or a linked folder on the way, can lead anywhere on the machine.
+    return not file.is_symlink() and file.is_file() and file.resolve().is_relative_to(root)
+
+
+def build_index(tree: Path) -> list[Func]:
+    """Return the functions and methods of the `.py` files under `tree`, sorted by (path, line).
+
+    The files are those `indexed_files` lists; paths are relative to `tree`. Dunder methods
+    (`__init__`, `__repr__`, ...) are left out; private helpers stay. A symlink, a file that is
+    not regular or resolves outside `tree`, and a file that does not parse are skipped, each
+    with one JSON line (path, error) on stderr. Raises ValueError when nothing is left to
+    index, and GitError when git fails.
+    """
+    root = tree.resolve()
     funcs: list[Func] = []
-    for path in sorted(p for p in listed if p.endswith(".py") and indexed(p)):
+    for path in indexed_files(root):
         file = root / path
         try:
-            # A link, or a linked folder on the way, can lead anywhere on the machine.
-            if file.is_symlink() or not file.is_file() or not file.resolve().is_relative_to(root):
+            if not regular_file(root, path):
                 error = "not a regular file in the tree"
             else:
                 # From bytes, so the parser honours a PEP 263 coding line.
