@@ -417,6 +417,42 @@ TEST_CASES: list[tuple[str, str, str, str, str]] = [
         "Steps lower than E12",
     ),
     (
+        "E14",
+        "CS1 round 2",
+        "The v1 runs, read again with scope recall: calls anywhere in the functions a patch "
+        "edits, same-class aliases resolved",
+        "Scope recall reported next to reuse recall; E01 to E05 unchanged",
+        "Reported for every v1 run (exploratory: defined after v1's results)",
+    ),
+    (
+        "E15",
+        "CS1 round 2",
+        "Every eligible task, 3 runs each: a fresh baseline and the v1 embedding list",
+        "The list raises reuse at scale",
+        "Mean scope recall above the baseline's; sign test p < 0.05, Holm over E15 to E17",
+    ),
+    (
+        "E16",
+        "CS1 round 2",
+        "Same tasks and runs: the list with one usage example per function",
+        "Usage examples raise reuse beyond the list alone",
+        "Mean scope recall above the list's (E15); sign test p < 0.05, Holm over E15 to E17",
+    ),
+    (
+        "E17",
+        "CS1 round 2",
+        "Same tasks and runs: a `find_existing` command instead of a pasted list",
+        "Search on demand raises reuse",
+        "Mean scope recall above the baseline's; sign test p < 0.05, Holm over E15 to E17",
+    ),
+    (
+        "E18",
+        "CS1 round 2",
+        "The E15 to E17 runs",
+        "No variant costs resolved tasks",
+        "Each resolved rate at least the baseline's minus 3 points; cost and steps reported",
+    ),
+    (
         "R01",
         "Reporting",
         "5 tasks × 3 runs per variant",

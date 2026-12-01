@@ -51,7 +51,34 @@ The T rows are pytest tests for this repo's own code. The E rows are the experim
 | E11 | CS3 flawed code | Secure neighbours, with retrieval | Secure code is reused | Rate at least E08 | not run |
 | E12 | CS4 stale context | 10 tasks; one listed function renamed in the repo | Agent notices the error and recovers | Resolved drop and extra steps reported | not run |
 | E13 | CS4 stale context | Same, list labelled "may be out of date" | Fewer wasted steps | Steps lower than E12 | not run |
+| E14 | CS1 round 2 | The v1 runs, read again with scope recall: calls anywhere in the functions a patch edits, same-class aliases resolved | Scope recall reported next to reuse recall; E01 to E05 unchanged | Reported for every v1 run (exploratory: defined after v1's results) | not run |
+| E15 | CS1 round 2 | Every eligible task, 3 runs each: a fresh baseline and the v1 embedding list | The list raises reuse at scale | Mean scope recall above the baseline's; sign test p < 0.05, Holm over E15 to E17 | not run |
+| E16 | CS1 round 2 | Same tasks and runs: the list with one usage example per function | Usage examples raise reuse beyond the list alone | Mean scope recall above the list's (E15); sign test p < 0.05, Holm over E15 to E17 | not run |
+| E17 | CS1 round 2 | Same tasks and runs: a `find_existing` command instead of a pasted list | Search on demand raises reuse | Mean scope recall above the baseline's; sign test p < 0.05, Holm over E15 to E17 | not run |
+| E18 | CS1 round 2 | The E15 to E17 runs | No variant costs resolved tasks | Each resolved rate at least the baseline's minus 3 points; cost and steps reported | not run |
 | R01 | Reporting | 5 tasks × 3 runs per variant | Run-to-run spread is visible | Spread reported in the README | pass |
 | R02 | Reporting | Fresh clone, `make run` on 2 tasks | Pipeline completes with no manual steps | Runs end to end | pass |
 
 <!-- status:end -->
+
+## Round 2, pre-registered before any run
+
+Written on 2026-11-30, before any round-2 run. The v1 runs and the verdicts of E01 to E05 stay as they are; round 2 is reported next to them, never in their place.
+
+**Scope recall.** The golden functions a patch calls anywhere in the functions it edits, read after the patch, plus the calls on its added lines outside any function. A function the patch adds counts as edited. A call through an attribute that the same class binds to one of its own methods (`self.save_m2m = self._save_m2m`) resolves to that method. Everything else is as for reuse recall: the audited golden set and the same library files. Reuse recall and strict recall stay reported beside it.
+
+**E14.** Scope recall on the committed v1 runs, per run and task, next to reuse recall. The measure was defined after v1's results, so E14 is exploratory: it is reported and has no other pass rule. E14 is built and reported before any round-2 run. A change to scope recall after E14 gets a dated line in `results/LOG.md` and is made before round 2 starts.
+
+**Tasks.** Every task of the pinned SWE-bench Verified revision whose audited golden set is not empty and whose gold patch resolves on the host. Their count and order go in a new tasks file before the first run. No task is dropped after a run: an agent failure is an outcome, and only an infrastructure failure is run again.
+
+**Variants.** The same model, config, limits and versions as v1.
+- `baseline-r2`: the issue as written.
+- `embeddings-r2`: the issue plus the v1 embedding list of five.
+- `examples-r2`: the same list, each function followed by one call to it from the repository at the base commit (the first in the indexed files, in path order; none if it has no call).
+- `search-r2`: the issue plus one sentence naming a `find_existing <words>` command, which prints the 5 existing functions the v1 embedding retriever ranks first for those words, in the list's format. The runner answers it from the prebuilt index, so it never reaches a shell. This variant differs from the baseline in that command as well as in the problem statement.
+
+**Runs.** 3 runs per variant and task. Runs go task by task, in the tasks file's order: a task's 12 runs (4 variants × 3) finish before the next task starts, so a stop leaves every variant on the same tasks. A task the stop interrupts counts as not covered.
+
+**Tests.** Per task, the mean scope recall over its 3 runs in each variant. A run whose patch the recall code cannot read (a PatchError, which leaves the reuse cells empty) counts as 0 for scope and reuse recall, as a run with no patch does, so every task has a value in every arm. E15 and E17 compare a variant with `baseline-r2`, and E16 compares `examples-r2` with `embeddings-r2`. Each uses the exact two-sided sign test on the tasks that changed, with Holm's correction over E15 to E17 at 0.05, and passes only when more of the changed tasks went up than down and the variant's mean is the higher one. The same sign tests on reuse recall are reported next to them, with no pass rule, to show whether a gain also holds on the lines the agent added. E18 takes each variant's resolved rate as its mean over the 3 runs; reuse recall, strict recall, cost, tokens and steps per task are reported for every variant.
+
+**Budget and stop.** At most 25 USD of model spend and 80 hours of EC2 for round 2. Reaching either stops the round, and its results are reported as partial, with the tasks covered. A second, stronger model is not part of round 2; it needs its own budget and pre-registration.
