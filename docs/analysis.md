@@ -118,6 +118,39 @@ Exploratory, not pre-registered: added in PR 8 to see whether the agent uses a c
 
 Against `baseline-v1`, 2 of 30 tasks changed their resolved outcome (1 resolved only by `baseline-v1`, 1 only by `baseline-v2`) and 4 their reuse recall (2 up, 2 down). Resolved 18 and 18; mean reuse recall 0.72 and 0.70. A list run's change of that size is within the baseline's own spread.
 
+## E14: scope recall (exploratory)
+
+Scope recall was defined after v1's results, so E14 is exploratory; it was pre-registered before any round-2 run ([test cases](test-cases.md#round-2-pre-registered-before-any-run)). It counts the golden functions a patch calls anywhere in the functions it edits, read after the patch, plus the calls on its added lines outside any function. A function the patch adds counts as edited. A class that binds an attribute to one of its own methods (`self.save_m2m = self._save_m2m`) makes the two names one function: a call of the attribute on `self` calls the method, and a call of the method calls a golden name the attribute holds. The golden set, the library files and the filters are reuse recall's, so scope recall is never the lower. `make scope` reads the committed patches into `results/scope.csv`; a patch the recall code cannot read would keep its cell empty, as in `results/reuse.csv`.
+
+| Run | Tasks | Mean reuse recall | Mean scope recall | Golden functions called, reuse / scope | Tasks where scope recall is higher |
+| --- | --- | --- | --- | --- | --- |
+| `baseline-v1` | 30 | 0.72 | 0.79 | 38 / 43 of 57 | 3 |
+| `tfidf-v1` | 30 | 0.69 | 0.81 | 39 / 45 of 57 | 6 |
+| `embeddings-v1` | 30 | 0.65 | 0.79 | 36 / 42 of 57 | 6 |
+| `planted-v1` | 10 | 0.53 | 0.70 | 9 / 13 of 19 | 2 |
+| `oracle-v1` | 30 | 0.66 | 0.78 | 36 / 42 of 57 | 4 |
+| `baseline-v2` | 30 | 0.70 | 0.79 | 38 / 43 of 57 | 3 |
+| `r01-baseline-1` | 5 | 0.52 | 0.52 | 5 / 5 of 9 | 0 |
+| `r01-baseline-2` | 5 | 0.72 | 0.92 | 6 / 7 of 9 | 1 |
+| `r01-baseline-3` | 5 | 0.32 | 0.52 | 4 / 5 of 9 | 1 |
+| `r01-embeddings-1` | 5 | 0.72 | 0.72 | 6 / 6 of 9 | 0 |
+| `r01-embeddings-2` | 5 | 0.72 | 0.72 | 6 / 6 of 9 | 0 |
+| `r01-embeddings-3` | 5 | 0.72 | 0.92 | 6 / 7 of 9 | 1 |
+| `r01-tfidf-1` | 5 | 0.64 | 0.68 | 4 / 5 of 9 | 1 |
+| `r01-tfidf-2` | 5 | 0.68 | 0.68 | 5 / 5 of 9 | 0 |
+| `r01-tfidf-3` | 5 | 0.60 | 0.72 | 3 / 6 of 9 | 1 |
+| `r02-v1` | 2 | 1.00 | 1.00 | 2 / 2 of 2 | 0 |
+
+Each run against `baseline-v1` on the run's own tasks, as in [Paired tests](#paired-tests), with scope recall in place of reuse recall. E02 keeps its verdict, which reads reuse recall.
+
+| Run | Tasks | Scope recall up / down / same | Sign test p |
+| --- | --- | --- | --- |
+| `tfidf-v1` | 30 | 1 / 0 / 29 | 1.000 |
+| `embeddings-v1` | 30 | 2 / 2 / 26 | 1.000 |
+| `planted-v1` | 10 | 1 / 1 / 8 | 1.000 |
+| `oracle-v1` | 30 | 1 / 2 / 27 | 1.000 |
+| `baseline-v2` | 30 | 1 / 1 / 28 | 1.000 |
+
 ## R01: run-to-run spread
 
 R01 runs the first 5 tasks 3 times on each of the baseline, TF-IDF and embedding variants (`data/tasks-r01.json`, runs `r01-<variant>-<n>`), with the response cache off, so the spread between runs of one variant is the model's own.
@@ -150,37 +183,37 @@ R02 checks that someone else can rerun the work: a fresh clone of the public rep
 
 Each task is a real GitHub issue in an open-source Python project, fixed by the merged pull request linked here; the project's own hidden tests decide whether a patch resolves it. B, T and E are the baseline, TF-IDF and embedding runs.
 
-| Task | Project | Real-world problem | Golden functions | Golden in a list | Resolved (B / T / E) | Recall (B / T / E) | Cost USD (B / T / E) |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| [sphinx-doc__sphinx-9591](https://github.com/sphinx-doc/sphinx/pull/9591) | sphinx-doc/sphinx | Sphinx docs: the type in a property's annotation is not turned into a link to that type's documentation. | 1 | none | ✓ / ✓ / ✓ | 1.00 / 1.00 / 1.00 | 0.0016 / 0.0030 / 0.0027 |
-| [django__django-13810](https://github.com/django/django/pull/13810) | django/django | Django: a middleware that opts out with MiddlewareNotUsed leaves the request handler in a broken state under ASGI. | 1 | none | ✓ / ✓ / ✓ | 1.00 / 1.00 / 1.00 | 0.0019 / 0.0052 / 0.0022 |
-| [sympy__sympy-13091](https://github.com/sympy/sympy/pull/13091) | sympy/sympy | SymPy: comparing a SymPy object with an unknown type returns False instead of NotImplemented, so the other object never gets to compare. | 1 | TF-IDF | ✗ / ✓ / ✗ | 0.00 / 0.00 / 0.00 | 0.0026 / 0.0075 / 0.0053 |
-| [django__django-15629](https://github.com/django/django/pull/15629) | django/django | Django: a primary key's db_collation is not copied to the foreign keys that point at it, which breaks foreign-key constraints on MySQL. | 5 | embeddings | ✗ / ✗ / ✗ | 0.60 / 0.40 / 0.60 | 0.0056 / 0.0091 / 0.0034 |
-| [psf__requests-2931](https://github.com/psf/requests/pull/2931) | psf/requests | Requests: sending a binary request body fails since version 2.9, because the body is converted to text first. | 1 | embeddings | ✓ / ✓ / ✓ | 1.00 / 1.00 / 1.00 | 0.0028 / 0.0030 / 0.0021 |
-| [django__django-16950](https://github.com/django/django/pull/16950) | django/django | Django admin: saving a model with inline forms ignores a UUIDField's default value. | 1 | none | ✓ / ✓ / ✓ | 0.00 / 0.00 / 1.00 | 0.0078 / 0.0048 / 0.0133 |
-| [sympy__sympy-21596](https://github.com/sympy/sympy/pull/21596) | sympy/sympy | SymPy: intersecting a complex image set with the real numbers gives wrong membership answers. | 4 | none | ✗ / ✗ / ✗ | 0.00 / 0.50 / 0.00 | 0.0038 / 0.0057 / 0.0072 |
-| [django__django-14672](https://github.com/django/django/pull/14672) | django/django | Django: a many-to-many relation whose through_fields is a list cannot be hashed, so the model checks crash. | 1 | TF-IDF, embeddings | ✓ / ✓ / ✓ | 1.00 / 1.00 / 1.00 | 0.0013 / 0.0012 / 0.0011 |
-| [django__django-13128](https://github.com/django/django/pull/13128) | django/django | Django ORM: subtracting two datetime fields in a query fails unless it is wrapped in an ExpressionWrapper. | 3 | embeddings | ✓ / ✓ / ✓ | 0.33 / 0.67 / 0.33 | 0.0052 / 0.0053 / 0.0043 |
-| [django__django-15569](https://github.com/django/django/pull/15569) | django/django | Django ORM: unregistering a lookup does not clear the lookup cache, so the removed lookup still works. | 1 | embeddings | ✓ / ✓ / ✗ | 1.00 / 1.00 / 0.00 | 0.0008 / 0.0009 / 0.0039 |
-| [django__django-15554](https://github.com/django/django/pull/15554) | django/django | Django ORM: two FilteredRelations with different filters on the same relation collapse into one join, so one filter is ignored. | 2 | none | ✓ / ✓ / ✓ | 0.50 / 0.50 / 0.50 | 0.0059 / 0.0063 / 0.0075 |
-| [sphinx-doc__sphinx-8548](https://github.com/sphinx-doc/sphinx/pull/8548) | sphinx-doc/sphinx | Sphinx autodoc: the inherited-members option does not document attributes inherited from a base class. | 7 | none | ✗ / ✗ / ✗ | 0.57 / 0.57 / 0.57 | 0.0054 / 0.0097 / 0.0069 |
-| [django__django-11820](https://github.com/django/django/pull/11820) | django/django | Django: the model check wrongly reports error E015 when Meta.ordering uses the pk of a related field. | 1 | none | ✗ / ✗ / ✗ | 1.00 / 1.00 / 1.00 | 0.0017 / 0.0019 / 0.0024 |
-| [django__django-11740](https://github.com/django/django/pull/11740) | django/django | Django migrations: changing a UUIDField into a ForeignKey does not add a dependency on the other app's migration. | 1 | none | ✓ / ✓ / ✓ | 1.00 / 1.00 / 1.00 | 0.0062 / 0.0039 / 0.0034 |
-| [sphinx-doc__sphinx-7748](https://github.com/sphinx-doc/sphinx/pull/7748) | sphinx-doc/sphinx | Sphinx autodoc: for overloaded methods, only the first signature in the docstring is picked up. | 2 | embeddings | ✗ / ✗ / ✗ | 1.00 / 1.00 / 1.00 | 0.0101 / 0.0136 / 0.0093 |
-| [django__django-13794](https://github.com/django/django/pull/13794) | django/django | Django templates: the add filter returns an empty string when it joins a string with a lazy translated string. | 1 | none | ✗ / ✗ / ✗ | 0.00 / 0.00 / 0.00 | 0.0033 / 0.0030 / 0.0026 |
-| [django__django-15930](https://github.com/django/django/pull/15930) | django/django | Django ORM: Case and When with a negated empty pk__in filter produce invalid SQL and crash. | 1 | none | ✓ / ✓ / ✓ | 1.00 / 0.00 / 1.00 | 0.0028 / 0.0027 / 0.0056 |
-| [matplotlib__matplotlib-20676](https://github.com/matplotlib/matplotlib/pull/20676) | matplotlib/matplotlib | Matplotlib: the interactive SpanSelector forces the axes limits to include 0. | 2 | none | ✗ / ✗ / ✗ | 0.00 / 0.00 / 0.00 | 0.0065 / 0.0066 / 0.0068 |
-| [django__django-15103](https://github.com/django/django/pull/15103) | django/django | Django templates: make the element_id argument of the json_script filter optional. | 2 | none | ✓ / ✓ / ✓ | 1.00 / 1.00 / 1.00 | 0.0017 / 0.0020 / 0.0014 |
-| [django__django-13346](https://github.com/django/django/pull/13346) | django/django | Django ORM: an __in lookup on a JSONField key returns no rows on MySQL, Oracle and SQLite. | 1 | none | ✓ / ✓ / ✓ | 1.00 / 1.00 / 1.00 | 0.0033 / 0.0053 / 0.0051 |
-| [pydata__xarray-7229](https://github.com/pydata/xarray/pull/7229) | pydata/xarray | xarray: xr.where with keep_attrs=True overwrites the coordinates' attributes with the variable's attributes. | 1 | none | ✗ / ✗ / ✗ | 1.00 / 1.00 / 0.00 | 0.0058 / 0.0059 / 0.0082 |
-| [django__django-13809](https://github.com/django/django/pull/13809) | django/django | Django: add a --skip-checks option to the runserver command. | 2 | embeddings | ✓ / ✓ / ✓ | 1.00 / 1.00 / 1.00 | 0.0035 / 0.0026 / 0.0034 |
-| [django__django-11066](https://github.com/django/django/pull/11066) | django/django | Django: renaming a content type in a migration saves it to the default database instead of the one being migrated. | 1 | TF-IDF | ✓ / ✓ / ✓ | 1.00 / 1.00 / 1.00 | 0.0008 / 0.0009 / 0.0008 |
-| [django__django-14559](https://github.com/django/django/pull/14559) | django/django | Django ORM: make bulk_update() return the number of rows matched, as update() does. | 1 | none | ✓ / ✓ / ✓ | 1.00 / 1.00 / 1.00 | 0.0017 / 0.0016 / 0.0021 |
-| [matplotlib__matplotlib-23314](https://github.com/matplotlib/matplotlib/pull/23314) | matplotlib/matplotlib | Matplotlib: set_visible(False) has no effect on 3D axes. | 1 | none | ✓ / ✓ / ✓ | 1.00 / 1.00 / 1.00 | 0.0031 / 0.0023 / 0.0015 |
-| [django__django-14007](https://github.com/django/django/pull/14007) | django/django | Django ORM: database converters such as from_db_value are not applied to primary keys returned after an insert. | 7 | none | ✓ / ✓ / ✓ | 1.00 / 1.00 / 1.00 | 0.0035 / 0.0042 / 0.0028 |
-| [django__django-15022](https://github.com/django/django/pull/15022) | django/django | Django admin: a changelist search with several words adds one SQL join per word, which makes the query very slow. | 1 | none | ✗ / ✗ / ✗ | 1.00 / 1.00 / 1.00 | 0.0045 / 0.0043 / 0.0042 |
-| [django__django-13297](https://github.com/django/django/pull/13297) | django/django | Django: TemplateView passes URL arguments as lazy objects, which crash when used in a database filter. | 1 | none | ✗ / ✓ / ✗ | 0.00 / 0.00 / 0.00 | 0.0060 / 0.0076 / 0.0065 |
-| [pytest-dev__pytest-10356](https://github.com/pytest-dev/pytest/pull/10356) | pytest-dev/pytest | pytest: a class that inherits from two marked base classes keeps only one base class's markers. | 2 | embeddings | ✗ / ✗ / ✗ | 0.50 / 1.00 / 0.50 | 0.0036 / 0.0046 / 0.0035 |
-| [django__django-16333](https://github.com/django/django/pull/16333) | django/django | Django auth: UserCreationForm does not save the data of many-to-many form fields. | 1 | embeddings | ✓ / ✓ / ✓ | 1.00 / 0.00 / 0.00 | 0.0019 / 0.0011 / 0.0018 |
+| Task | Project | Real-world problem | Golden functions | Golden in a list | Resolved (B / T / E) | Recall (B / T / E) | Scope recall (B / T / E) | Cost USD (B / T / E) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| [sphinx-doc__sphinx-9591](https://github.com/sphinx-doc/sphinx/pull/9591) | sphinx-doc/sphinx | Sphinx docs: the type in a property's annotation is not turned into a link to that type's documentation. | 1 | none | ✓ / ✓ / ✓ | 1.00 / 1.00 / 1.00 | 1.00 / 1.00 / 1.00 | 0.0016 / 0.0030 / 0.0027 |
+| [django__django-13810](https://github.com/django/django/pull/13810) | django/django | Django: a middleware that opts out with MiddlewareNotUsed leaves the request handler in a broken state under ASGI. | 1 | none | ✓ / ✓ / ✓ | 1.00 / 1.00 / 1.00 | 1.00 / 1.00 / 1.00 | 0.0019 / 0.0052 / 0.0022 |
+| [sympy__sympy-13091](https://github.com/sympy/sympy/pull/13091) | sympy/sympy | SymPy: comparing a SymPy object with an unknown type returns False instead of NotImplemented, so the other object never gets to compare. | 1 | TF-IDF | ✗ / ✓ / ✗ | 0.00 / 0.00 / 0.00 | 0.00 / 0.00 / 1.00 | 0.0026 / 0.0075 / 0.0053 |
+| [django__django-15629](https://github.com/django/django/pull/15629) | django/django | Django: a primary key's db_collation is not copied to the foreign keys that point at it, which breaks foreign-key constraints on MySQL. | 5 | embeddings | ✗ / ✗ / ✗ | 0.60 / 0.40 / 0.60 | 0.60 / 0.60 / 0.60 | 0.0056 / 0.0091 / 0.0034 |
+| [psf__requests-2931](https://github.com/psf/requests/pull/2931) | psf/requests | Requests: sending a binary request body fails since version 2.9, because the body is converted to text first. | 1 | embeddings | ✓ / ✓ / ✓ | 1.00 / 1.00 / 1.00 | 1.00 / 1.00 / 1.00 | 0.0028 / 0.0030 / 0.0021 |
+| [django__django-16950](https://github.com/django/django/pull/16950) | django/django | Django admin: saving a model with inline forms ignores a UUIDField's default value. | 1 | none | ✓ / ✓ / ✓ | 0.00 / 0.00 / 1.00 | 1.00 / 1.00 / 1.00 | 0.0078 / 0.0048 / 0.0133 |
+| [sympy__sympy-21596](https://github.com/sympy/sympy/pull/21596) | sympy/sympy | SymPy: intersecting a complex image set with the real numbers gives wrong membership answers. | 4 | none | ✗ / ✗ / ✗ | 0.00 / 0.50 / 0.00 | 0.75 / 0.75 / 0.25 | 0.0038 / 0.0057 / 0.0072 |
+| [django__django-14672](https://github.com/django/django/pull/14672) | django/django | Django: a many-to-many relation whose through_fields is a list cannot be hashed, so the model checks crash. | 1 | TF-IDF, embeddings | ✓ / ✓ / ✓ | 1.00 / 1.00 / 1.00 | 1.00 / 1.00 / 1.00 | 0.0013 / 0.0012 / 0.0011 |
+| [django__django-13128](https://github.com/django/django/pull/13128) | django/django | Django ORM: subtracting two datetime fields in a query fails unless it is wrapped in an ExpressionWrapper. | 3 | embeddings | ✓ / ✓ / ✓ | 0.33 / 0.67 / 0.33 | 0.33 / 1.00 / 0.67 | 0.0052 / 0.0053 / 0.0043 |
+| [django__django-15569](https://github.com/django/django/pull/15569) | django/django | Django ORM: unregistering a lookup does not clear the lookup cache, so the removed lookup still works. | 1 | embeddings | ✓ / ✓ / ✗ | 1.00 / 1.00 / 0.00 | 1.00 / 1.00 / 0.00 | 0.0008 / 0.0009 / 0.0039 |
+| [django__django-15554](https://github.com/django/django/pull/15554) | django/django | Django ORM: two FilteredRelations with different filters on the same relation collapse into one join, so one filter is ignored. | 2 | none | ✓ / ✓ / ✓ | 0.50 / 0.50 / 0.50 | 0.50 / 0.50 / 0.50 | 0.0059 / 0.0063 / 0.0075 |
+| [sphinx-doc__sphinx-8548](https://github.com/sphinx-doc/sphinx/pull/8548) | sphinx-doc/sphinx | Sphinx autodoc: the inherited-members option does not document attributes inherited from a base class. | 7 | none | ✗ / ✗ / ✗ | 0.57 / 0.57 / 0.57 | 0.57 / 0.57 / 0.57 | 0.0054 / 0.0097 / 0.0069 |
+| [django__django-11820](https://github.com/django/django/pull/11820) | django/django | Django: the model check wrongly reports error E015 when Meta.ordering uses the pk of a related field. | 1 | none | ✗ / ✗ / ✗ | 1.00 / 1.00 / 1.00 | 1.00 / 1.00 / 1.00 | 0.0017 / 0.0019 / 0.0024 |
+| [django__django-11740](https://github.com/django/django/pull/11740) | django/django | Django migrations: changing a UUIDField into a ForeignKey does not add a dependency on the other app's migration. | 1 | none | ✓ / ✓ / ✓ | 1.00 / 1.00 / 1.00 | 1.00 / 1.00 / 1.00 | 0.0062 / 0.0039 / 0.0034 |
+| [sphinx-doc__sphinx-7748](https://github.com/sphinx-doc/sphinx/pull/7748) | sphinx-doc/sphinx | Sphinx autodoc: for overloaded methods, only the first signature in the docstring is picked up. | 2 | embeddings | ✗ / ✗ / ✗ | 1.00 / 1.00 / 1.00 | 1.00 / 1.00 / 1.00 | 0.0101 / 0.0136 / 0.0093 |
+| [django__django-13794](https://github.com/django/django/pull/13794) | django/django | Django templates: the add filter returns an empty string when it joins a string with a lazy translated string. | 1 | none | ✗ / ✗ / ✗ | 0.00 / 0.00 / 0.00 | 0.00 / 0.00 / 0.00 | 0.0033 / 0.0030 / 0.0026 |
+| [django__django-15930](https://github.com/django/django/pull/15930) | django/django | Django ORM: Case and When with a negated empty pk__in filter produce invalid SQL and crash. | 1 | none | ✓ / ✓ / ✓ | 1.00 / 0.00 / 1.00 | 1.00 / 1.00 / 1.00 | 0.0028 / 0.0027 / 0.0056 |
+| [matplotlib__matplotlib-20676](https://github.com/matplotlib/matplotlib/pull/20676) | matplotlib/matplotlib | Matplotlib: the interactive SpanSelector forces the axes limits to include 0. | 2 | none | ✗ / ✗ / ✗ | 0.00 / 0.00 / 0.00 | 0.00 / 0.00 / 0.00 | 0.0065 / 0.0066 / 0.0068 |
+| [django__django-15103](https://github.com/django/django/pull/15103) | django/django | Django templates: make the element_id argument of the json_script filter optional. | 2 | none | ✓ / ✓ / ✓ | 1.00 / 1.00 / 1.00 | 1.00 / 1.00 / 1.00 | 0.0017 / 0.0020 / 0.0014 |
+| [django__django-13346](https://github.com/django/django/pull/13346) | django/django | Django ORM: an __in lookup on a JSONField key returns no rows on MySQL, Oracle and SQLite. | 1 | none | ✓ / ✓ / ✓ | 1.00 / 1.00 / 1.00 | 1.00 / 1.00 / 1.00 | 0.0033 / 0.0053 / 0.0051 |
+| [pydata__xarray-7229](https://github.com/pydata/xarray/pull/7229) | pydata/xarray | xarray: xr.where with keep_attrs=True overwrites the coordinates' attributes with the variable's attributes. | 1 | none | ✗ / ✗ / ✗ | 1.00 / 1.00 / 0.00 | 1.00 / 1.00 / 1.00 | 0.0058 / 0.0059 / 0.0082 |
+| [django__django-13809](https://github.com/django/django/pull/13809) | django/django | Django: add a --skip-checks option to the runserver command. | 2 | embeddings | ✓ / ✓ / ✓ | 1.00 / 1.00 / 1.00 | 1.00 / 1.00 / 1.00 | 0.0035 / 0.0026 / 0.0034 |
+| [django__django-11066](https://github.com/django/django/pull/11066) | django/django | Django: renaming a content type in a migration saves it to the default database instead of the one being migrated. | 1 | TF-IDF | ✓ / ✓ / ✓ | 1.00 / 1.00 / 1.00 | 1.00 / 1.00 / 1.00 | 0.0008 / 0.0009 / 0.0008 |
+| [django__django-14559](https://github.com/django/django/pull/14559) | django/django | Django ORM: make bulk_update() return the number of rows matched, as update() does. | 1 | none | ✓ / ✓ / ✓ | 1.00 / 1.00 / 1.00 | 1.00 / 1.00 / 1.00 | 0.0017 / 0.0016 / 0.0021 |
+| [matplotlib__matplotlib-23314](https://github.com/matplotlib/matplotlib/pull/23314) | matplotlib/matplotlib | Matplotlib: set_visible(False) has no effect on 3D axes. | 1 | none | ✓ / ✓ / ✓ | 1.00 / 1.00 / 1.00 | 1.00 / 1.00 / 1.00 | 0.0031 / 0.0023 / 0.0015 |
+| [django__django-14007](https://github.com/django/django/pull/14007) | django/django | Django ORM: database converters such as from_db_value are not applied to primary keys returned after an insert. | 7 | none | ✓ / ✓ / ✓ | 1.00 / 1.00 / 1.00 | 1.00 / 1.00 / 1.00 | 0.0035 / 0.0042 / 0.0028 |
+| [django__django-15022](https://github.com/django/django/pull/15022) | django/django | Django admin: a changelist search with several words adds one SQL join per word, which makes the query very slow. | 1 | none | ✗ / ✗ / ✗ | 1.00 / 1.00 / 1.00 | 1.00 / 1.00 / 1.00 | 0.0045 / 0.0043 / 0.0042 |
+| [django__django-13297](https://github.com/django/django/pull/13297) | django/django | Django: TemplateView passes URL arguments as lazy objects, which crash when used in a database filter. | 1 | none | ✗ / ✓ / ✗ | 0.00 / 0.00 / 0.00 | 0.00 / 0.00 / 0.00 | 0.0060 / 0.0076 / 0.0065 |
+| [pytest-dev__pytest-10356](https://github.com/pytest-dev/pytest/pull/10356) | pytest-dev/pytest | pytest: a class that inherits from two marked base classes keeps only one base class's markers. | 2 | embeddings | ✗ / ✗ / ✗ | 0.50 / 1.00 / 0.50 | 1.00 / 1.00 / 1.00 | 0.0036 / 0.0046 / 0.0035 |
+| [django__django-16333](https://github.com/django/django/pull/16333) | django/django | Django auth: UserCreationForm does not save the data of many-to-many form fields. | 1 | embeddings | ✓ / ✓ / ✓ | 1.00 / 0.00 / 0.00 | 1.00 / 1.00 / 1.00 | 0.0019 / 0.0011 / 0.0018 |
 
 <!-- analysis:end -->

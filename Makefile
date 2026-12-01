@@ -1,4 +1,4 @@
-.PHONY: setup lint fmt test test-integration test-host smoke run status grade check-images eval lists report tasks blocks derived-blocks datasets
+.PHONY: setup lint fmt test test-integration test-host smoke run status grade check-images eval lists scope report tasks blocks derived-blocks datasets
 
 VARIANT ?= baseline
 # First recipe line of a target that needs RUN: stops make, before any command, when RUN is empty.
@@ -72,6 +72,11 @@ eval:
 lists:
 	$(need-run)
 	uv run --no-sync python -m eval.lists --run-dir runs/$(RUN) $(if $(LIST),--list $(LIST))
+
+# Any machine with the task clones (GitHub): scope recall (E14) of a final run's patches into
+# results/scope.csv, from its committed preds.json; without RUN, of every run in results/reuse.csv.
+scope:
+	uv run --no-sync python -m eval.scope $(if $(RUN),--run-dir runs/$(RUN))
 
 report:
 	uv run --no-sync python -m eval.report

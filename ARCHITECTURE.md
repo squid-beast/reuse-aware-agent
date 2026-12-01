@@ -15,11 +15,11 @@ A research harness. For each selected SWE-bench Verified task, a coding agent ge
 ```
 integrations/  env check (PR 1); LLM adapter: timing, tokens, cost, retries, spend cap, cache (PR 2); mini-swe-agent model class, runner, grader and image gold check (PR 7)
 index/         function index and top-5 retrieval (PR 4)
-eval/          make report (PR 1); golden reuse sets (PR 3); metrics (PR 6)
+eval/          make report (PR 1); golden reuse sets (PR 3); metrics (PR 6); scope recall (E14)
 data/          selected tasks and golden sets (PR 3), and the planned subsets' tasks files tasks-{e05,r01,r02}.json, the first 10, 5 and 2 tasks (PR 8); top-5 blocks per retriever in data/blocks/ (PR 5), and the planted (E05) and oracle lists built from the embedding list (PR 8); variant datasets (PR 5), written to data/datasets/, not committed; images.json, the gold-checked task images (committed); the harness rows in data/datasets/harness/ (PR 7)
 config/        mini.yaml: mini-swe-agent's swebench.yaml with the PR 7 changes, the one config of every variant (PR 7)
 runs/          one folder per run id, at any depth (calls.jsonl, unpriced.jsonl and the run files; manifest.json per run, which the runner writes and the grader adds its record to; grades/ with one harness report); the spend cap is cost_usd over every runs/**/calls.jsonl plus estimate_usd over every runs/**/unpriced.jsonl; runs/**/raw/, the trajectories runs/**/*.traj.json (they hold the full problem_statement) and logs runs/**/*.log (mini-swe-agent's minisweagent.log holds tracebacks with host paths) and runs/runner.lock are not committed
-results/       runs.csv (17 columns, one row per task per run), reuse.csv (PR 6), lists.csv (which listed functions each run's patches call, PR 8), LOG.md
+results/       runs.csv (17 columns, one row per task per run), reuse.csv (PR 6), lists.csv (which listed functions each run's patches call, PR 8), scope.csv (the golden functions each run's patches call in the functions they edit, E14), LOG.md
 reports/       test-status.json (committed); junit*.xml (generated, not committed)
 docs/          ADRs, test cases, the host runbook
 paper/         PAPER.md, claims.md
@@ -63,6 +63,7 @@ select → index → retrieve → datasets → [later, on the x86_64 host] run �
 | `make check-images` | pulls each missing task image once, grades the gold patches and writes `data/images.json` (committed); x86_64 host only | 7 |
 | `make eval` | `RUN=<id>`, optional `TASKS=<the tasks file it ran>`: appends a final, graded run's rows to `results/runs.csv` and `results/reuse.csv` once, or nothing; refuses a stopped, ungraded or rerun folder, a run over other tasks than `data/tasks.json` or task entries other than the ones it ran with, and one whose config, code, limits, versions, workers, model, images, task entries or grading differ from a run already in `results/`; on the x86_64 host, where the trajectories are; clones the task repos into `.cache/repos` (GitHub) | 7 |
 | `make lists` | `RUN=<id>`, optional `LIST=<list>` (a baseline run needs one): which functions of the list each of a final run's patches calls, read as reuse recall reads calls, into `results/lists.csv`, replacing that run and list's rows; from the committed `preds.json` and `data/blocks/`, on any machine with the task clones (GitHub) | 8 |
+| `make scope` | optional `RUN=<id>`: scope recall of a final run's patches, or of every run in `results/reuse.csv`, into `results/scope.csv`, replacing those runs' rows: the golden functions each patch calls anywhere in the functions it edits, read as reuse recall reads calls, same-class aliases resolved; from the committed `preds.json`, on any machine with the task clones (GitHub) | E14 |
 | `make report` | rebuilds the generated blocks offline | 1, extended in 6 and 8 |
 | `make tasks` | seeded task selection into `data/tasks.json`, written only when all 30 are found (an early stop exits non-zero and leaves the file as it was); needs GitHub and Hugging Face; resumes from `.cache/golden` | 3 |
 | `make blocks` | indexes each task at `base_commit`, saves the top 5 of both retrievers to `data/blocks/` (only once every task is done), then writes the datasets as `make datasets` does; needs GitHub, Hugging Face and the `embeddings` group; caches vectors in `.cache/emb` | 5 |

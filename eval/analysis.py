@@ -2,10 +2,11 @@
 
 The pre-registered checks E01 to E05, the abstract's headline sentence, paired tests against the
 baseline, the cost, reuse and list uptake of every run, the exploratory oracle list, the second
-baseline, R01's run-to-run spread, R02's fresh-clone run, and one row per task with the real
-problem behind it; also the two sentences with numbers in the paper's Discussion. Every number
-comes from results/runs.csv and results/reuse.csv (written by `make eval`), results/lists.csv
-(written by `make lists`), data/tasks.json and data/blocks/*.json; data/task_notes.json holds
+baseline, R01's run-to-run spread, R02's fresh-clone run, E14's scope recall, and one row per
+task with the real problem behind it; also the two sentences with numbers in the paper's
+Discussion. Every number comes from results/runs.csv and results/reuse.csv (written by `make
+eval`), results/lists.csv (written by `make lists`), results/scope.csv (written by `make scope`),
+data/tasks.json and data/blocks/*.json; data/task_notes.json holds
 the plain-language problem lines, and the worked examples quote the committed
 runs/*/preds.json and manifest.json.
 """
@@ -58,6 +59,7 @@ BLOCKS = Path("data/blocks")
 RUNS_CSV = Path("results/runs.csv")
 REUSE_CSV = Path("results/reuse.csv")
 LISTS_CSV = Path("results/lists.csv")
+SCOPE_CSV = Path("results/scope.csv")
 HEADLINE_BLANK = (
     "Reuse recall went from [x] to [y] and near-duplicates from [a] to [b], while the resolved "
     "rate went from [c] to [d], at [e] extra tokens and [f] USD per task."
@@ -86,14 +88,20 @@ class Inputs:
     others: dict[str, dict[str, dict[str, str]]] = field(default_factory=dict)
     # The tasks E05's planted list covers (data/blocks/planted.json), when it exists.
     planted: tuple[str, ...] = ()
+    # The rows of results/scope.csv, when it exists, by (run_id, task_id); the joined rows of
+    # `runs` and `others` carry their scope_hits and scope_recall ("" without a row).
+    scope: dict[tuple[str, str], dict[str, str]] = field(default_factory=dict)
 
 
 def load(root: Path) -> Inputs:
     """Read the analysis inputs under `root`.
 
     Raises ValueError when data/task_notes.json does not hold one line for each task of
-    data/tasks.json and no other, or when a compared run lists a task twice, a task outside
-    data/tasks.json, another variant than its own, or a task with no reuse.csv row.
+    data/tasks.json and no other, when a compared run lists a task twice, a task outside
+    data/tasks.json, another variant than its own, or a task with no reuse.csv row, or when a
+    results/scope.csv row repeats, has no reuse.csv row with its variant and golden size, has a
+    value where that row has none or the other way round, or counts fewer golden functions
+    called than reuse recall: scope recall reads every patch and every call reuse recall reads.
     """
     tasks = json.loads((root / TASKS).read_text(encoding="utf-8"))["tasks"]
     ids = [t["instance_id"] for t in tasks]
@@ -112,6 +120,24 @@ def load(root: Path) -> Inputs:
         for v in LISTS
     }
     reuse = {(r["run_id"], r["task_id"]): r for r in _rows(root / REUSE_CSV)}
+    scope: dict[tuple[str, str], dict[str, str]] = {}
+    for row in _rows(root / SCOPE_CSV) if (root / SCOPE_CSV).exists() else []:
+        key = (row["run_id"], row["task_id"])
+        r = reuse.get(key, {})
+        if key in scope or [r.get(c) for c in ("variant", "golden_size")] != [
+            row["variant"],
+            row["golden_size"],
+        ]:
+            raise ValueError(f"{SCOPE_CSV}: {key} repeats or is not its {REUSE_CSV} row")
+        hits = (row["scope_hits"], r["reuse_hits"])
+        # Both read a patch alike, so neither can read one the other could not.
+        if (hits[0] == "") != (hits[1] == ""):
+            raise ValueError(
+                f"{SCOPE_CSV}: {key} read a patch {REUSE_CSV} did not, or not one it did"
+            )
+        if "" not in hits and int(hits[0]) < int(hits[1]):
+            raise ValueError(f"{SCOPE_CSV}: {key} counts fewer golden calls than reuse recall")
+        scope[key] = row
     by_run = {run_id: role for role, run_id in RUNS.items()}
     runs: dict[str, dict[str, dict[str, str]]] = {}
     others: dict[str, dict[str, dict[str, str]]] = {}
@@ -131,7 +157,8 @@ def load(root: Path) -> Inputs:
             raise ValueError(f"{RUNS_CSV}: {key} is not a task of {TASKS} on {variant} with reuse")
         if task in group:
             raise ValueError(f"{RUNS_CSV}: {key} appears more than once")
-        group[task] = {**row, **reuse[key]}
+        cells = {c: scope[key][c] if key in scope else "" for c in ("scope_hits", "scope_recall")}
+        group[task] = {**row, **reuse[key], **cells}
     lists = tuple(_rows(root / LISTS_CSV)) if (root / LISTS_CSV).exists() else ()
     block = root / BLOCKS / "planted.json"
     planted = (
@@ -139,18 +166,20 @@ def load(root: Path) -> Inputs:
         if block.exists()
         else ()
     )
-    return Inputs(tasks, notes, shown, runs, lists, others, planted)
+    return Inputs(tasks, notes, shown, runs, lists, others, planted, scope)
 
 
 def checks(inputs: Inputs) -> dict[str, str]:
-    """Return the statuses of E01 to E05, R01 and R02 that the runs can settle.
+    """Return the statuses of E01 to E05, E14, R01 and R02 that the runs can settle.
 
     E01 to E04 wait until the baseline run and the judged run each have every task, all graded,
     so their rows in docs/test-cases.md read "not run" until then. E03 is not testable when both
     runs write no near-duplicate, since its rule asks for fewer than the baseline. E05 waits for
     planted-v1, graded, and its list rows: it fails on any call to a planted function, and is not
-    testable when a patch could not be read. R01 passes once each of its variants has R01_RUNS
-    runs on the same tasks, all graded; R02 once its run is in results/, graded.
+    testable when a patch could not be read. E14, exploratory, passes once every task of every
+    run here has a results/scope.csv row, with a scope recall wherever reuse recall has one. R01
+    passes once each of its variants has R01_RUNS runs on the same tasks, all graded; R02 once
+    its run is in results/, graded.
     """
     out: dict[str, str] = {}
     if _ready(inputs):
@@ -174,6 +203,11 @@ def checks(inputs: Inputs) -> dict[str, str]:
             out["E05"] = "fail"
         else:
             out["E05"] = NOT_TESTABLE if planted["unread"] else "pass"
+    if (rows := _all_rows(inputs)) and all(
+        key in inputs.scope and (r["reuse_recall"] == "" or r.get("scope_recall", "") != "")
+        for key, r in rows
+    ):
+        out["E14"] = "pass"
     if _spread(inputs):
         out["R01"] = "pass"
     if (r02 := inputs.others.get(R02_RUN)) and _graded(r02):
@@ -267,6 +301,8 @@ def render(inputs: Inputs) -> str:
         _oracle(inputs, s),
         "## Second baseline",
         _second_baseline(inputs, s),
+        "## E14: scope recall (exploratory)",
+        _scope(inputs),
         "## R01: run-to-run spread",
         _spread_table(inputs),
         "## R02: a fresh clone",
@@ -290,21 +326,21 @@ def exact_p(a: int, b: int) -> float:
     return min(1.0, 2 * tail / 2 ** (a + b))
 
 
-def paired(inputs: Inputs, variant: str) -> dict[str, float] | None:
+def paired(inputs: Inputs, variant: str, column: str = "reuse_recall") -> dict[str, float] | None:
     """Return `variant` against the baseline on `variant`'s tasks; None until both are graded there.
 
-    tasks counts them; up, down and same count the tasks whose reuse recall went up, down or
-    stayed (a task with no recall in either run is left out), recall_p is their sign test; both,
-    only_base, only_run and neither count the tasks each resolved, resolved_p is the exact
-    McNemar test.
+    tasks counts them; up, down and same count the tasks whose recall (`column`: reuse_recall or
+    scope_recall) went up, down or stayed (a task with no recall in either run is left out),
+    recall_p is their sign test; both, only_base, only_run and neither count the tasks each
+    resolved, resolved_p is the exact McNemar test.
     """
     b, v = inputs.runs.get("baseline", {}), inputs.runs.get(variant, {})
     if not v or not set(v) <= set(b) or not _graded(v) or not _graded({t: b[t] for t in v}):
         return None
     pairs = [
-        (float(b[t]["reuse_recall"]), float(v[t]["reuse_recall"]))
+        (float(b[t][column]), float(v[t][column]))
         for t in v
-        if b[t]["reuse_recall"] != "" and v[t]["reuse_recall"] != ""
+        if b[t].get(column, "") != "" and v[t].get(column, "") != ""
     ]
     up, down = sum(y > x for x, y in pairs), sum(y < x for x, y in pairs)
     won = Counter((b[t]["outcome"] == "resolved", v[t]["outcome"] == "resolved") for t in v)
@@ -325,6 +361,13 @@ def paired(inputs: Inputs, variant: str) -> dict[str, float] | None:
 def _ready(inputs: Inputs, variants: tuple[str, ...] = ("baseline", JUDGED)) -> bool:
     n = len(inputs.tasks)
     return all(len(rows := inputs.runs.get(v, {})) == n and _graded(rows) for v in variants)
+
+
+def _all_rows(inputs: Inputs) -> list[tuple[tuple[str, str], dict[str, str]]]:
+    # Every joined row of every run the analysis reads (the roles', R01's and R02's), by
+    # (run_id, task_id).
+    groups = [*((RUNS[v], rows) for v, rows in inputs.runs.items()), *inputs.others.items()]
+    return [((run_id, t), r) for run_id, rows in groups for t, r in rows.items()]
 
 
 def _graded(rows: dict[str, dict[str, str]]) -> bool:
@@ -791,6 +834,66 @@ def _second_baseline(inputs: Inputs, s: dict[str, dict]) -> str:
     )
 
 
+def _scope(inputs: Inputs) -> str:
+    note = (
+        "Scope recall was defined after v1's results, so E14 is exploratory; it was pre-registered "
+        "before any round-2 run ([test cases](test-cases.md#round-2-pre-registered-before-any-run))"
+        ". It counts the golden functions a patch calls anywhere in the functions it edits, read "
+        "after the patch, plus the calls on its added lines outside any function. A function the "
+        "patch adds counts as edited. A class that binds an attribute to one of its own methods "
+        "(`self.save_m2m = self._save_m2m`) makes the two names one function: a call of the "
+        "attribute on `self` calls the method, and a call of the method calls a golden name the "
+        "attribute holds. The golden set, the library files and the filters are reuse recall's, "
+        "so scope recall is never the lower. `make scope` reads the committed patches into "
+        "`results/scope.csv`; a patch the recall code cannot read would keep its cell empty, as in "
+        "`results/reuse.csv`."
+    )
+    if checks(inputs).get("E14") != "pass":
+        return f"{note}\n\n{NA}"
+    groups = [(RUNS[v], inputs.runs[v]) for v in RUNS if v in inputs.runs]
+    rows = []
+    for run_id, tasks in [*groups, *sorted(inputs.others.items())]:
+        rs = list(tasks.values())
+        higher = sum(
+            "" not in (r["reuse_recall"], r["scope_recall"])
+            and float(r["scope_recall"]) > float(r["reuse_recall"])
+            for r in rs
+        )
+        rows.append(
+            (
+                f"`{run_id}`",
+                str(len(rs)),
+                _f(_mean(rs, "reuse_recall"), ".2f"),
+                _f(_mean(rs, "scope_recall"), ".2f"),
+                f"{_sum(rs, 'reuse_hits'):.0f} / {_sum(rs, 'scope_hits'):.0f} of "
+                f"{_sum(rs, 'golden_size'):.0f}",
+                str(higher),
+            )
+        )
+    header = (
+        "Run",
+        "Tasks",
+        "Mean reuse recall",
+        "Mean scope recall",
+        "Golden functions called, reuse / scope",
+        "Tasks where scope recall is higher",
+    )
+    tests = []
+    for v in RUNS:
+        if v != "baseline" and (p := paired(inputs, v, "scope_recall")) is not None:
+            updown = " / ".join(f"{p[k]:.0f}" for k in ("up", "down", "same"))
+            tests.append((f"`{RUNS[v]}`", f"{p['tasks']:.0f}", updown, f"{p['recall_p']:.3f}"))
+    paired_note = (
+        f"Each run against `{RUNS['baseline']}` on the run's own tasks, as in "
+        "[Paired tests](#paired-tests), with scope recall in place of reuse recall. E02 keeps its "
+        "verdict, which reads reuse recall."
+    )
+    paired_header = ("Run", "Tasks", "Scope recall up / down / same", "Sign test p")
+    return "\n\n".join(
+        [note, table(header, rows), paired_note, table(paired_header, tests) if tests else NA]
+    )
+
+
 def spread_line(inputs: Inputs, claims: list[Claim] | None = None) -> str:
     """Return R01's spread in one sentence for the README, "" until R01's runs are all in.
 
@@ -934,9 +1037,12 @@ def examples(root: Path, inputs: Inputs) -> str:
         for v, rows in (("baseline", b), (JUDGED, j)):
             row, called = rows[iid], calls.get((RUNS[v], iid), "")
             patch = (preds[v][iid].get("model_patch") or "").rstrip()
+            scope = row.get("scope_recall", "")
+            scope = f", scope recall {_num(scope, '.2f')}" if scope else ""
             lines += [
                 f"`{RUNS[v]}`: {row['outcome'].replace('_', ' ')}, reuse recall "
-                f"{_num(row['reuse_recall'], '.2f')}, exit status {exits[v][iid]['exit_status']}; "
+                f"{_num(row['reuse_recall'], '.2f')}{scope}, exit status "
+                f"{exits[v][iid]['exit_status']}; "
                 "listed functions its patch calls: "
                 f"{', '.join(f'`{q}`' for q in called.split(';') if q) or 'none'}.",
                 f"````diff\n{patch}\n````" if patch else "No patch.",
@@ -959,6 +1065,7 @@ def _task_table(inputs: Inputs) -> str:
         "Golden in a list",
         "Resolved (B / T / E)",
         "Recall (B / T / E)",
+        "Scope recall (B / T / E)",
         "Cost USD (B / T / E)",
     )
     order = ("baseline", "tfidf", "embeddings")
@@ -977,6 +1084,7 @@ def _task_table(inputs: Inputs) -> str:
                 ", ".join(listed) or "none",
                 _per_run(runs, lambda r: "✓" if r["outcome"] == "resolved" else "✗"),
                 _per_run(runs, lambda r: _num(r["reuse_recall"], ".2f")),
+                _per_run(runs, lambda r: _num(r.get("scope_recall", ""), ".2f")),
                 _per_run(runs, lambda r: _num(r["cost_usd"], ".4f")),
             )
         )

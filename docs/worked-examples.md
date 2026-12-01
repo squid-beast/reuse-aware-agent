@@ -9,6 +9,8 @@ How to read them, from the patches below. Reuse recall reads calls statically fr
 - **pydata__xarray-7229.** The list did not hold the golden `apply_ufunc`. The baseline added a new call to it; the run with the list changed the arguments of the existing call but not the line that names it, so its call does not count. Its new call to `duck_array_ops.where` matches the three listed methods named `where` by name only.
 - **django__django-16333.** The alias case. The human patch calls `self.save_m2m()`, which a model form binds to its method `_save_m2m`; the run with the list called `self._save_m2m()`, the same method under the name the list showed, and name-only matching counts it as a miss.
 
+Each run line also gives scope recall (E14, [analysis](analysis.md#e14-scope-recall-exploratory)), which reads calls anywhere in the functions a patch edits and resolves such aliases.
+
 <!-- examples:start -->
 
 ### [django__django-16950](https://github.com/django/django/pull/16950)
@@ -23,7 +25,7 @@ Golden set: `has_default`. The list `embeddings-v1` saw:
 4. `InlineModelAdmin.get_queryset(self, request)`
 5. `InlineModelAdminChecks._check_extra(self, obj)`
 
-`baseline-v1`: resolved, reuse recall 0.00, exit status Submitted; listed functions its patch calls: none.
+`baseline-v1`: resolved, reuse recall 0.00, scope recall 1.00, exit status Submitted; listed functions its patch calls: none.
 
 ````diff
 diff --git a/django/forms/models.py b/django/forms/models.py
@@ -58,7 +60,7 @@ index 3fa04b821f..7f1c9506eb 100644
          unique_check = [field for field in unique_check if field != self.fk.name]
 ````
 
-`embeddings-v1`: resolved, reuse recall 1.00, exit status Submitted; listed functions its patch calls: none.
+`embeddings-v1`: resolved, reuse recall 1.00, scope recall 1.00, exit status Submitted; listed functions its patch calls: none.
 
 ````diff
 diff --git a/django/forms/models.py b/django/forms/models.py
@@ -90,7 +92,7 @@ Golden set: `_clear_cached_lookups`. The list `embeddings-v1` saw:
 4. `RegisterLookupMixin.get_lookup(self, lookup_name)`
 5. `RegisterLookupMixin._get_lookup(cls, lookup_name)`
 
-`baseline-v1`: resolved, reuse recall 1.00, exit status Submitted; listed functions its patch calls: `RegisterLookupMixin._clear_cached_lookups`.
+`baseline-v1`: resolved, reuse recall 1.00, scope recall 1.00, exit status Submitted; listed functions its patch calls: `RegisterLookupMixin._clear_cached_lookups`.
 
 ````diff
 diff --git a/django/db/models/query_utils.py b/django/db/models/query_utils.py
@@ -107,7 +109,7 @@ index 0caa165e15..6917820604 100644
  def select_related_descend(field, restricted, requested, load_fields, reverse=False):
 ````
 
-`embeddings-v1`: no patch, reuse recall 0.00, exit status RepeatedFormatError; listed functions its patch calls: none.
+`embeddings-v1`: no patch, reuse recall 0.00, scope recall 0.00, exit status RepeatedFormatError; listed functions its patch calls: none.
 
 No patch.
 
@@ -123,7 +125,7 @@ Golden set: `apply_ufunc`. The list `embeddings-v1` saw:
 4. `GroupBy.where(self, cond, other=dtypes.NA) -> T_Xarray`
 5. `DataWithCoords.assign_attrs(self: T_DataWithCoords, *args: Any, **kwargs: Any) -> T_DataWithCoords`
 
-`baseline-v1`: unresolved, reuse recall 1.00, exit status Submitted; listed functions its patch calls: none.
+`baseline-v1`: unresolved, reuse recall 1.00, scope recall 1.00, exit status Submitted; listed functions its patch calls: none.
 
 ````diff
 diff --git a/xarray/core/computation.py b/xarray/core/computation.py
@@ -160,7 +162,7 @@ index 3f7e8f74..7bbb4f23 100644
      return apply_ufunc(
 ````
 
-`embeddings-v1`: unresolved, reuse recall 0.00, exit status Submitted; listed functions its patch calls: `where`, `DataWithCoords.where`, `GroupBy.where`.
+`embeddings-v1`: unresolved, reuse recall 0.00, scope recall 1.00, exit status Submitted; listed functions its patch calls: `where`, `DataWithCoords.where`, `GroupBy.where`.
 
 ````diff
 diff --git a/xarray/core/computation.py b/xarray/core/computation.py
@@ -209,7 +211,7 @@ Golden set: `save_m2m`. The list `embeddings-v1` saw:
 4. `BaseModelFormSet.save.<locals>.save_m2m()` (golden)
 5. `UserAdmin.get_form(self, request, obj=None, **kwargs)`
 
-`baseline-v1`: resolved, reuse recall 1.00, exit status Submitted; listed functions its patch calls: `BaseModelFormSet.save.<locals>.save_m2m`.
+`baseline-v1`: resolved, reuse recall 1.00, scope recall 1.00, exit status Submitted; listed functions its patch calls: `BaseModelFormSet.save.<locals>.save_m2m`.
 
 ````diff
 diff --git a/django/contrib/auth/forms.py b/django/contrib/auth/forms.py
@@ -224,7 +226,7 @@ index d73d1c8495..4c9a4f5556 100644
          return user
 ````
 
-`embeddings-v1`: resolved, reuse recall 0.00, exit status Submitted; listed functions its patch calls: `BaseModelForm._save_m2m`.
+`embeddings-v1`: resolved, reuse recall 0.00, scope recall 1.00, exit status Submitted; listed functions its patch calls: `BaseModelForm._save_m2m`.
 
 ````diff
 diff --git a/django/contrib/auth/forms.py b/django/contrib/auth/forms.py
