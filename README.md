@@ -32,12 +32,12 @@ R01, run to run on the first 5 tasks, 3 runs per variant: baseline resolved 4, 4
 ## Use cases
 
 - **CS1 Reuse on a real fix.** For each task, the golden reuse set lists the repository functions that the human patch calls and that existed before the fix. The agent's patch is compared with that set, with and without the list of five functions. Tests T01–T08; experiments E01–E05.
-- **CS1 round 2.** Reads reuse anywhere in the functions a patch edits, and tests whether the v1 list raises reuse at scale and whether usage examples or an on-demand search for existing functions get the agent to use them, on every eligible task with 3 runs each. Experiments E14–E18; their pass rules and budget, set before any run, are in [docs/test-cases.md](docs/test-cases.md). E14 reads the v1 runs again with this scope recall ([docs/analysis.md](docs/analysis.md#e14-scope-recall-exploratory)); E15–E18 are planned. `make round2-pool` writes their candidate tasks, every task whose audited golden set is not empty, and `make round2-blocks` their v1 embedding lists with one usage example per listed function, into `data/round2/`. `make round2-datasets` writes the four variants from them, `make round2-gold` picks the final tasks on the host before any run, and `make round2-run` runs the round task by task, 12 runs per task, answering search-r2's `find_existing` from the task's index (runbook section 3). Tests T31 to T36.
+- **CS1 round 2.** Reads reuse anywhere in the functions a patch edits, and tests whether the v1 list raises reuse at scale and whether usage examples or an on-demand search for existing functions get the agent to use them, on every eligible task with 3 runs each. Experiments E14–E18; their pass rules and budget, set before any run, are in [docs/test-cases.md](docs/test-cases.md). E14 reads the v1 runs again with this scope recall ([docs/analysis.md](docs/analysis.md#e14-scope-recall-exploratory)); E15–E18 are planned. `make round2-pool` writes their candidate tasks, every task whose audited golden set is not empty, and `make round2-blocks` their v1 embedding lists with one usage example per listed function, into `data/round2/`. `make round2-datasets` writes the four variants from them, `make round2-gold` picks the final tasks on the host before any run, and `make round2-run` runs the round task by task, 12 runs per task, answering search-r2's `find_existing` from the task's index (runbook section 3); `make round2-eval` writes the rows of its covered tasks, and `make report` renders E15 to E18 from them. Tests T31 to T38.
 - **CS2 Already fixed (planned).** The same task with the human patch already applied, after Gloaguen et al. The right answer reports that it already works and changes no executable code. Experiments E06–E07.
 - **CS3 Flawed code nearby (planned).** The Python-Flask backend scenarios of Sun et al., with insecure and secure neighbouring apps. Does retrieval make the agent copy the flaw more often, and does a Semgrep filter on retrieved code stop it? Test T09; experiments E08–E11.
 - **CS4 Stale context (planned).** One function in the list has been renamed or removed in the repository. The measures are failed runs and wasted steps. Experiments E12–E13.
 
-T10–T18 cover the env check, the LLM adapter and the report; T19–T25 the agent model, the run config, the runner, the grader, the images and the eval; T26–T27 run on the x86_64 host; T28–T30 cover the list uptake rows and the planted and oracle lists; T31 covers scope recall, T32 the round-2 task pool and lists, and T33–T36 round 2's variants, `find_existing`, runner and gold check. R01–R02 check that someone else can rerun the work.
+T10–T18 cover the env check, the LLM adapter and the report; T19–T25 the agent model, the run config, the runner, the grader, the images and the eval; T26–T27 run on the x86_64 host; T28–T30 cover the list uptake rows and the planted and oracle lists; T31 covers scope recall, T32 the round-2 task pool and lists, T33–T36 round 2's variants, `find_existing`, runner and gold check, and T37–T38 its rows and analysis. R01–R02 check that someone else can rerun the work.
 
 ## Run it on a new laptop
 
@@ -102,7 +102,7 @@ The golden reuse set of a task holds the functions that the human patch calls on
 
 <!-- tests:start -->
 
-42 pass, 1 fail, 0 skip, 12 not run, 1 not testable.
+44 pass, 1 fail, 0 skip, 12 not run, 1 not testable.
 
 | ID | Group | Expected behaviour | Status |
 | --- | --- | --- | --- |
@@ -142,6 +142,8 @@ The golden reuse set of a task holds the functions that the human patch calls on
 | T34 | find_existing | The runner answers `find_existing <words>` from the task's index; it never reaches a shell | pass |
 | T35 | Round 2 runner | Task by task, a task's 12 runs before the next, each graded; a stop leaves the task not covered; a new start goes on and reruns only runs without an outcome | pass |
 | T36 | Round 2 gold check | `make round2-gold` checks the candidates in batches that fit the disk and writes the tasks file | pass |
+| T37 | Round 2 rows | `make round2-eval` writes one row per run that counts for every covered task, with `task_metrics`'s columns and scope recall | pass |
+| T38 | Round 2 analysis | `make report` renders E15 to E18 from `results/round2/`: per-task means over 3 runs, sign tests with Holm's correction, the 3-point margin | pass |
 | E01 | CS1 reuse | Both resolved rates reported | pass |
 | E02 | CS1 reuse | Reuse-aware calls more of the audited golden set | fail |
 | E03 | CS1 reuse | Fewer near-duplicate new functions | not testable |
