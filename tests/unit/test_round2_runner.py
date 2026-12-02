@@ -24,6 +24,7 @@ from data.make_dataset import write_subset
 from eval import round2 as evals
 from integrations import agent_model, find_existing, grader, llm, round2, runner
 from integrations import env as env_module
+from integrations import round2_models as models
 
 litellm = llm.litellm
 
@@ -1113,3 +1114,158 @@ def test_T37_a_ruled_runs_calls_are_checked_as_task_metrics_checks_them(tmp_path
             evals._ruled_metrics(run, task, "", "why")
     with pytest.raises(ValueError, match="a ruling covers a run that ended with no patch"):
         evals._ruled_metrics(run, task, "diff --git a/x b/x\n", "why")
+
+
+def _e19(tag: str, **kwargs: Any) -> dict:
+    # As _run: each command a new process.
+    try:
+        return models.run(tag, **kwargs)
+    finally:
+        for name in runner.DOTENV_ONLY:
+            os.environ.pop(name, None)
+        _clear()
+
+
+def _e19_ids(tag: str) -> list[str]:
+    return [models.run_id(tag, 1, variant, 1) for variant in r2data.VARIANTS]
+
+
+def _calls(repo: SimpleNamespace, rid: str) -> list[dict]:
+    lines = (repo.runs / rid / "calls.jsonl").read_text(encoding="utf-8").splitlines()
+    return [json.loads(line) for line in lines]
+
+
+def test_T39_runs_the_first_task_once_per_variant_with_the_model(
+    checked: SimpleNamespace,
+) -> None:
+    repo = checked
+    summary = _e19("sonnet-5-5", encoder=object())
+    ids = _e19_ids("sonnet-5-5")
+    assert ids[0] == "e19-sonnet-5-5-001-baseline-1"
+    assert summary["stopped_reason"] is None
+    assert summary["runs"] == sorted(ids) == sorted(p.name for p in repo.runs.glob("e19-*"))
+    assert summary["e19_spent_usd"] == pytest.approx(0.004)
+    model = models.MODELS["sonnet-5-5"]
+    for rid in ids:
+        m = _manifest(repo, rid)
+        assert (m["status"], m["model"], m["instances"]) == ("final", model, [IDS[0]])
+        assert (m["round2"]["task_index"], m["round2"]["rep"], m["round2"]["attempt"]) == (1, 1, 1)
+        assert m["grade"]["rows_sha256"] == _sha256(round2.HARNESS_ROWS)
+        assert {c["model"] for c in _calls(repo, rid)} == {model}
+    # Round 2 reads none of it: no run of its own, nothing in its EC2 ledger.
+    assert _r2(repo) == [] and round2.status()["runs"] == 0
+    assert [e["command"] for e in _ledger(repo)] == ["gold"]
+    # Only the model differs from round 2's run of the task, which goes on as before and counts
+    # E19's spend as another run's.
+    assert _run(encoder=object(), max_tasks=1)["covered"] == 1
+    r2, e19 = _manifest(repo, round2.run_id(1, "baseline-r2", 1)), _manifest(repo, ids[0])
+    same = ("config_sha256", "limits", "versions", "workers", "code_sha256", "dataset_sha256")
+    assert {k: r2[k] for k in same} == {k: e19[k] for k in same}
+    assert (r2["model"], r2["task_sha256"], r2["images"]) == (
+        MODEL,
+        e19["task_sha256"],
+        e19["images"],
+    )
+    assert {k: r2["round2"][k] for k in ("tasks_sha256", "images_sha256", "code_sha256")} == {
+        k: e19["round2"][k] for k in ("tasks_sha256", "images_sha256", "code_sha256")
+    }
+    assert round2.status()["spent_usd"] == pytest.approx(0.012)
+    assert llm.spent_usd(repo.runs) == pytest.approx(0.016)
+    # search-r2's environment answers find_existing from the task's index, in E19 as in round 2;
+    # the image is pulled by its digest for each and removed after.
+    for rid, env_class, indexed in repo.environments:
+        search = _manifest(repo, rid)["variant"] == "search-r2"
+        assert (env_class == find_existing.CLASS, indexed) == (search, True)
+    assert repo.indexed == [IDS[0], IDS[0]] and find_existing.SEARCHES == {}
+    digest = _read(round2.IMAGES)["images"][IDS[0]]["repo_digests"][0]
+    turn = [("pull", digest), ("tag", digest, _image(IDS[0])), ("rmi", _image(IDS[0]))]
+    assert repo.docker.pulls() == turn * 2
+
+
+def test_T39_refuses_another_model_one_without_a_price_and_past_its_budget(
+    checked: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with pytest.raises(ValueError, match="E19 runs"):
+        _e19("fable-5-2", encoder=object())
+    # LiteLLM 1.109.1 prices claude-fable-5-2, which its map lacks, at $0: refused before any run.
+    monkeypatch.setitem(models.MODELS, "fable-5-2", "anthropic/claude-fable-5-2")
+    with pytest.raises(llm.CostUnknown):
+        _e19("fable-5-2", encoder=object())
+    # 4 runs at the config's $0.50 cost limit would pass a $1 budget.
+    monkeypatch.setattr(models, "BUDGET_USD", 1.0)
+    with pytest.raises(llm.SpendCapExceeded, match="E19 spent"):
+        _e19("opus-5-5", encoder=object())
+    assert not list(checked.runs.glob("e19-*")) and checked.started == []
+    assert checked.docker.pulls() == []
+
+
+def test_T39_reruns_a_run_without_an_outcome_and_keeps_its_settings(
+    checked: SimpleNamespace,
+) -> None:
+    repo = checked
+    ids = _e19_ids("opus-5-5")
+    bad = litellm.BadRequestError(message="bad", model=MODEL, llm_provider="anthropic")
+    repo.completions[ids[0]] = FakeCompletion(bad)
+    assert _e19("opus-5-5", encoder=object())["stopped_reason"] == "not_covered"
+    summary = _e19("opus-5-5", encoder=object())
+    assert summary["stopped_reason"] is None
+    assert summary["runs"] == sorted([*ids, f"{ids[0]}-a2"])
+    assert _manifest(repo, f"{ids[0]}-a2")["round2"]["attempt"] == 2
+    started = len(repo.started)
+    assert _e19("opus-5-5", encoder=object())["stopped_reason"] is None
+    assert len(repo.started) == started
+    # A run of the model made with other settings refuses the next start.
+    m = _manifest(repo, ids[1])
+    m["e19"]["budget_usd"] = 9.0
+    _write_json(repo.runs / ids[1] / "manifest.json", m)
+    with pytest.raises(ValueError, match=f"{ids[1]} differs from this run in e19"):
+        _e19("opus-5-5", encoder=object())
+
+
+def test_T39_eval_writes_the_tasks_runs_with_the_model_and_find_existing_use(
+    checked: SimpleNamespace,
+) -> None:
+    repo = checked
+    patch = {kind: _patch(repo.source, kind) for kind in AFTER}
+    repo.default_patch = patch["none"]
+    search = models.run_id("sonnet-5-5", 1, "search-r2", 1)
+    baseline = models.run_id("sonnet-5-5", 1, "baseline-r2", 1)
+    repo.patches[search] = patch["call"]
+    # Chained with cd, the shell gets it; on its own it is answered; with a pipe it is refused.
+    # Outside search-r2 no environment answers it.
+    repo.completions[search] = FakeCompletion(
+        _reply("cd /testbed && find_existing parse"),
+        _reply("find_existing parse dates"),
+        _reply("find_existing parse | head"),
+        _reply(SUBMIT),
+    )
+    repo.completions[baseline] = FakeCompletion(_reply("find_existing parse"), _reply(SUBMIT))
+    results = repo.root / "results" / "round2" / "models.csv"
+    clones = repo.root / ".cache" / "repos"
+    assert _run(encoder=object(), max_tasks=1)["covered"] == 1
+    _e19("sonnet-5-5", encoder=object())
+    with pytest.raises(ValueError, match="e19-opus-5-5-001-baseline-1: no final run"):
+        models.evaluate(results, clones)
+    assert not results.exists()
+    _e19("opus-5-5", encoder=object())
+    rows = models.evaluate(results, clones)
+    with results.open(newline="", encoding="utf-8") as f:
+        written = list(csv.DictReader(f))
+    assert len(rows) == len(written) == 20 and list(written[0]) == list(models.COLUMNS)
+    ids = [round2.run_id(1, v, rep) for v, rep in RUNS]
+    assert [r["run_id"] for r in written] == ids + _e19_ids("sonnet-5-5") + _e19_ids("opus-5-5")
+    assert [r["model"] for r in written] == [MODEL] * 12 + list(
+        map(models.MODELS.get, ["sonnet-5-5"] * 4 + ["opus-5-5"] * 4)
+    )
+    by = {r["run_id"]: r for r in written}
+    assert (by[search]["outcome"], by[search]["reuse_recall"], by[search]["scope_recall"]) == (
+        "resolved",
+        "1.0",
+        "1.0",
+    )
+    assert (by[search]["find_existing_tries"], by[search]["find_existing_answers"]) == ("3", "1")
+    assert (by[baseline]["find_existing_tries"], by[baseline]["find_existing_answers"]) == (
+        "1",
+        "0",
+    )
+    assert by[search]["steps"] == "4" and by[ids[0]]["steps"] == "1"

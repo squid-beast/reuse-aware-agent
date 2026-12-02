@@ -427,6 +427,19 @@ TEST_CASES: list[tuple[str, str, str, str, str]] = [
         "the round ends; a missing run, a wrong count or an end that does not fit raises",
     ),
     (
+        "T39",
+        "Round 2 other models",
+        "The round-2 fixture after the gold check: E19's two models, a provider error, an "
+        "unknown model, one LiteLLM prices at $0, a budget too small, changed settings, "
+        "find_existing tried chained, alone and piped",
+        "`make round2-models` runs round 2's first task once per variant with the model, "
+        "`make round2-models-eval` writes the task's rows",
+        "e19-* runs with only the model changed, graded, the image removed, nothing in round 2's "
+        "runs or ledger; round 2 runs on after; a rerun only of a run without an outcome; each "
+        "refusal before any run; rows of round 2's 12 runs and E19's 8, with find_existing tries "
+        "and answers; a missing run writes nothing",
+    ),
+    (
         "E01",
         "CS1 reuse",
         "30 tasks, baseline and reuse-aware, same model",
@@ -552,6 +565,13 @@ TEST_CASES: list[tuple[str, str, str, str, str]] = [
         "The E15 to E17 runs",
         "No variant costs resolved tasks",
         "Each resolved rate at least the baseline's minus 3 points; cost and steps reported",
+    ),
+    (
+        "E19",
+        "CS1 round 2",
+        "Round 2's first task, one run per variant with Claude Sonnet 5.5 and Claude Opus 5.5",
+        "How stronger models use the list and `find_existing`, next to Haiku's runs",
+        "Rows reported for every E19 run (exploratory: no pass rule, not part of E15 to E18)",
     ),
     (
         "R01",
