@@ -339,6 +339,20 @@ TEST_CASES: list[tuple[str, str, str, str, str]] = [
         "entry raises; E14 passes only when every run's tasks have a row",
     ),
     (
+        "T32",
+        "Round 2 task pool",
+        "A fixture repo of five tasks and an audit; a fixture tree whose functions are called "
+        "through self, a class name, a nested scope and names defined once or twice; the "
+        "committed `data/round2/` files",
+        "`make round2-pool` keeps every task whose audited golden set is not empty, in seed "
+        "order; `make round2-blocks` adds the v1 embedding list and one usage example per "
+        "listed function",
+        "Every such task, in seed order, written only when the walk ends and the audit lists "
+        "every one; the list as `make blocks` builds it; examples as the rule picks them, none "
+        "when no call fits; round 2's audit keeps v1's entries as they are; the first 30 "
+        "candidates are `data/tasks.json`'s and keep their v1 lists",
+    ),
+    (
         "E01",
         "CS1 reuse",
         "30 tasks, baseline and reuse-aware, same model",

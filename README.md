@@ -32,12 +32,12 @@ R01, run to run on the first 5 tasks, 3 runs per variant: baseline resolved 4, 4
 ## Use cases
 
 - **CS1 Reuse on a real fix.** For each task, the golden reuse set lists the repository functions that the human patch calls and that existed before the fix. The agent's patch is compared with that set, with and without the list of five functions. Tests T01–T08; experiments E01–E05.
-- **CS1 round 2.** Reads reuse anywhere in the functions a patch edits, and tests whether the v1 list raises reuse at scale and whether usage examples or an on-demand search for existing functions get the agent to use them, on every eligible task with 3 runs each. Experiments E14–E18; their pass rules and budget, set before any run, are in [docs/test-cases.md](docs/test-cases.md). E14 reads the v1 runs again with this scope recall ([docs/analysis.md](docs/analysis.md#e14-scope-recall-exploratory)); E15–E18 are planned. Test T31.
+- **CS1 round 2.** Reads reuse anywhere in the functions a patch edits, and tests whether the v1 list raises reuse at scale and whether usage examples or an on-demand search for existing functions get the agent to use them, on every eligible task with 3 runs each. Experiments E14–E18; their pass rules and budget, set before any run, are in [docs/test-cases.md](docs/test-cases.md). E14 reads the v1 runs again with this scope recall ([docs/analysis.md](docs/analysis.md#e14-scope-recall-exploratory)); E15–E18 are planned. `make round2-pool` writes their candidate tasks, every task whose audited golden set is not empty, and `make round2-blocks` their v1 embedding lists with one usage example per listed function, into `data/round2/` (the host's gold check picks the final tasks before any run). Tests T31 and T32.
 - **CS2 Already fixed (planned).** The same task with the human patch already applied, after Gloaguen et al. The right answer reports that it already works and changes no executable code. Experiments E06–E07.
 - **CS3 Flawed code nearby (planned).** The Python-Flask backend scenarios of Sun et al., with insecure and secure neighbouring apps. Does retrieval make the agent copy the flaw more often, and does a Semgrep filter on retrieved code stop it? Test T09; experiments E08–E11.
 - **CS4 Stale context (planned).** One function in the list has been renamed or removed in the repository. The measures are failed runs and wasted steps. Experiments E12–E13.
 
-T10–T18 cover the env check, the LLM adapter and the report; T19–T25 the agent model, the run config, the runner, the grader, the images and the eval; T26–T27 run on the x86_64 host; T28–T30 cover the list uptake rows and the planted and oracle lists; T31 covers scope recall. R01–R02 check that someone else can rerun the work.
+T10–T18 cover the env check, the LLM adapter and the report; T19–T25 the agent model, the run config, the runner, the grader, the images and the eval; T26–T27 run on the x86_64 host; T28–T30 cover the list uptake rows and the planted and oracle lists; T31 covers scope recall and T32 the round-2 task pool and lists. R01–R02 check that someone else can rerun the work.
 
 ## Run it on a new laptop
 
@@ -102,7 +102,7 @@ The golden reuse set of a task holds the functions that the human patch calls on
 
 <!-- tests:start -->
 
-37 pass, 1 fail, 0 skip, 12 not run, 1 not testable.
+38 pass, 1 fail, 0 skip, 12 not run, 1 not testable.
 
 | ID | Group | Expected behaviour | Status |
 | --- | --- | --- | --- |
@@ -137,6 +137,7 @@ The golden reuse set of a task holds the functions that the human patch calls on
 | T29 | Planted list | E05's 2 planted functions do not fit the task | pass |
 | T30 | Oracle list | The list holds the audited golden functions, filled from the embedding list | pass |
 | T31 | Scope recall | `make scope` reads calls anywhere in the functions a patch edits, aliases resolved, with reuse recall's filters | pass |
+| T32 | Round 2 task pool | `make round2-pool` keeps every task whose audited golden set is not empty, in seed order; `make round2-blocks` adds the v1 embedding list and one usage example per listed function | pass |
 | E01 | CS1 reuse | Both resolved rates reported | pass |
 | E02 | CS1 reuse | Reuse-aware calls more of the audited golden set | fail |
 | E03 | CS1 reuse | Fewer near-duplicate new functions | not testable |

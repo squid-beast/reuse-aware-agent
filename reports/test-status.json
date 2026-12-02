@@ -153,5 +153,10 @@
     "host": "not run",
     "integration": "not run",
     "unit": "pass"
+  },
+  "T32": {
+    "host": "not run",
+    "integration": "not run",
+    "unit": "pass"
   }
 }

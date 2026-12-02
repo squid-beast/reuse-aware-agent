@@ -1,0 +1,924 @@
+{
+ "rule": "A name is removed when the patch's call does not resolve to a function or method defined in the repository.",
+ "tasks": {
+  "astropy__astropy-13398": {
+   "audited": true,
+   "remove": {}
+  },
+  "astropy__astropy-13453": {
+   "audited": true,
+   "remove": {}
+  },
+  "astropy__astropy-13579": {
+   "audited": true,
+   "remove": {}
+  },
+  "astropy__astropy-13977": {
+   "audited": true,
+   "remove": {
+    "converter": "`converter(input_) if converter else input_` calls the loop variable bound by `for input_, converter in zip(inputs, converters)` in `Quantity.__array_ufunc__`; the repo's only `converter` is a nested function of `StructuredUnit._get_converter`."
+   }
+  },
+  "astropy__astropy-7166": {
+   "audited": true,
+   "remove": {}
+  },
+  "astropy__astropy-8707": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-10554": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-11066": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-11087": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-11119": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-11138": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-11149": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-11211": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-11276": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-11400": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-11433": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-11490": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-11551": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-11740": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-11820": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-11885": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-11951": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-12039": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-12050": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-12155": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-12308": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-12708": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-12713": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-12741": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-12774": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-12858": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-12965": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-13089": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-13109": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-13121": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-13128": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-13158": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-13195": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-13279": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-13297": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-13315": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-13346": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-13363": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-13410": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-13417": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-13449": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-13551": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-13568": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-13794": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-13807": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-13809": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-13810": {
+   "audited": true,
+   "remove": {
+    "middleware": "`mw_instance = middleware(adapted_handler)` calls a local variable bound by `middleware = import_string(middleware_path)` in `load_middleware`; the repo's `middleware` definitions are test-only."
+   }
+  },
+  "django__django-14007": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-14011": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-14034": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-14122": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-14170": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-14351": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-14404": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-14500": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-14559": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-14631": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-14672": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-14725": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-14855": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-14999": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-15022": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-15037": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-15098": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-15103": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-15127": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-15128": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-15161": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-15252": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-15268": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-15278": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-15280": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-15382": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-15503": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-15525": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-15554": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-15563": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-15569": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-15572": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-15629": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-15732": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-15930": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-15957": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-16032": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-16100": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-16136": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-16255": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-16263": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-16315": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-16333": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-16502": {
+   "audited": true,
+   "remove": {
+    "send_headers": "`self.send_headers()` in `ServerHandler.finish_response` (django/core/servers/basehttp.py) calls `wsgiref.handlers.BaseHandler.send_headers`, inherited through `simple_server.ServerHandler`; `ServerHandler` defines no `send_headers`, and the repo's only one is a test handler's (`WriteChunkCounterHandler.send_headers` in tests/builtin_server/tests.py)."
+   }
+  },
+  "django__django-16560": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-16595": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-16612": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-16631": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-16877": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-16938": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-16950": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-17084": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-7530": {
+   "audited": true,
+   "remove": {}
+  },
+  "django__django-9296": {
+   "audited": true,
+   "remove": {}
+  },
+  "matplotlib__matplotlib-14623": {
+   "audited": true,
+   "remove": {}
+  },
+  "matplotlib__matplotlib-20676": {
+   "audited": true,
+   "remove": {}
+  },
+  "matplotlib__matplotlib-22865": {
+   "audited": true,
+   "remove": {}
+  },
+  "matplotlib__matplotlib-23314": {
+   "audited": true,
+   "remove": {}
+  },
+  "matplotlib__matplotlib-23412": {
+   "audited": true,
+   "remove": {}
+  },
+  "matplotlib__matplotlib-24026": {
+   "audited": true,
+   "remove": {}
+  },
+  "matplotlib__matplotlib-24149": {
+   "audited": true,
+   "remove": {}
+  },
+  "matplotlib__matplotlib-24177": {
+   "audited": true,
+   "remove": {}
+  },
+  "matplotlib__matplotlib-24637": {
+   "audited": true,
+   "remove": {}
+  },
+  "matplotlib__matplotlib-24870": {
+   "audited": true,
+   "remove": {}
+  },
+  "matplotlib__matplotlib-25332": {
+   "audited": true,
+   "remove": {
+    "v": "`[v() for v in vs]` in `Grouper.__getstate__` (lib/matplotlib/cbook.py) calls the comprehension variable `v`, a weak reference; the repo's only `v` is a test property (`QuantityND.v` in lib/matplotlib/tests/test_image.py)."
+   }
+  },
+  "matplotlib__matplotlib-25960": {
+   "audited": true,
+   "remove": {}
+  },
+  "matplotlib__matplotlib-26291": {
+   "audited": true,
+   "remove": {}
+  },
+  "matplotlib__matplotlib-26466": {
+   "audited": true,
+   "remove": {}
+  },
+  "psf__requests-2317": {
+   "audited": true,
+   "remove": {}
+  },
+  "psf__requests-2931": {
+   "audited": true,
+   "remove": {}
+  },
+  "pydata__xarray-3305": {
+   "audited": true,
+   "remove": {}
+  },
+  "pydata__xarray-3677": {
+   "audited": true,
+   "remove": {}
+  },
+  "pydata__xarray-3993": {
+   "audited": true,
+   "remove": {}
+  },
+  "pydata__xarray-4075": {
+   "audited": true,
+   "remove": {}
+  },
+  "pydata__xarray-4094": {
+   "audited": true,
+   "remove": {}
+  },
+  "pydata__xarray-4356": {
+   "audited": true,
+   "remove": {
+    "sum": "`mask.sum(axis)` on the numpy/dask array returned by `duck_array_ops.isnull`; the repo's `sum` definitions are unrelated."
+   }
+  },
+  "pydata__xarray-4687": {
+   "audited": true,
+   "remove": {}
+  },
+  "pydata__xarray-4695": {
+   "audited": true,
+   "remove": {}
+  },
+  "pydata__xarray-4966": {
+   "audited": true,
+   "remove": {}
+  },
+  "pydata__xarray-6599": {
+   "audited": true,
+   "remove": {}
+  },
+  "pydata__xarray-6744": {
+   "audited": true,
+   "remove": {}
+  },
+  "pydata__xarray-6938": {
+   "audited": true,
+   "remove": {}
+  },
+  "pydata__xarray-6992": {
+   "audited": true,
+   "remove": {}
+  },
+  "pydata__xarray-7229": {
+   "audited": true,
+   "remove": {}
+  },
+  "pylint-dev__pylint-4551": {
+   "audited": true,
+   "remove": {}
+  },
+  "pylint-dev__pylint-4604": {
+   "audited": true,
+   "remove": {}
+  },
+  "pylint-dev__pylint-6528": {
+   "audited": true,
+   "remove": {}
+  },
+  "pytest-dev__pytest-10081": {
+   "audited": true,
+   "remove": {}
+  },
+  "pytest-dev__pytest-10356": {
+   "audited": true,
+   "remove": {}
+  },
+  "pytest-dev__pytest-5787": {
+   "audited": true,
+   "remove": {
+    "cls": "`return cls(**kwargs)` in the classmethod `BaseReport._from_json(cls, reportdict)` calls its `cls` parameter, the report class; the repo's only `cls` is the property `FixtureRequest.cls`."
+   }
+  },
+  "pytest-dev__pytest-5840": {
+   "audited": true,
+   "remove": {
+    "parts": "`directory.realpath().parts()` in `PytestPluginManager._getconftestmodules` calls `py.path.local.parts` on the `py.path.local` that `realpath()` returns; the repo's `parts` is the module function `_pytest.pathlib.parts`.",
+    "resolve": "`Path(str(conftestpath)).resolve()` in `PytestPluginManager._rget_with_confmod` calls `pathlib.Path.resolve`; the repo's `resolve` is the module function `_pytest.monkeypatch.resolve`."
+   }
+  },
+  "pytest-dev__pytest-6197": {
+   "audited": true,
+   "remove": {}
+  },
+  "pytest-dev__pytest-7205": {
+   "audited": true,
+   "remove": {}
+  },
+  "pytest-dev__pytest-7236": {
+   "audited": true,
+   "remove": {}
+  },
+  "pytest-dev__pytest-7490": {
+   "audited": true,
+   "remove": {}
+  },
+  "scikit-learn__scikit-learn-10844": {
+   "audited": true,
+   "remove": {}
+  },
+  "scikit-learn__scikit-learn-10908": {
+   "audited": true,
+   "remove": {}
+  },
+  "scikit-learn__scikit-learn-13124": {
+   "audited": true,
+   "remove": {}
+  },
+  "scikit-learn__scikit-learn-13142": {
+   "audited": true,
+   "remove": {}
+  },
+  "scikit-learn__scikit-learn-14710": {
+   "audited": true,
+   "remove": {}
+  },
+  "scikit-learn__scikit-learn-14983": {
+   "audited": true,
+   "remove": {}
+  },
+  "scikit-learn__scikit-learn-25102": {
+   "audited": true,
+   "remove": {}
+  },
+  "scikit-learn__scikit-learn-25931": {
+   "audited": true,
+   "remove": {}
+  },
+  "scikit-learn__scikit-learn-25973": {
+   "audited": true,
+   "remove": {}
+  },
+  "scikit-learn__scikit-learn-26323": {
+   "audited": true,
+   "remove": {}
+  },
+  "sphinx-doc__sphinx-10449": {
+   "audited": true,
+   "remove": {}
+  },
+  "sphinx-doc__sphinx-11445": {
+   "audited": true,
+   "remove": {
+    "match": "`FIELD_NAME_RE.match(line)` in `prepend_prolog` calls `re.Pattern.match` on `FIELD_NAME_RE = re.compile(Body.patterns['field_marker'])` (sphinx/util/rst.py); the repo's `match` definitions are unrelated methods."
+   }
+  },
+  "sphinx-doc__sphinx-11510": {
+   "audited": true,
+   "remove": {}
+  },
+  "sphinx-doc__sphinx-7440": {
+   "audited": true,
+   "remove": {}
+  },
+  "sphinx-doc__sphinx-7462": {
+   "audited": true,
+   "remove": {}
+  },
+  "sphinx-doc__sphinx-7590": {
+   "audited": true,
+   "remove": {
+    "transform": "`transform(self.literal) + transform(self.ident)` in `ASTUserDefinedLiteral._stringify(self, transform: StringifyTransform)` calls its `transform` parameter; the repo's only `transform` method is `DocFieldTransformer.transform`."
+   }
+  },
+  "sphinx-doc__sphinx-7748": {
+   "audited": true,
+   "remove": {
+    "match": "`match = py_ext_sig_re.match(line)` calls `re.Pattern.match` on `py_ext_sig_re = re.compile(...)` (sphinx/ext/autodoc/__init__.py)."
+   }
+  },
+  "sphinx-doc__sphinx-7889": {
+   "audited": true,
+   "remove": {}
+  },
+  "sphinx-doc__sphinx-7910": {
+   "audited": true,
+   "remove": {}
+  },
+  "sphinx-doc__sphinx-7985": {
+   "audited": true,
+   "remove": {
+    "match": "`uri_re.match(uri)` and `rex.match(uri)` in `check_uri` (sphinx/builders/linkcheck.py) call `re.Pattern.match` on compiled patterns (`self.to_ignore = [re.compile(x) ...]`); the repo's `match` definitions are unrelated methods."
+   }
+  },
+  "sphinx-doc__sphinx-8035": {
+   "audited": true,
+   "remove": {}
+  },
+  "sphinx-doc__sphinx-8056": {
+   "audited": true,
+   "remove": {}
+  },
+  "sphinx-doc__sphinx-8265": {
+   "audited": true,
+   "remove": {
+    "visit": "`self.visit(node.value)` in `_UnparseVisitor(ast.NodeVisitor)` (sphinx/pycode/ast.py), which defines no `visit`, so it is the inherited `ast.NodeVisitor.visit`; the repo's only `visit` is `VariableCommentPicker.visit` in sphinx/pycode/parser.py."
+   }
+  },
+  "sphinx-doc__sphinx-8459": {
+   "audited": true,
+   "remove": {}
+  },
+  "sphinx-doc__sphinx-8548": {
+   "audited": true,
+   "remove": {}
+  },
+  "sphinx-doc__sphinx-8593": {
+   "audited": true,
+   "remove": {}
+  },
+  "sphinx-doc__sphinx-9229": {
+   "audited": true,
+   "remove": {}
+  },
+  "sphinx-doc__sphinx-9320": {
+   "audited": true,
+   "remove": {}
+  },
+  "sphinx-doc__sphinx-9367": {
+   "audited": true,
+   "remove": {
+    "visit": "`self.visit(node.elts[0])` in `_UnparseVisitor(ast.NodeVisitor)`, which defines no `visit`, so it is the inherited `ast.NodeVisitor.visit`."
+   }
+  },
+  "sphinx-doc__sphinx-9461": {
+   "audited": true,
+   "remove": {}
+  },
+  "sphinx-doc__sphinx-9591": {
+   "audited": true,
+   "remove": {}
+  },
+  "sympy__sympy-11618": {
+   "audited": true,
+   "remove": {}
+  },
+  "sympy__sympy-12096": {
+   "audited": true,
+   "remove": {
+    "Float": "`Float(self._imp_(...), prec)` in `Function._eval_evalf` constructs the class `Float` (`from .numbers import Rational, Float`); the repo's only function named `Float` is `AskPrimeHandler.Float`."
+   }
+  },
+  "sympy__sympy-12481": {
+   "audited": true,
+   "remove": {}
+  },
+  "sympy__sympy-12489": {
+   "audited": true,
+   "remove": {}
+  },
+  "sympy__sympy-13031": {
+   "audited": true,
+   "remove": {}
+  },
+  "sympy__sympy-13091": {
+   "audited": true,
+   "remove": {}
+  },
+  "sympy__sympy-13551": {
+   "audited": true,
+   "remove": {
+    "exp": "`exp(Sum(log(p), (k, a, n)))` in `Product._eval_product` constructs the class `exp` (`class exp(ExpBase)`, imported from sympy.functions.elementary.exponential); the repo's functions named `exp` are unrelated methods (`Quaternion.exp`, the assumption handlers).",
+    "log": "`log(p)` in `Product._eval_product` constructs the class `log` (`class log(Function)`, imported from sympy.functions.elementary.exponential); the repo's functions named `log` are unrelated methods (the assumption handlers)."
+   }
+  },
+  "sympy__sympy-13615": {
+   "audited": true,
+   "remove": {}
+  },
+  "sympy__sympy-13852": {
+   "audited": true,
+   "remove": {
+    "log": "`log(2)` and `-log(1 - z)` in `polylog` construct the class `log` (`from sympy.functions.elementary.exponential import log`); the repo's functions named `log` are unrelated methods (the assumption handlers)."
+   }
+  },
+  "sympy__sympy-13877": {
+   "audited": true,
+   "remove": {}
+  },
+  "sympy__sympy-13878": {
+   "audited": true,
+   "remove": {
+    "Dummy": "`Dummy(...)` in sympy/stats/crv_types.py constructs the class `Dummy` (sympy's `class Dummy`, imported from sympy); the repo's functions named `Dummy` are unrelated functions (a nested `Dummy` in `_mask_nc`).",
+    "asin": "`asin(...)` in sympy/stats/crv_types.py constructs the class `asin` (sympy's `class asin`, imported from sympy); the repo's functions named `asin` are unrelated methods (`AskPositiveHandler.asin`, the interval-math `asin`).",
+    "exp": "`exp(...)` in sympy/stats/crv_types.py constructs the class `exp` (sympy's `class exp`, imported from sympy); the repo's functions named `exp` are unrelated methods (`Quaternion.exp`, the assumption handlers).",
+    "factorial": "`factorial(...)` in sympy/stats/crv_types.py constructs the class `factorial` (sympy's `class factorial`, imported from sympy); the repo's functions named `factorial` are unrelated methods (the assumption handlers, the polynomial domains).",
+    "floor": "`floor(...)` in sympy/stats/crv_types.py constructs the class `floor` (sympy's `class floor`, imported from sympy); the repo's functions named `floor` are unrelated methods (`Number.floor` and its subclasses).",
+    "gamma": "`gamma(...)` in sympy/stats/crv_types.py constructs the class `gamma` (sympy's `class gamma`, imported from sympy); the repo's functions named `gamma` are unrelated methods (`Rotation.gamma`, `WignerD.gamma`, `Hyper_Function.gamma`).",
+    "log": "`log(...)` in sympy/stats/crv_types.py constructs the class `log` (sympy's `class log`, imported from sympy); the repo's functions named `log` are unrelated methods (the assumption handlers)."
+   }
+  },
+  "sympy__sympy-13974": {
+   "audited": true,
+   "remove": {
+    "Mul": "`Mul(*c_part)` in `tensor_product_simp_Mul` constructs the class `Mul` (`class Mul(Expr, AssocOp)`); the repo's functions named `Mul` are the assumption handlers' methods."
+   }
+  },
+  "sympy__sympy-14248": {
+   "audited": true,
+   "remove": {
+    "MatMul": "`MatMul(*expr.args[1:])` in `LatexPrinter._print_MatMul` constructs the class `MatMul` (imported from sympy); the repo's functions named `MatMul` are the matrix assumption handlers' methods.",
+    "Mul": "`Mul(-1*expr.args[0], MatMul(*expr.args[1:]))` in `LatexPrinter._print_MatMul` constructs the class `Mul` (`from sympy import Add, MatAdd, HadamardProduct, MatMul, Mul`); the repo's functions named `Mul` are the assumption handlers' methods."
+   }
+  },
+  "sympy__sympy-14531": {
+   "audited": true,
+   "remove": {}
+  },
+  "sympy__sympy-14976": {
+   "audited": true,
+   "remove": {}
+  },
+  "sympy__sympy-15599": {
+   "audited": true,
+   "remove": {
+    "Mul": "`Mul(*(non_mod_l + mod_l))` in `Mod.eval`'s `doit` constructs the class `Mul` (`class Mul(Expr, AssocOp)`, imported from sympy.core.mul); the repo's functions named `Mul` are the assumption handlers' methods."
+   }
+  },
+  "sympy__sympy-15976": {
+   "audited": true,
+   "remove": {}
+  },
+  "sympy__sympy-16450": {
+   "audited": true,
+   "remove": {
+    "Dummy": "`Dummy(s.name, positive=True, **s.assumptions0)` in `posify` constructs the class `Dummy` (`class Dummy(Symbol)`); the repo's only function named `Dummy` is a nested one in `_mask_nc`."
+   }
+  },
+  "sympy__sympy-16597": {
+   "audited": true,
+   "remove": {
+    "Equivalent": "`Equivalent(Q.irrational | Q.rational, Q.real & Q.finite)` in `get_known_facts` constructs the class `Equivalent` (`class Equivalent(BooleanFunction)`, from sympy.logic.boolalg); the repo's only function named `Equivalent` is `TautologicalHandler.Equivalent`.",
+    "Implies": "`Implies(Q.irrational, Q.finite)` in `get_known_facts` constructs the class `Implies` (`class Implies(BooleanFunction)`, from sympy.logic.boolalg); the repo's only function named `Implies` is `TautologicalHandler.Implies`."
+   }
+  },
+  "sympy__sympy-16766": {
+   "audited": true,
+   "remove": {}
+  },
+  "sympy__sympy-17630": {
+   "audited": true,
+   "remove": {}
+  },
+  "sympy__sympy-18189": {
+   "audited": true,
+   "remove": {}
+  },
+  "sympy__sympy-18199": {
+   "audited": true,
+   "remove": {}
+  },
+  "sympy__sympy-18211": {
+   "audited": true,
+   "remove": {}
+  },
+  "sympy__sympy-19040": {
+   "audited": true,
+   "remove": {}
+  },
+  "sympy__sympy-19346": {
+   "audited": true,
+   "remove": {}
+  },
+  "sympy__sympy-19495": {
+   "audited": true,
+   "remove": {}
+  },
+  "sympy__sympy-19783": {
+   "audited": true,
+   "remove": {
+    "Mul": "`Mul(self, other)` in `Dagger` (sympy/physics/quantum/dagger.py) constructs the class `Mul` (`class Mul(Expr, AssocOp)`); the repo's functions named `Mul` are the assumption handlers' methods."
+   }
+  },
+  "sympy__sympy-20438": {
+   "audited": true,
+   "remove": {}
+  },
+  "sympy__sympy-21379": {
+   "audited": true,
+   "remove": {}
+  },
+  "sympy__sympy-21596": {
+   "audited": true,
+   "remove": {}
+  },
+  "sympy__sympy-22080": {
+   "audited": true,
+   "remove": {}
+  },
+  "sympy__sympy-23534": {
+   "audited": true,
+   "remove": {}
+  },
+  "sympy__sympy-24066": {
+   "audited": true,
+   "remove": {}
+  },
+  "sympy__sympy-24213": {
+   "audited": true,
+   "remove": {}
+  },
+  "sympy__sympy-24443": {
+   "audited": true,
+   "remove": {}
+  },
+  "sympy__sympy-24661": {
+   "audited": true,
+   "remove": {
+    "visit": "`self.visit(node.left)` in `EvaluateFalseTransformer(ast.NodeTransformer)`, which defines no `visit`, so it is the inherited `ast.NodeVisitor.visit`; the repo's only `visit` is a nested function of `CoordSystem._dijkstra`."
+   }
+  }
+ },
+ "version": 1
+}

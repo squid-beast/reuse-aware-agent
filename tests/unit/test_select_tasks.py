@@ -61,7 +61,7 @@ def _audit(path: Path, tasks: dict[str, Any] | None = None) -> Path:
 
 
 def _run(
-    tmp_path: Path, rows: list[dict[str, str]], n: int, audit: Path | None = None, **kw: int
+    tmp_path: Path, rows: list[dict[str, str]], n: int | None, audit: Path | None = None, **kw: int
 ) -> dict:
     audit = audit or _audit(tmp_path / "no-audit.json")
     return sel.select_tasks(rows, n, 0, tmp_path / "repos", tmp_path / "golden", audit=audit, **kw)
@@ -440,3 +440,60 @@ def test_select_main_early_stop_keeps_out_and_exits(
         "out": str(out),
         "stopped": "clone failed: owner/name",
     }
+
+
+def test_T32_all_keeps_every_task_with_a_golden_set(tmp_path: Path) -> None:
+    rows = _rows(tmp_path)
+    out = _run(tmp_path, rows, None)
+    # Every task with a reuse set, in seed order, and the walk ends only when it runs out.
+    assert [t["instance_id"] for t in out["tasks"]] == [
+        i for i in _order() if i in {"t2", "t4", "t5"}
+    ]
+    assert (out["examined"], out["stopped_reason"]) == (5, "exhausted 5 tasks")
+
+
+def test_T32_all_writes_only_audited_candidates(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    rows = _rows(tmp_path)
+    kept = [i for i in _order() if i in {"t2", "t4", "t5"}]
+    out = tmp_path / "round2" / "candidates.json"
+    argv = ["--all", "--out", str(out), "--repos", str(tmp_path / "r"), "--golden"]
+    argv += [str(tmp_path / "g")]
+    # One kept task is missing from the audit: nothing is written.
+    checked = {"audited": True, "remove": {}}
+    audit = _audit(tmp_path / "audit.json", dict.fromkeys(kept[:2], checked))
+    with pytest.raises(SystemExit) as stop:
+        sel.main([*argv, "--audit", str(audit)], loader=lambda: rows)
+    assert "1 kept tasks are not in" in str(stop.value)
+    assert not out.parent.exists()
+    assert _logged(capsys)[-1] == {
+        "event": "not saved",
+        "kept": 3,
+        "out": str(out),
+        "unaudited": kept[2:],
+    }
+    # Once the audit lists it, every kept task is written, in seed order.
+    audit = _audit(tmp_path / "audit.json", dict.fromkeys(kept, checked))
+    sel.main([*argv, "--audit", str(audit)], loader=lambda: rows)
+    data = json.loads(out.read_text())
+    assert [t["instance_id"] for t in data["tasks"]] == kept
+    assert all(t["audited"] for t in data["tasks"])
+    assert (data["examined"], data["stopped_reason"], data["seed"]) == (5, "exhausted 5 tasks", 0)
+    # --all and --n contradict each other.
+    with pytest.raises(SystemExit):
+        sel.main([*argv, "--n", "2", "--audit", str(audit)], loader=lambda: rows)
+
+
+def test_T32_all_early_stop_writes_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    rows = _rows(tmp_path)
+    monkeypatch.setenv("GIT_ALLOW_PROTOCOL", "file")
+    for r in rows:
+        r["repo"] = "owner/name"
+    out = tmp_path / "candidates.json"
+    argv = ["--all", "--out", str(out), "--repos", str(tmp_path / "r")]
+    argv += ["--golden", str(tmp_path / "g"), "--audit", str(_audit(tmp_path / "a.json"))]
+    with pytest.raises(SystemExit) as stop:
+        sel.main(argv, loader=lambda: rows)
+    assert "stopped with 0 of all tasks (clone failed: owner/name)" in str(stop.value)
+    assert not out.exists()

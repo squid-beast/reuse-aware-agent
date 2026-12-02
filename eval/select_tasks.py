@@ -56,7 +56,7 @@ def _log(**fields: Any) -> None:
 
 def select_tasks(
     rows: Iterable[Row],
-    n: int,
+    n: int | None,
     seed: int,
     repos_dir: Path,
     golden_dir: Path,
@@ -64,6 +64,8 @@ def select_tasks(
     limit_bytes: int = LIMIT_BYTES,
 ) -> dict[str, Any]:
     """Walk `rows` in a seeded shuffle of their sorted ids; keep the first `n` with a golden set.
+
+    With `n` None, every task with a golden set is kept (round 2's candidates).
 
     A task's result, with the files golden_reuse skipped, is cached in
     `golden_dir/<instance_id>.json` with the extractor version and the dataset revision; a
@@ -90,7 +92,7 @@ def select_tasks(
     examined = 0
     stopped = ""
     for iid in ids:
-        if len(kept) >= n:
+        if n is not None and len(kept) >= n:
             break
         row, cached = by_id[iid], golden_dir / f"{iid}.json"
         start, result = time.monotonic(), _read_cache(cached)
@@ -142,7 +144,7 @@ def select_tasks(
             cached=hit,
             **({"error": result["error"]} if "error" in result else {}),
         )
-    if len(kept) >= n:
+    if n is not None and len(kept) >= n:
         stopped = f"found {n}"
     elif not stopped:
         stopped = f"exhausted {len(ids)} tasks"
@@ -199,19 +201,32 @@ def main(argv: list[str] | None = None, loader: Callable[[], list[Row]] = load_r
     ap = argparse.ArgumentParser(
         description="Select SWE-bench Verified tasks with a golden reuse set."
     )
-    ap.add_argument("--n", type=int, default=30)
+    size = ap.add_mutually_exclusive_group()
+    size.add_argument("--n", type=int, default=30)
+    size.add_argument(
+        "--all",
+        action="store_true",
+        help="walk every task and keep each one with a golden set; each must be audited",
+    )
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", type=Path, default=Path("data/tasks.json"))
     ap.add_argument("--repos", type=Path, default=Path(".cache/repos"))
     ap.add_argument("--golden", type=Path, default=Path(".cache/golden"))
     ap.add_argument("--audit", type=Path, default=Path("data/golden_audit.json"))
     args = ap.parse_args(argv)
-    out = select_tasks(loader(), args.n, args.seed, args.repos, args.golden, args.audit)
+    n = None if args.all else args.n
+    out = select_tasks(loader(), n, args.seed, args.repos, args.golden, args.audit)
     kept, stopped = len(out["tasks"]), out["stopped_reason"]
-    if stopped != f"found {args.n}":
+    if not (stopped.startswith("exhausted") if args.all else stopped == f"found {args.n}"):
         # A partial list must never replace a complete one; a rerun resumes from the cache.
         _log(event="not saved", out=str(args.out), kept=kept, stopped=stopped)
-        sys.exit(f"stopped with {kept} of {args.n} tasks ({stopped}); {args.out} not written")
+        want = "all" if args.all else args.n
+        sys.exit(f"stopped with {kept} of {want} tasks ({stopped}); {args.out} not written")
+    unaudited = [t["instance_id"] for t in out["tasks"] if not t["audited"]]
+    if args.all and unaudited:
+        # Round 2 takes only audited golden sets (docs/test-cases.md, "Round 2").
+        _log(event="not saved", out=str(args.out), kept=kept, unaudited=unaudited)
+        sys.exit(f"{len(unaudited)} kept tasks are not in {args.audit}; {args.out} not written")
     args.out.parent.mkdir(parents=True, exist_ok=True)
     _write_atomic(args.out, json.dumps(out, indent=1) + "\n")
     _log(event="saved", out=str(args.out), kept=kept, stopped=stopped)

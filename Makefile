@@ -1,4 +1,4 @@
-.PHONY: setup lint fmt test test-integration test-host smoke run status grade check-images eval lists scope report tasks blocks derived-blocks datasets
+.PHONY: setup lint fmt test test-integration test-host smoke run status grade check-images eval lists scope report tasks blocks derived-blocks datasets round2-pool round2-blocks
 
 VARIANT ?= baseline
 # First recipe line of a target that needs RUN: stops make, before any command, when RUN is empty.
@@ -94,6 +94,18 @@ blocks:
 # Needs network (GitHub, Hugging Face) and the embeddings group; reads the vectors in .cache/emb.
 derived-blocks:
 	uv run python -m data.make_dataset --tasks data/tasks.json --derived
+
+# Round 2's candidates (docs/test-cases.md): every task whose audited golden set is not empty, in
+# seed order; written only when the walk ends and round 2's audit (v1's, plus the rest) lists every
+# one. Needs network.
+round2-pool:
+	uv run python -m eval.select_tasks --all --seed 0 --audit data/round2/golden_audit.json \
+		--out data/round2/candidates.json
+
+# Round 2's v1 embedding list and one usage example per listed function, for every candidate, into
+# data/round2/blocks/. Needs network and the embeddings group; vectors are cached in .cache/emb.
+round2-blocks:
+	uv run python -m data.round2
 
 # The datasets from the committed blocks and the pinned rows, and the harness rows of ADR 0003
 # (Hugging Face): no clone, no model. The run host uses this, so its hardware cannot change a top 5.
