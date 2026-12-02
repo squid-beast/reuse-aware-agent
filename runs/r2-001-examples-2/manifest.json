@@ -1,0 +1,85 @@
+{
+ "code_sha256": {
+  "integrations/agent_model.py": "67469a1fd7d904f5572ee7fd6f05720ae0e877e4e89c8509ce75ace77dfd067c",
+  "integrations/llm.py": "170111e7d72673e594cbe47c4424c3f1ef5aa3c4f3a3b678d0d435a3a5e95c29"
+ },
+ "config_sha256": "c90c244db992bf5d69fa42123500646299738b5cc77ffcdc4b0e652f830f706f",
+ "dataset_sha256": "6de57bb442da937484b1eb38052bdbaff391221f5bb9bf555262e2bee60e497b",
+ "ended_at_utc": "2026-12-02T06:43:48+00:00",
+ "git_commit": "2e1825ea811999c0b6d8efe45c23514266f5aec5",
+ "grade": {
+  "ambiguous_failure_ids": [],
+  "dataset": "SWE-bench/SWE-bench_Verified",
+  "grade_id": "r2-001-examples-2-20261202T064550Z",
+  "graded_at_utc": "2026-12-02T06:46:13+00:00",
+  "report": "grades/anthropic__claude-haiku-5-5.r2-001-examples-2-20261202T064550Z.json",
+  "revision": "78f471bf655a3137b2e8a75af1501690ec009ec3",
+  "rows_sha256": "798ff9cab01c4db054d3e648f994ff76f7817a2576991707dd42a84f5480a8fb",
+  "swebench": "5.0.2"
+ },
+ "images": {
+  "sphinx-doc__sphinx-9591": {
+   "id": "sha256:2dca3f31f7195a925a7f0d48a0c6bbfc7d10a7f7b7d67af7c90e7863b5ae1529",
+   "image": "docker.io/swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-9591:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-9591@sha256:74df74273298874f532c3386fddad8b90528d256b01eaafe8472eef4da437057"
+   ]
+  }
+ },
+ "instances": [
+  "sphinx-doc__sphinx-9591"
+ ],
+ "limits": {
+  "cost_limit": 0.5,
+  "max_tokens": 4096,
+  "spend_cap_usd": 25.89,
+  "step_limit": 100,
+  "wall_time_limit_seconds": 1800
+ },
+ "model": "anthropic/claude-haiku-5-5",
+ "poc": "A",
+ "rerun_of": null,
+ "rerun_of_git_commit": null,
+ "round2": {
+  "attempt": 1,
+  "code_sha256": {
+   "data/make_dataset.py": "c09e72492c002a932e2e10faceeb2f6883e0b70e755f8129c47455ba52d2f7c9",
+   "data/round2.py": "985c5b26fc4a76767a9a9edcb6c7951f7607428771fab16ce5c5aacd371449a4",
+   "eval/golden_reuse.py": "41ce43349fd2a9c0fcb568eae5cdf8f90de3e1b9ca8b7697cda4fd278bda5a27",
+   "index/build_index.py": "430c3c999a6834957aaef074c1d8ddd9dc3b1d2fb09840fbe665b012c8b4a53b",
+   "index/retrieve.py": "d3ce540b20e4fa3056bfa1f0e0eedbc41248b6815957e47c812e91fddab4e113",
+   "integrations/find_existing.py": "29b8eddcdd878c77228a6f33de2637c0f1beb60b197dc04daa541a5b1cf79baf",
+   "integrations/grader.py": "0dfc2cd77e8c6301e02a06ccc7dba3c4e9e5f802c589155d00f13d77ab30545c",
+   "integrations/round2.py": "9775d2ab14642f2791eefcc4365b6ecca1bc257b4220bf832f2011fc344ccf6a",
+   "integrations/runner.py": "23e7a54390af6003f517a171da9e7f2e823ee92f956cd42705c7c29644744dfb"
+  },
+  "images_sha256": "474520c4ef50e12fc4f3bf4243a16457082de63bbd6a096cae4646d0297081a7",
+  "rep": 2,
+  "task_index": 1,
+  "tasks_sha256": "4e5b92f85b1036826165e2929334253b3e238c807bdd3faf16c4d64d1071a2be"
+ },
+ "run_id": "r2-001-examples-2",
+ "spent_usd_at_start": 0.9161247150000004,
+ "started_at_utc": "2026-12-02T06:43:30+00:00",
+ "status": "final",
+ "stopped_reason": null,
+ "task_sha256": {
+  "sphinx-doc__sphinx-9591": "7b7b25f792809933453050babcc57533d21e1b51d4238280ed360dd317a3881b"
+ },
+ "tasks": {
+  "sphinx-doc__sphinx-9591": {
+   "error": null,
+   "exit_status": "Submitted",
+   "status": "ran",
+   "wall_s": 18.0
+  }
+ },
+ "variant": "examples-r2",
+ "versions": {
+  "litellm": "1.109.1",
+  "mini-swe-agent": "2.4.6",
+  "python": "3.11.15",
+  "uv.lock": "c2733c838b439110b4e6317ab29d1cfd600b82d0ab6ee0a8e166d138bf7660aa"
+ },
+ "workers": 2
+}
