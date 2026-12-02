@@ -9,7 +9,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
-from eval import analysis, round2
+from eval import analysis, models, round2
 from eval.metrics import OUTCOMES
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -742,7 +742,8 @@ def build(root: Path) -> None:
     spread line joins both results blocks once R01 is in, docs/worked-examples.md (when it
     exists) gets eval.analysis.examples, and E01 to E05, E14, R01 and R02 take their status from
     eval.analysis.checks. Round 2's section, eval.round2.render, follows in the analysis block,
-    and E15 to E18 take their status from eval.round2.checks. The paper's copy of the results
+    and E15 to E18 take their status from eval.round2.checks; E19's section, eval.models.render,
+    follows, and E19 takes its status from eval.models.checks. The paper's copy of the results
     block links docs/ from paper/, and paper/claims.md (when it exists) gets one row per number
     of the paper's blocks, in the order the paper shows them. Raises ValueError for a status id
     with no row in TEST_CASES. Writes no times, durations or dates, so a second run gives identical
@@ -762,13 +763,14 @@ def build(root: Path) -> None:
     if (root / analysis.ANALYSIS).exists():
         inputs = analysis.load(root)
         rounds = round2.load(root)
-        verdicts = analysis.checks(inputs) | round2.checks(rounds)
+        others = models.load(root)
+        verdicts = analysis.checks(inputs) | round2.checks(rounds) | models.checks(others)
         headline = analysis.headline(inputs, claims["abstract"])
         readme_blocks["headline"] = headline
         paper_inline = {"headline": headline, **analysis.discussion(inputs, claims["disc"])}
         if spread := analysis.spread_line(inputs, claims["r01"]):
             results = readme_blocks["results"] = f"{results}\n\n{spread}"
-        block = f"{analysis.render(inputs)}\n\n{round2.render(rounds)}"
+        block = f"{analysis.render(inputs)}\n\n{round2.render(rounds)}\n\n{models.render(others)}"
         _rewrite(root / analysis.ANALYSIS, {"analysis": block})
         if (root / analysis.EXAMPLES).exists():
             _rewrite(root / analysis.EXAMPLES, {"examples": analysis.examples(root, inputs)})

@@ -21,6 +21,7 @@ from minisweagent.run.benchmarks import swebench
 
 from data import round2 as r2data
 from data.make_dataset import write_subset
+from eval import models as e19_report
 from eval import round2 as evals
 from integrations import agent_model, find_existing, grader, llm, round2, runner
 from integrations import env as env_module
@@ -1269,3 +1270,59 @@ def test_T39_eval_writes_the_tasks_runs_with_the_model_and_find_existing_use(
         "0",
     )
     assert by[search]["steps"] == "4" and by[ids[0]]["steps"] == "1"
+
+
+def test_T39_report_renders_e19_once_every_run_has_a_row(tmp_path: Path) -> None:
+    assert e19_report.load(tmp_path) is None and e19_report.checks(None) == {}
+    assert "No E19 run is evaluated yet" in e19_report.render(None)
+    row = {c: "" for c in models.COLUMNS} | {
+        "task_id": IDS[0],
+        "outcome": "resolved",
+        "steps": "9",
+        "cost_usd": "0.0123",
+        "rep": "1",
+        "find_existing_tries": "2",
+        "find_existing_answers": "1",
+    }
+    rows = [
+        row | {"model": MODEL, "run_id": round2.run_id(1, v, rep), "variant": v, "rep": str(rep)}
+        for v, rep in RUNS
+    ]
+    rows += [
+        row | {"model": name, "run_id": models.run_id(tag, 1, v, 1), "variant": v}
+        for tag, name in models.MODELS.items()
+        for v in r2data.VARIANTS
+    ]
+    rows[-1]["reuse_recall"] = "1.0"
+    path = tmp_path / e19_report.RESULTS
+    path.parent.mkdir(parents=True)
+
+    def write(some: list[dict]) -> None:
+        with path.open("w", newline="", encoding="utf-8") as f:
+            writer = csv.DictWriter(f, fieldnames=models.COLUMNS, lineterminator="\n")
+            writer.writeheader()
+            writer.writerows(some)
+
+    # Reported only once each of E19's 8 runs has a row.
+    write(rows[:-1])
+    assert e19_report.checks(e19_report.load(tmp_path)) == {}
+    write(rows)
+    loaded = e19_report.load(tmp_path)
+    assert e19_report.checks(loaded) == {"E19": "pass"}
+    lines = [line for line in e19_report.render(loaded).splitlines() if line.startswith("|")]
+    assert len(lines) == 2 + 20
+    assert [line.split(" | ")[0] for line in lines[2:]] == ["| Haiku 5.5"] * 12 + [
+        "| Sonnet 5.5"
+    ] * 4 + ["| Opus 5.5"] * 4
+    last = [cell.strip() for cell in lines[-1].strip("|").split("|")]
+    assert last == [
+        "Opus 5.5",
+        "`search-r2`",
+        "1",
+        "resolved",
+        "9",
+        "0.0123",
+        "1.00",
+        "n/a",
+        "2 / 1",
+    ]

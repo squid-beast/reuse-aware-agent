@@ -220,4 +220,8 @@ Each task is a real GitHub issue in an open-source Python project, fixed by the 
 
 No round-2 run is evaluated yet: `make round2-eval` writes `results/round2/` once the round has covered tasks ([test cases](test-cases.md#round-2-pre-registered-before-any-run)).
 
+## E19: other models on round 2's first task (exploratory)
+
+No E19 run is evaluated yet: `make round2-models-eval` writes `results/round2/models.csv` ([test cases](test-cases.md#e19-pre-registered-before-any-e19-run)).
+
 <!-- analysis:end -->
