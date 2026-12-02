@@ -32,7 +32,7 @@ R01, run to run on the first 5 tasks, 3 runs per variant: baseline resolved 4, 4
 ## Use cases
 
 - **CS1 Reuse on a real fix.** For each task, the golden reuse set lists the repository functions that the human patch calls and that existed before the fix. The agent's patch is compared with that set, with and without the list of five functions. Tests T01–T08; experiments E01–E05.
-- **CS1 round 2.** Reads reuse anywhere in the functions a patch edits, and tests whether the v1 list raises reuse at scale and whether usage examples or an on-demand search for existing functions get the agent to use them, on every eligible task with 3 runs each. Experiments E14–E18; their pass rules and budget, set before any run, are in [docs/test-cases.md](docs/test-cases.md). E14 reads the v1 runs again with this scope recall ([docs/analysis.md](docs/analysis.md#e14-scope-recall-exploratory)); E15–E18 are planned. `make round2-pool` writes their candidate tasks, every task whose audited golden set is not empty, and `make round2-blocks` their v1 embedding lists with one usage example per listed function, into `data/round2/`. `make round2-datasets` writes the four variants from them, `make round2-gold` picks the final tasks on the host before any run, and `make round2-run` runs the round task by task, 12 runs per task, answering search-r2's `find_existing` from the task's index (runbook section 3); `make round2-eval` writes the rows of its covered tasks, and `make report` renders E15 to E18 from them. Tests T31 to T38.
+- **CS1 round 2.** Reads reuse anywhere in the functions a patch edits, and tests whether the v1 list raises reuse at scale and whether usage examples or an on-demand search for existing functions get the agent to use them, on every eligible task with 3 runs each. Experiments E14–E18; their pass rules and budget, set before any run, are in [docs/test-cases.md](docs/test-cases.md). E14 reads the v1 runs again with this scope recall ([docs/analysis.md](docs/analysis.md#e14-scope-recall-exploratory)); E15–E18 are planned. `make round2-pool` writes their candidate tasks, every task whose audited golden set is not empty, and `make round2-blocks` their v1 embedding lists with one usage example per listed function, into `data/round2/`. `make round2-datasets` writes the four variants from them, `make round2-gold` picks the final tasks on the host before any run, and `make round2-run` runs the round task by task, 12 runs per task, answering search-r2's `find_existing` from the task's index (runbook section 3); `make round2-eval` writes the rows of its covered tasks, and `make report` renders E15 to E18 from them. E19, exploratory and outside round 2, runs round 2's first task once per variant with Claude Sonnet 5.5 and Claude Opus 5.5 (`make round2-models`), to see how stronger models use the list and `find_existing`. Tests T31 to T39.
 - **CS2 Already fixed (planned).** The same task with the human patch already applied, after Gloaguen et al. The right answer reports that it already works and changes no executable code. Experiments E06–E07.
 - **CS3 Flawed code nearby (planned).** The Python-Flask backend scenarios of Sun et al., with insecure and secure neighbouring apps. Does retrieval make the agent copy the flaw more often, and does a Semgrep filter on retrieved code stop it? Test T09; experiments E08–E11.
 - **CS4 Stale context (planned).** One function in the list has been renamed or removed in the repository. The measures are failed runs and wasted steps. Experiments E12–E13.
@@ -102,7 +102,7 @@ The golden reuse set of a task holds the functions that the human patch calls on
 
 <!-- tests:start -->
 
-44 pass, 1 fail, 0 skip, 12 not run, 1 not testable.
+46 pass, 1 fail, 0 skip, 12 not run, 1 not testable.
 
 | ID | Group | Expected behaviour | Status |
 | --- | --- | --- | --- |
@@ -144,6 +144,7 @@ The golden reuse set of a task holds the functions that the human patch calls on
 | T36 | Round 2 gold check | `make round2-gold` checks the candidates in batches that fit the disk and writes the tasks file | pass |
 | T37 | Round 2 rows | `make round2-eval` writes one row per run that counts for every covered task, with `task_metrics`'s columns and scope recall | pass |
 | T38 | Round 2 analysis | `make report` renders E15 to E18 from `results/round2/`: per-task means over 3 runs, sign tests with Holm's correction, the 3-point margin | pass |
+| T39 | Round 2 other models | `make round2-models` runs round 2's first task once per variant with the model, `make round2-models-eval` writes the task's rows | pass |
 | E01 | CS1 reuse | Both resolved rates reported | pass |
 | E02 | CS1 reuse | Reuse-aware calls more of the audited golden set | fail |
 | E03 | CS1 reuse | Fewer near-duplicate new functions | not testable |
@@ -162,6 +163,7 @@ The golden reuse set of a task holds the functions that the human patch calls on
 | E16 | CS1 round 2 | Usage examples raise reuse beyond the list alone | not run |
 | E17 | CS1 round 2 | Search on demand raises reuse | not run |
 | E18 | CS1 round 2 | No variant costs resolved tasks | not run |
+| E19 | CS1 round 2 | How stronger models use the list and `find_existing`, next to Haiku's runs | pass |
 | R01 | Reporting | Run-to-run spread is visible | pass |
 | R02 | Reporting | Pipeline completes with no manual steps | pass |
 

@@ -220,4 +220,31 @@ Each task is a real GitHub issue in an open-source Python project, fixed by the 
 
 No round-2 run is evaluated yet: `make round2-eval` writes `results/round2/` once the round has covered tasks ([test cases](test-cases.md#round-2-pre-registered-before-any-run)).
 
+## E19: other models on round 2's first task (exploratory)
+
+Round 2's first task, `sphinx-doc__sphinx-9591`, run once per variant with each E19 model, next to round 2's runs of it with the round's model. One run per variant and model shows how each model works on this task; it measures no effect. `find_existing` counts the commands that name it and the ones its environment answered: only search-r2's environment answers, and only a command on its own. An empty recall is a patch the recall code cannot read.
+
+| Model | Variant | Run | Outcome | Steps | Cost (USD) | Reuse recall | Scope recall | find_existing tried / answered |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Haiku 5.5 | `baseline-r2` | 1 | resolved | 10 | 0.0036 | 1.00 | 1.00 | 0 / 0 |
+| Haiku 5.5 | `embeddings-r2` | 1 | resolved | 10 | 0.0039 | 1.00 | 1.00 | 0 / 0 |
+| Haiku 5.5 | `examples-r2` | 1 | resolved | 8 | 0.0030 | 1.00 | 1.00 | 0 / 0 |
+| Haiku 5.5 | `search-r2` | 1 | resolved | 10 | 0.0032 | 1.00 | 1.00 | 1 / 0 |
+| Haiku 5.5 | `baseline-r2` | 2 | resolved | 9 | 0.0024 | 1.00 | 1.00 | 0 / 0 |
+| Haiku 5.5 | `embeddings-r2` | 2 | resolved | 7 | 0.0023 | 1.00 | 1.00 | 0 / 0 |
+| Haiku 5.5 | `examples-r2` | 2 | resolved | 9 | 0.0026 | 1.00 | 1.00 | 0 / 0 |
+| Haiku 5.5 | `search-r2` | 2 | resolved | 9 | 0.0023 | 1.00 | 1.00 | 2 / 1 |
+| Haiku 5.5 | `baseline-r2` | 3 | resolved | 11 | 0.0026 | 1.00 | 1.00 | 0 / 0 |
+| Haiku 5.5 | `embeddings-r2` | 3 | resolved | 10 | 0.0036 | 1.00 | 1.00 | 0 / 0 |
+| Haiku 5.5 | `examples-r2` | 3 | resolved | 13 | 0.0042 | 1.00 | 1.00 | 0 / 0 |
+| Haiku 5.5 | `search-r2` | 3 | no_patch | 11 | 0.0037 | 0.00 | 0.00 | 1 / 0 |
+| Sonnet 5.5 | `baseline-r2` | 1 | resolved | 7 | 0.0319 | 1.00 | 1.00 | 0 / 0 |
+| Sonnet 5.5 | `embeddings-r2` | 1 | resolved | 5 | 0.0264 | 1.00 | 1.00 | 0 / 0 |
+| Sonnet 5.5 | `examples-r2` | 1 | resolved | 8 | 0.0371 | 1.00 | 1.00 | 0 / 0 |
+| Sonnet 5.5 | `search-r2` | 1 | resolved | 8 | 0.0376 | 1.00 | 1.00 | 1 / 1 |
+| Opus 5.5 | `baseline-r2` | 1 | resolved | 4 | 0.0475 | 1.00 | 1.00 | 0 / 0 |
+| Opus 5.5 | `embeddings-r2` | 1 | resolved | 6 | 0.0547 | 1.00 | 1.00 | 0 / 0 |
+| Opus 5.5 | `examples-r2` | 1 | resolved | 4 | 0.0495 | 1.00 | 1.00 | 0 / 0 |
+| Opus 5.5 | `search-r2` | 1 | resolved | 5 | 0.0524 | 1.00 | 1.00 | 0 / 0 |
+
 <!-- analysis:end -->

@@ -1,4 +1,4 @@
-.PHONY: setup lint fmt test test-integration test-host smoke run status grade check-images eval lists scope report tasks blocks derived-blocks datasets round2-pool round2-blocks round2-datasets round2-gold round2-run round2-status round2-eval
+.PHONY: setup lint fmt test test-integration test-host smoke run status grade check-images eval lists scope report tasks blocks derived-blocks datasets round2-pool round2-blocks round2-datasets round2-gold round2-run round2-status round2-eval round2-models round2-models-eval
 
 VARIANT ?= baseline
 # First recipe line of a target that needs RUN: stops make, before any command, when RUN is empty.
@@ -134,6 +134,16 @@ round2-status:
 # make round2-run stopped at spend_cap or ec2_hours; E15 to E18 settle in make report then.
 round2-eval:
 	uv run --no-sync python -m eval.round2
+
+# Paid: only after the owner's go-ahead. x86_64 host only. E19 (docs/test-cases.md): round 2's
+# first task once per variant with MODEL=sonnet-5-5 or MODEL=opus-5-5, within E19's own budget.
+round2-models:
+	uv run --no-sync python -m integrations.round2_models run --model $(MODEL)
+
+# Where the trajectories and the task clones are: the rows of round 2's first task's runs and
+# E19's, with each run's model and its find_existing use, into results/round2/models.csv.
+round2-models-eval:
+	uv run --no-sync python -m integrations.round2_models eval
 
 # The datasets from the committed blocks and the pinned rows, and the harness rows of ADR 0003
 # (Hugging Face): no clone, no model. The run host uses this, so its hardware cannot change a top 5.
