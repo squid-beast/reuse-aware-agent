@@ -1,0 +1,2042 @@
+{
+ "candidates_sha256": "6a9c4f41ec1aa626cde2b8df088dedc4b2160626df079808181caa0f309b7b51",
+ "checked_at_utc": "2026-12-02T06:25:00+00:00",
+ "dataset": "SWE-bench/SWE-bench_Verified",
+ "images": {
+  "astropy__astropy-13398": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T045444Z",
+   "id": "sha256:b0cc2d0d0b35da88c91934467a68aabdc725a7cda238fad2b52696bfc1598d2b",
+   "image": "swebench/sweb.eval.x86_64.astropy_1776_astropy-13398:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.astropy_1776_astropy-13398@sha256:49cfb8e47c492fac9570ee66f8d5e4a7aa2a2516e18cf5663aa73e5b352b670a"
+   ],
+   "size_bytes": 2890664944
+  },
+  "astropy__astropy-13453": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T044302Z",
+   "id": "sha256:96aab9414477cd80c16b76c97836756096d766597dedcd2e3c2171636f4c99e4",
+   "image": "swebench/sweb.eval.x86_64.astropy_1776_astropy-13453:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.astropy_1776_astropy-13453@sha256:466329fbdcabb164b2fd24ae50a32f456366e53d29bee24899a604d0cab272d3"
+   ],
+   "size_bytes": 2890706748
+  },
+  "astropy__astropy-13579": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T045444Z",
+   "id": "sha256:62d1a79236c822e6632a7de6d3c35b1670efd7fa5432057c33a0c4dbd73681b0",
+   "image": "swebench/sweb.eval.x86_64.astropy_1776_astropy-13579:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.astropy_1776_astropy-13579@sha256:f3dc11a37649430d6a7a3aac4858477db8f19d9a941f056f875e8e566066ffe3"
+   ],
+   "size_bytes": 2890886578
+  },
+  "astropy__astropy-13977": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T051955Z",
+   "id": "sha256:ba3d2b723b6698da914da64befdbf7a075799e65a970a56355b8f1ef1543c835",
+   "image": "swebench/sweb.eval.x86_64.astropy_1776_astropy-13977:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.astropy_1776_astropy-13977@sha256:ec43fcbcea2c26b6f74796a177fbbaceb754a1152b0ce47ecbe4fab2e04caca7"
+   ],
+   "size_bytes": 2894537949
+  },
+  "astropy__astropy-7166": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T055635Z",
+   "id": "sha256:5e5324dbd0c0c7181966b6ef1a4ed83b8f0f9173e488238e4df170542872bfa6",
+   "image": "swebench/sweb.eval.x86_64.astropy_1776_astropy-7166:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.astropy_1776_astropy-7166@sha256:4b46c92697326df9440868e8990289755954dd739a1ff27a4ad1371da6a63ce2"
+   ],
+   "size_bytes": 2864490683
+  },
+  "astropy__astropy-8707": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T062407Z",
+   "id": "sha256:7e8744255777087d6a5c5806921bc30330de5c610de1c227e8a4dd0e3257d1fb",
+   "image": "swebench/sweb.eval.x86_64.astropy_1776_astropy-8707:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.astropy_1776_astropy-8707@sha256:9415ee47831f190ea4ee7971dec718e386d064e7c495feca6ba0fef7b0ede715"
+   ],
+   "size_bytes": 3018728719
+  },
+  "django__django-10554": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T053253Z",
+   "id": "sha256:45aca01030369d95825fa67ed38d1984b2b6e6a2561d2de371804622ec3bece4",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-10554:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-10554@sha256:3e799bbbf2aa8ad8201cf7fa1302d3a8c2d0885bcd8141dbfcf67ae9d68ab2d1"
+   ],
+   "size_bytes": 2873308583
+  },
+  "django__django-11066": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T043141Z",
+   "id": "sha256:2686cee5bc931b3180c9a4a91ca08772a0b480781af75c71bab1001f0bd7ecc3",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-11066:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-11066@sha256:533a239ec38726f2cfe0ed08a18d081f71cfc9ec7c459e08fbfc0f39d19112bd"
+   ],
+   "size_bytes": 2873184667
+  },
+  "django__django-11087": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T051955Z",
+   "id": "sha256:39f7963e6b454583854e8c7970cbd4c337d60f004a360a5c5940c17190f5624f",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-11087:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-11087@sha256:978680ec9fef5526ee919404380e983928cbeaa4079731ff133e1a53daf5f6b5"
+   ],
+   "size_bytes": 2872640981
+  },
+  "django__django-11119": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T055635Z",
+   "id": "sha256:e64cb0d210fc87b9b74d4b94063c4f83a415cd9136129884f09de04c8dafe236",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-11119:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-11119@sha256:19e88bd69fb66bbf1b1ee7502c185fd074726eebf384f4c5334135acc9a297f3"
+   ],
+   "size_bytes": 2871776953
+  },
+  "django__django-11138": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T051955Z",
+   "id": "sha256:22e5f6ff11f95d99655d6a732d6f0ee2c1dd9f8921263a53b73b018c6dabe98a",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-11138:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-11138@sha256:ddc0080158473b72206a30e5333bcb04f19c4631c49bc039e396b721e47a11cc"
+   ],
+   "size_bytes": 2872679018
+  },
+  "django__django-11149": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T053253Z",
+   "id": "sha256:4ae9b0e3ab2ff58390766b9f068c43b37fb2b241f26ed6178810398ce1fc08f9",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-11149:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-11149@sha256:275c2ed9e322b52aea53ce7045403c7bf0f851a6455c5747b224f6f4040340f2"
+   ],
+   "size_bytes": 2871772078
+  },
+  "django__django-11211": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T051955Z",
+   "id": "sha256:64cf2935f10ab1b0af58dddaa9c69499801c5f2f1e083a9b1d609b573735e5ab",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-11211:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-11211@sha256:22312ea6c7a536440aa0bae32e97a213d617b58dcbba962d7630c1b6ea635e0c"
+   ],
+   "size_bytes": 2872825565
+  },
+  "django__django-11276": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T044302Z",
+   "id": "sha256:0ca57ac477a422a977978ea7dcea8fcefb5ab8d8b8e2fe395bf3d86fa37a29da",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-11276:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-11276@sha256:727317e7a8eb50abb663af37206c595a9171295157add746c3f2b3cc42da7323"
+   ],
+   "size_bytes": 2872770954
+  },
+  "django__django-11400": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T055635Z",
+   "id": "sha256:c0964d6c07074e768902d18bec32c963ac9a19030ea8e055fd2a4bc6f2a0612a",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-11400:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-11400@sha256:513ed50493a651e0fa171b199872b57c81fedba92bf1a1a8fdad8976dc47dd33"
+   ],
+   "size_bytes": 2873772858
+  },
+  "django__django-11433": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T061516Z",
+   "id": "sha256:91f6c54eb0c177d05dd417820f16dbb08b7dcf21568248a8496dbd2e923a653b",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-11433:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-11433@sha256:81293f20095c8b9d78ae951f21c3dbf813e7b0fd2950773651c7666e5c3bd113"
+   ],
+   "size_bytes": 2872982264
+  },
+  "django__django-11490": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T061516Z",
+   "id": "sha256:d5cd499c4e01ac98f896ef1a7ea850978a1b0b91963c572f11a13315b474c45f",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-11490:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-11490@sha256:efe0a8e57dfa92d296fb017ad7931d842b506ad05ef7582195b4bd9a890c3a9e"
+   ],
+   "size_bytes": 2873289227
+  },
+  "django__django-11551": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T044302Z",
+   "id": "sha256:8a4a1b303c10396967f597f95b3b5da222fe06ad5dc0ddbb7ac49ba210c2eabb",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-11551:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-11551@sha256:2c2327cffde3e63d1d2631235539e57622eb3c60b118302148ce0e6fe109a0dd"
+   ],
+   "size_bytes": 2873483639
+  },
+  "django__django-11740": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T042109Z",
+   "id": "sha256:405c963e909844f43db644653872def0bee6bb66a8915d5faa79f15b29c34680",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-11740:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-11740@sha256:6a057a8a78fefed32c70c306c4843a12a9a83147a75e20a523d2fa7bdca392f4"
+   ],
+   "size_bytes": 2874167554
+  },
+  "django__django-11820": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T042109Z",
+   "id": "sha256:0985b3dac3609373287faaf74a7a72b807427f128af1444069e3193bd8e997cf",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-11820:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-11820@sha256:26d34e7bfd4225521b60124c4c71c7be9e00ee81255b93662edd2c31b4a68c06"
+   ],
+   "size_bytes": 2874332051
+  },
+  "django__django-11885": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T044302Z",
+   "id": "sha256:ed825bbda017a0f716be5c41506e27a668424cedbfffc01a661dec5429095157",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-11885:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-11885@sha256:dcc7a94bc42733bb59e7ce45a83e7df1f203ae55ad570a1a1f098c438c5f5ca2"
+   ],
+   "size_bytes": 2874351564
+  },
+  "django__django-11951": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T054531Z",
+   "id": "sha256:d09e15a3e57587c02e44bfd6b8ffd44c2e8019fe5b2e8167db16b93d519b30d4",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-11951:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-11951@sha256:8b2b92376eadf6ac500e6c79798d18e46c506a76508fbb4417fde91c29cf1239"
+   ],
+   "size_bytes": 2874517226
+  },
+  "django__django-12039": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T044302Z",
+   "id": "sha256:c5bd39b008bb82e1a41314c2947bbf47af67d00e4a4c27d9e4bfb974c70c910d",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-12039:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-12039@sha256:bd4dc8875144f8f3e0b8866575f9ab564b51774a71fa954cb8e4a9d34484a90c"
+   ],
+   "size_bytes": 2874510635
+  },
+  "django__django-12050": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T044302Z",
+   "id": "sha256:71e95c6d3dae88356ea28c2e7d8becd61bd3487cbda69df4a3857f65263c6e34",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-12050:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-12050@sha256:34773901589784072af940b29697018dc17b32e37b4ff135a153c99ac2c38dec"
+   ],
+   "size_bytes": 2874681897
+  },
+  "django__django-12155": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T050651Z",
+   "id": "sha256:a3b144f5869b093c44bbc5807a4d2bbe6fc6f4a373f21fc4d9500c106667c9a9",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-12155:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-12155@sha256:e039b37f460b99a0cf541ea6759ac5a31e94ce9959d3755d99775792421e44dc"
+   ],
+   "size_bytes": 2874813012
+  },
+  "django__django-12308": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T045444Z",
+   "id": "sha256:e49ccb30fc6e1f2f5153b2472b4bfcbb6accc8346f9eb55b1c45c7fcf4828d3e",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-12308:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-12308@sha256:6250d2a608d52b82cd4eb03eb33082bb9927397c01876025499430b782cce9a6"
+   ],
+   "size_bytes": 2879445749
+  },
+  "django__django-12708": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T050651Z",
+   "id": "sha256:d2350b4777439318bceac057b7357dd12af613566258edd4fd9e545e3ec7bb8e",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-12708:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-12708@sha256:3722a130f618602e5636c8c7ddd821550e2c2462b569907c4140fc162e24671e"
+   ],
+   "size_bytes": 2878864726
+  },
+  "django__django-12713": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T051955Z",
+   "id": "sha256:025d9d3c1a49211a42d554f7aed70bb4e731323871b6a565fece76e5395f0d04",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-12713:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-12713@sha256:cc6a38b67ce149e7db25db27dfd0075a3c28e4b85bc17c46f2606a3558a970eb"
+   ],
+   "size_bytes": 2876753429
+  },
+  "django__django-12741": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T053253Z",
+   "id": "sha256:b6cf724a79b6a635007f35642366ae17805e565b49a9bbfd8be7ec1b8139c491",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-12741:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-12741@sha256:08e1eaac3d691871dadda2007635a13170536b6e4897698efb63e2dbcca96452"
+   ],
+   "size_bytes": 2877049545
+  },
+  "django__django-12774": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T051955Z",
+   "id": "sha256:40aefa7e73bfdef48180c055d19d6f59f3b1049738a18fcba9cfb2b691b7eb20",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-12774:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-12774@sha256:c3d0148636ca1fc2170212ba6cc2c3c2df470ccca9e2e6b755447e3e51abd9f6"
+   ],
+   "size_bytes": 2877221633
+  },
+  "django__django-12858": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T050651Z",
+   "id": "sha256:193b52a2b2053be091a62500d46c5bdee26985cb37bf3f221d8783224126d5a2",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-12858:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-12858@sha256:c9865ad6e7a0907fa9a449b6f7541a72904777036515d539b38186fe01e09f2b"
+   ],
+   "size_bytes": 2877389652
+  },
+  "django__django-12965": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T050651Z",
+   "id": "sha256:86891379c72823490524a9ac9badd617344ae634c6a42b1f969dca148e93a868",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-12965:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-12965@sha256:0b7b7b2916ab66921ba020ad0356cf968cc4729470000e6c40f641286af3ee6d"
+   ],
+   "size_bytes": 2879889679
+  },
+  "django__django-13089": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T055635Z",
+   "id": "sha256:8e7a67be0a6e9b51d491b1a161981d0244255ea6b51a57e7e0a177db8fd146a3",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-13089:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-13089@sha256:44447df3e17b1fb5f4708a810fa0d425edefbedc0cf092c05150ad5adfc623e8"
+   ],
+   "size_bytes": 2880430143
+  },
+  "django__django-13109": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T055635Z",
+   "id": "sha256:f07d510a95590299d5ce8c02d761a33704c82e65f6b67e582f383fefe015e27b",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-13109:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-13109@sha256:99485703b09250cf48812b5f24e4449c3f179b5bf7673b96cd398aa7f1179295"
+   ],
+   "size_bytes": 2879927689
+  },
+  "django__django-13121": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T053253Z",
+   "id": "sha256:0d90a24e1b072387c47732366ddbb160d6b8acf956f8388e835a444861e9c568",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-13121:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-13121@sha256:435fa9739e9d7142814efc5cd79871a275919523a825c212adf74dd08736f43f"
+   ],
+   "size_bytes": 2880527579
+  },
+  "django__django-13128": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T042109Z",
+   "id": "sha256:d7eb71a85e8ed3ad4e068ddf8811073569aecdd24e049079d2f1e2f93d368b65",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-13128:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-13128@sha256:5d3032e45ec74dcdd31d6893ba098f72b97b565334909b265921b9cfb45b01bd"
+   ],
+   "size_bytes": 2880300619
+  },
+  "django__django-13158": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T045444Z",
+   "id": "sha256:d22b7b2807b45299ef5abf8066975a656322e376111fbb6927994af442ea9c03",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-13158:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-13158@sha256:b05beccc82fc00cbc3a3090ebe207b122dd31585aefcf7d9c1fc0c4147c664b6"
+   ],
+   "size_bytes": 2881990583
+  },
+  "django__django-13195": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T051955Z",
+   "id": "sha256:9498cb73bd069497b910d57b6abf464bc078acce9cfb585978f8d7b93bbc0cbd",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-13195:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-13195@sha256:b42fb9c9d19e0f503e0353b77195524e6dff1997ce7cf2e53e38950af3f1cc11"
+   ],
+   "size_bytes": 2880438898
+  },
+  "django__django-13279": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T061516Z",
+   "id": "sha256:a2ce19d948c4264bc8bf32d6cd3e13294096c15eb8326a28ad473a6439c6f3af",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-13279:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-13279@sha256:d1f9e91af87dc9ca48cb66b36b718aa2dc63ea009d03fa815bfa10af1318eeaa"
+   ],
+   "size_bytes": 2881911394
+  },
+  "django__django-13297": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T043141Z",
+   "id": "sha256:ca66a7eeb804ce23b06420dd501f6e5fe4149dc62b3efe9ef6a56049852db755",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-13297:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-13297@sha256:1dca304a4ccd9f39df8794fb807c04a4076b5f35aff7d192dc5e0a14f8bf6f43"
+   ],
+   "size_bytes": 2882157014
+  },
+  "django__django-13315": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T050651Z",
+   "id": "sha256:93a3046edcb6ae41448c06d5cd73cce71ea49c5f13086a0bf8807785e00f8897",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-13315:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-13315@sha256:eee8a0db006bce8a160fd6bda1ac181edd1dedcd95c6a4e040e7aea0aed30bd8"
+   ],
+   "size_bytes": 2884514594
+  },
+  "django__django-13346": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T042109Z",
+   "id": "sha256:5297fbfb017dcb9c45cce0a3a9b844487cff98829826779007a62fade3c29a29",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-13346:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-13346@sha256:a58c4f201531ac127ef08636fccc8c0849dc747e6874cf53a3c83da8d851bb3b"
+   ],
+   "size_bytes": 2882353991
+  },
+  "django__django-13363": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T054531Z",
+   "id": "sha256:919fe978f887ff32aed7cb7fa345dae57fd59187c8eb0d6d62ec9ea73184cbb4",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-13363:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-13363@sha256:d2d3a8ca05dac86be07180d39c31caa12d268924dc56743262ac92a175aed3f6"
+   ],
+   "size_bytes": 2882404715
+  },
+  "django__django-13410": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T055635Z",
+   "id": "sha256:f5fa79b26f52016a0cdaf12d7f41b37ad9534d392d61a3399f504de9c5a8600e",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-13410:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-13410@sha256:65d44eeb4199046b129e607153c42d099fed0251574e027f7bede556dbbb692f"
+   ],
+   "size_bytes": 2882566449
+  },
+  "django__django-13417": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T050651Z",
+   "id": "sha256:f6a9d111252292cdf0068f0526acd8543beec70ab980d17dcb06e77f765567c8",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-13417:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-13417@sha256:c3f2f81683b4e3f0692b269a168b0764680fe634ba0d3e7ba929af579acc021f"
+   ],
+   "size_bytes": 2882460481
+  },
+  "django__django-13449": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T044302Z",
+   "id": "sha256:820cd63dce1f8459bfdf53d528c9bd7d321e77bfe226dac6cee3fcb5f65754e7",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-13449:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-13449@sha256:91f82064e9031f4fb86afddbe286409946109544df3b2b272f4ee6b6a7d7567c"
+   ],
+   "size_bytes": 2882686274
+  },
+  "django__django-13551": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T045444Z",
+   "id": "sha256:81ec78861f8295a3008efb0cceda4a3b9be43999a2864aa89604f26eaeb10690",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-13551:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-13551@sha256:6a26656fa15981ec1e6ab64a2a2f6cb7378d957b3e63385507c1728a01b619f8"
+   ],
+   "size_bytes": 2884660332
+  },
+  "django__django-13568": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T054531Z",
+   "id": "sha256:c33bad7ee545de6dbe154615b4c53f22328d88efdf0a7ce6bef38b43b83a4659",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-13568:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-13568@sha256:9ea751c5a941120e5bef2c95b24eb50309cf3ddd0fab385e6d44f6686ef8a8e1"
+   ],
+   "size_bytes": 2882723714
+  },
+  "django__django-13794": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T042109Z",
+   "id": "sha256:71828caceb9e0bd93ce68518fb3174b449b1dd5e5d70d79e37ff7dcaf8de340c",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-13794:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-13794@sha256:da6bd792b940a0365f3cab125bcda443602646272c8cfa0e7e9e42f55bad8a1b"
+   ],
+   "size_bytes": 2883318185
+  },
+  "django__django-13807": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T061516Z",
+   "id": "sha256:8dd6ade9c734c99748320547a9dcc0147e6fa2fe337c0ee159a36cdbe6dff983",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-13807:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-13807@sha256:ec8bb12cc4ab731eb3d6a66439751a4b0c6516472504ac264cee7a7615d277a6"
+   ],
+   "size_bytes": 2883376134
+  },
+  "django__django-13809": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T043141Z",
+   "id": "sha256:8e381f2d3b66b0585a5afe53926c9e85d5b8681fe675bd05aa14b5dd64b39671",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-13809:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-13809@sha256:041365848333f9c8e0ace64a163da6e66038a5cf5d0b1e0ee93bc32e73cbaab6"
+   ],
+   "size_bytes": 2974140520
+  },
+  "django__django-13810": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T042109Z",
+   "id": "sha256:99afe0762b1d494eda78928fbd5917fb3fb2b5dfe5b8624542007ed76e49346b",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-13810:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-13810@sha256:b3b2851bafad29b19506a85779bf248365381c6f04b228989f57d5c5c54c5ddb"
+   ],
+   "size_bytes": 2883265235
+  },
+  "django__django-14007": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T043141Z",
+   "id": "sha256:4d9df53b1d5096734de8072084cd4eaa6af5f9143d12330ddf0bbea3b4a2bc21",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-14007:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-14007@sha256:32fb5c7de16d8fe61b08e4a008b602b3a54df8001345fbf9959e2fe9392790b8"
+   ],
+   "size_bytes": 2975824125
+  },
+  "django__django-14011": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T053253Z",
+   "id": "sha256:77ec8ae57902f5638921fd9eafcdd32a557d139b7118c471f28a5542253408f0",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-14011:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-14011@sha256:6b66e8db005518fa6c41fb44132ee515f32fe4e24dd7bc3b340eb9bfaea88e38"
+   ],
+   "size_bytes": 2975613361
+  },
+  "django__django-14034": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T054531Z",
+   "id": "sha256:57c4a75e0ef575a605e87fa14e17c49b0ce1e7b611951467de3d6fb09bbaa361",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-14034:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-14034@sha256:90e8d93cd5268291ab32adc671d6bef6f58eae6ab571140c98e677f31fc1070d"
+   ],
+   "size_bytes": 2976289793
+  },
+  "django__django-14122": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T051955Z",
+   "id": "sha256:18e4423c9c88729ddfab2140b26518a3c89760b24e57bea4e9f1889d056e8a02",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-14122:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-14122@sha256:c68adb1cb710ccc0ee7649130cebfaa0219839daf1acdbc2db25d7dc19c7bc30"
+   ],
+   "size_bytes": 2975135550
+  },
+  "django__django-14170": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T044302Z",
+   "id": "sha256:4e8c1f0ba7634c0469799c5340f1f438afe254651e872fe11e3dd0d79bbb9585",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-14170:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-14170@sha256:c2c5eed6f8e103deca2391f740e52c120a59e3fb2086b0a092b837b8e1c8919f"
+   ],
+   "size_bytes": 2975315304
+  },
+  "django__django-14351": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T050651Z",
+   "id": "sha256:8e4827611db2ab98d56ed4fd2844c9c04fe7de1a48c1ef413b303e139e344c90",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-14351:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-14351@sha256:6a6c13bbbfd1d5d89c9dfa8d1176467098dcc938be7d956743eef3fd55382e3e"
+   ],
+   "size_bytes": 2975687399
+  },
+  "django__django-14404": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T055635Z",
+   "id": "sha256:add13b9d27952259a00613edcdc63998bdc588079a9c7d1d5855194a4e966f58",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-14404:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-14404@sha256:a05098fa255df9079ea81f63500076e5f777091aa71aa396596b56365d53767a"
+   ],
+   "size_bytes": 2975830912
+  },
+  "django__django-14500": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T044302Z",
+   "id": "sha256:50c597241b9fff1eb704199b5bb7b887ad2fb675684378731cee73ec0256f79c",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-14500:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-14500@sha256:32c70ff1b0518c134f1bfcd9bec5de3293220e874c472deadd2288bdfc2f11a8"
+   ],
+   "size_bytes": 2975944962
+  },
+  "django__django-14559": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T043141Z",
+   "id": "sha256:8bc43a2b552764aeee2b54cf80a285614b11d351339bbcad7823b64fb6aad19f",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-14559:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-14559@sha256:485b4a7804049c425b30cfb6d79a078d758eb21fa1585e856f8e1c5526fecd21"
+   ],
+   "size_bytes": 2976232156
+  },
+  "django__django-14631": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T055635Z",
+   "id": "sha256:d8117c513c689dec4730707dde0b3ade0c4b1768d266208d3937e04ad37c4774",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-14631:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-14631@sha256:bf4d29a9b9f54559d7a3ffadba03e462a97f8022cf536cb064b8804ed95cccc1"
+   ],
+   "size_bytes": 2976205156
+  },
+  "django__django-14672": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T042109Z",
+   "id": "sha256:3900bcfb498dc50546d1dfd866b9ad2d1929a2a90adb5d4f517be37d90cd3b95",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-14672:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-14672@sha256:6900fe10a2c481ffb016364ed17041f8f51af554b9ee0f9ac3340e97434362c6"
+   ],
+   "size_bytes": 2978090108
+  },
+  "django__django-14725": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T044302Z",
+   "id": "sha256:d5f75212df8be67c757d609fc21dd9a75dc370e95edb4e5f25a1ad018482f7ca",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-14725:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-14725@sha256:0986189cc4022bb07d2db1666f174e48ddffc8337b311fe745fd517425dbe7cb"
+   ],
+   "size_bytes": 3007525941
+  },
+  "django__django-14855": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T054531Z",
+   "id": "sha256:4482ed260f2daf4e3726fe2ac6f2feabba5c99d5716c18289d44740b8f263380",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-14855:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-14855@sha256:11c07ee9d97e0d9d7ed2766de8bd3f961825ffa9113bd154a7e8780b459d41cc"
+   ],
+   "size_bytes": 2978825088
+  },
+  "django__django-14999": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T045444Z",
+   "id": "sha256:47f695b50ae665d0e5503c90f6bd5c0898c33ae7c20349de4ceaa62db415aa3b",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-14999:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-14999@sha256:1ca2b627c38a7299c6d0972837ccb260aa9d81c44a7d95effbac1df17f596748"
+   ],
+   "size_bytes": 3007802271
+  },
+  "django__django-15022": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T043141Z",
+   "id": "sha256:ca0da26a151cdb702773eae825f15be553cc8ccd445ad2ebadf7e0eeeb93eac9",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-15022:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-15022@sha256:19a5af2d7f145ba22af3bc8513bc753a31637680daff3d0d973f4017c6a312a4"
+   ],
+   "size_bytes": 3007219195
+  },
+  "django__django-15037": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T051955Z",
+   "id": "sha256:1a016025bfbddd6e8bce37805238019a57bba016eab7fac5c2df58d0476bd55b",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-15037:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-15037@sha256:4a75865ed731741f5b3c52483f71fd538bd86933d8339298279e68d87804bc13"
+   ],
+   "size_bytes": 3006232876
+  },
+  "django__django-15098": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T044302Z",
+   "id": "sha256:428c60663ad7d04c9507b11a452a1dff40a830e4a84950b89979a7fb74b0c23c",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-15098:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-15098@sha256:5e4e354d124aef08bbad1d086bc043571187382d0382a69cb0c1df1e0baf8be8"
+   ],
+   "size_bytes": 3006393894
+  },
+  "django__django-15103": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T042109Z",
+   "id": "sha256:10ca209ff265ccb996602e08fe0362a94b3f6b3f80a0f4fb34cabc22fe697ae8",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-15103:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-15103@sha256:4e1908be32bad8b1c12edad8ad657bc0b811c0de5104f4366dac1585f0c6110e"
+   ],
+   "size_bytes": 3006297916
+  },
+  "django__django-15127": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T053253Z",
+   "id": "sha256:00e88d105ad8b422700c78afd3808674a8c04e6fe450b47c499a4801a0e6fd3b",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-15127:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-15127@sha256:2fbf01c7457fda0f49eef1e1c035b589ed12432ef307c368aac22af534f15fd4"
+   ],
+   "size_bytes": 3006175508
+  },
+  "django__django-15128": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T045444Z",
+   "id": "sha256:701503fc31c4025965b7ec0a69f0b11b104bb25e167e7344ba42e384f231b1e8",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-15128:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-15128@sha256:3dea51591705073873e51e8926e7e2498a9f642be1016235a6cfec13579e2135"
+   ],
+   "size_bytes": 3007586171
+  },
+  "django__django-15161": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T061516Z",
+   "id": "sha256:714284375c65f9480825f1b3e309d21a2885f48698e73eb023c24a209eeca4cc",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-15161:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-15161@sha256:e5dc48b0c810feeed9bcc4a979bcc60fbe662d85a24d9c2a6573d5a28bbc012f"
+   ],
+   "size_bytes": 3007781470
+  },
+  "django__django-15252": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T054531Z",
+   "id": "sha256:f316fc9d1cf9dddbffddece8f07e81eb12f781e05c105a54fe820797331ec44a",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-15252:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-15252@sha256:98b640f30877340d9f3fb681e6613c99b9661f33e294023d4d9ce697ecd128e7"
+   ],
+   "size_bytes": 3009037152
+  },
+  "django__django-15268": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T061516Z",
+   "id": "sha256:d6f8a7aa1e47de97370a03fa3d4d7815fd96b27d8e6dd688f5336c2d3eedfcff",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-15268:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-15268@sha256:aa1a72acd35319e7ef9439c54f8cd26f6ffd384a9973416ad504e478a6a6d076"
+   ],
+   "size_bytes": 3007680412
+  },
+  "django__django-15278": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T045444Z",
+   "id": "sha256:d6f8a7aa1e47de97370a03fa3d4d7815fd96b27d8e6dd688f5336c2d3eedfcff",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-15278:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-15278@sha256:819b4eb12f078146c63e78ebb7ac9c3db400e4cc683445a060b36ab8dbb43738"
+   ],
+   "size_bytes": 3007680412
+  },
+  "django__django-15280": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T045444Z",
+   "id": "sha256:c42ac2709bf2b9886179c2c18d2c83e40ae1302e1619a3446daae6f120ee2d33",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-15280:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-15280@sha256:164bc2de15ec3cdd2f5418ed00e94bc6cd98812898707532127def78ac851e34"
+   ],
+   "size_bytes": 3007411443
+  },
+  "django__django-15382": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T050651Z",
+   "id": "sha256:6ccd1b564af927aa899f921e71f70d9193d1f2968ef1dd6c8d4b86f26cff9c05",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-15382:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-15382@sha256:b5dde6a96a4040e43e85485e01ec34e0db155adab642ca318f8ef04be1e00459"
+   ],
+   "size_bytes": 3007769714
+  },
+  "django__django-15503": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T045444Z",
+   "id": "sha256:6900f0289199e549bdb1142578148936226f5dabe1ce55fd55019b66d03638b1",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-15503:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-15503@sha256:4438a1d7e5551ebb084426bd286735e51a05d498684a5cb7eec337d259d02a13"
+   ],
+   "size_bytes": 3010303296
+  },
+  "django__django-15525": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T050651Z",
+   "id": "sha256:837c7f8bc22765ac417b69ec0ff582fca636314db29cffcd09245b32154d77b8",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-15525:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-15525@sha256:3c4645c743bf8e951d1a51deed06b270aeaa58ec0f049197425d2bbb28940175"
+   ],
+   "size_bytes": 3010268664
+  },
+  "django__django-15554": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T042109Z",
+   "id": "sha256:c3abd6dccbf6a809df13ae2ad16708733617836426f46587b1ada05ffb263039",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-15554:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-15554@sha256:9e1bc1db0e1ec55a32f346c36671df7384a51a9ed84eed9b7e839e1405f04292"
+   ],
+   "size_bytes": 3011079970
+  },
+  "django__django-15563": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T051955Z",
+   "id": "sha256:b9c8f9de693f3cb82cc98cbb5fe846951150289d45606b43d41982830dd98165",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-15563:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-15563@sha256:8ad1a52cd8c746541f87d77df6e56e3ad1fe17742494153ec4215c86108a641a"
+   ],
+   "size_bytes": 3011053376
+  },
+  "django__django-15569": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T042109Z",
+   "id": "sha256:748d48e2832b08ee21d8b1cb77fed0511afe162e0d703c7182b5a4ac6f6af434",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-15569:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-15569@sha256:13d3ee8c6e4aa4d5c34024f32ada971a11153bfe0023339ddc4bdfb0ca48925d"
+   ],
+   "size_bytes": 3011052493
+  },
+  "django__django-15572": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T054531Z",
+   "id": "sha256:d2e4011d8607464cec27ee3387b19b7316bb3e2771319e5353f9ff3d21cd5f78",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-15572:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-15572@sha256:0409b51743d552658e20a8e54fc461186f67e6998f589e3321b4c4b6c29e23c7"
+   ],
+   "size_bytes": 3011055235
+  },
+  "django__django-15629": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T042109Z",
+   "id": "sha256:030cf63287cdaa49710da2746e6428ec27474faa0a5357d08f5d20e513bbf723",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-15629:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-15629@sha256:59f1f89efe666569df30dd7dee656f4a4368cec715857e7e845010ed5dc29ed7"
+   ],
+   "size_bytes": 3011226011
+  },
+  "django__django-15732": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T055635Z",
+   "id": "sha256:13ca813c80897314bdd31be5e1d11d02bfbcc5968f66760322279abd62047b63",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-15732:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-15732@sha256:83ea0f1ce2aab3468ec104b3788afcfa76bb81ae31db2107e9cf73d284e5fb5e"
+   ],
+   "size_bytes": 3011851026
+  },
+  "django__django-15930": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T042109Z",
+   "id": "sha256:7fd0b34caf0995b4eb8d32b7f7980baabeedf55beef301d0c3e1571b1145651b",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-15930:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-15930@sha256:13515b9e9004217ff7bbd3b95ac8e6475ca965463435b4dda24a8da969710ffa"
+   ],
+   "size_bytes": 3012674300
+  },
+  "django__django-15957": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T044302Z",
+   "id": "sha256:9f8a9395422947576288c0955ad7a7b75bb160ea2ea3660578518d19860f4f70",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-15957:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-15957@sha256:0bd385831cbdab9d5b49d502708eeb831c290b856a8bd7b49ad889945b96452b"
+   ],
+   "size_bytes": 3012772252
+  },
+  "django__django-16032": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T054531Z",
+   "id": "sha256:07105c2befa5265e960c259b878f0fdc5ca315d849b458f2f9329882b87ea64e",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-16032:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-16032@sha256:105509f4abf372cf3f5301f39664f631f3087d192f81055d88a16fddd5d0dd3b"
+   ],
+   "size_bytes": 3012590401
+  },
+  "django__django-16100": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T050651Z",
+   "id": "sha256:3e1e318029b8db32f39db86b87d695633aa6cc1200fa166e87a36d8561a566ed",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-16100:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-16100@sha256:768b2dd7ecee6c437c64441966687c4a1597230169c7c929e14374660a2ecdab"
+   ],
+   "size_bytes": 3012562899
+  },
+  "django__django-16136": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T053253Z",
+   "id": "sha256:2afbffff7caf2c80d2ea852dfe4e3634743fe49218321597329fb8a01b7f3c61",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-16136:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-16136@sha256:e7b5be8c540efc2fcd17b6c1ce59492007f5992ae762db9fc1956857bd4d9288"
+   ],
+   "size_bytes": 3012869753
+  },
+  "django__django-16255": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T044302Z",
+   "id": "sha256:fb1593929bbd32a6856c86c56f9f5badf56e2fadd4eeb7b81885b37d2bfcd862",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-16255:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-16255@sha256:32b922f258d8a318319caee863c0c6cbe6122dd8efe5642ad9ab7359975ed45b"
+   ],
+   "size_bytes": 3014732585
+  },
+  "django__django-16263": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T051955Z",
+   "id": "sha256:c319c7b74ee6dcdc08124592acf3fda159c24e40edf6172f2b827648690da1c1",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-16263:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-16263@sha256:82700a720fd444baafe5b0a83a16784dad712f8da1dc2c2b7070a5c6650e0739"
+   ],
+   "size_bytes": 3013030710
+  },
+  "django__django-16315": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T045444Z",
+   "id": "sha256:cf002ee478c283d0ec0a48939a01ee6eb25ac27f636f699214af5214a9400f1a",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-16315:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-16315@sha256:be87c2c69b5436da575e6cb587ac9f1cd1198b55aefed4a136def12ba8364349"
+   ],
+   "size_bytes": 3012921613
+  },
+  "django__django-16333": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T043141Z",
+   "id": "sha256:05f73fc5a9a204f68ff5cb1e5775bbfaff387040012948f3494d042b466e3d12",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-16333:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-16333@sha256:420fc5a360b24e529b22e4b5f920e1dfd808dee5034c2c41d39aff24fd6cc1cc"
+   ],
+   "size_bytes": 3012876838
+  },
+  "django__django-16502": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T054531Z",
+   "id": "sha256:9a11c6e2c643ff3ff7ff55726832849d6bb5de264538d2330a2676548d2d3680",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-16502:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-16502@sha256:cec85453942266e005d5a8f573fe1acb1f24780104ef78ff3ae4524e8f92fcfd"
+   ],
+   "size_bytes": 3072252415
+  },
+  "django__django-16560": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T045444Z",
+   "id": "sha256:86afcd19b6c56e5e271a1dfc62177cf03157fe9c9643be560db11480b317cb27",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-16560:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-16560@sha256:42b251fee6107a5c2ba27ed14afb485f635c6a6118dae91cf505fd05337e0181"
+   ],
+   "size_bytes": 3072419143
+  },
+  "django__django-16595": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T051955Z",
+   "id": "sha256:717e2df227dae274a1ced6a2b5359e7cb825ad103309f8309eb5845ee9281029",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-16595:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-16595@sha256:b67a9f061115dad809d38dcd6e2bac714dd222302fd59506b303606f582d36f7"
+   ],
+   "size_bytes": 3074432841
+  },
+  "django__django-16612": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T044302Z",
+   "id": "sha256:1e8dc70a0bdce4d51bfa0a3b6959756271e2f91d2ff386be999db8327ffcf96f",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-16612:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-16612@sha256:d636fb686b7fabddbc66210cd743e5853b92d23c3c84039dd5163d9ded1c6bbe"
+   ],
+   "size_bytes": 3072757845
+  },
+  "django__django-16631": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T045444Z",
+   "id": "sha256:f98d847d93a79e92472e6320cccd2cd56b5219cc372f0cc43c8ee30101f740cd",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-16631:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-16631@sha256:89047cc950b66cc6a18c11d97f528877c313bc9e2a415931777140a8c0e2df20"
+   ],
+   "size_bytes": 3072773885
+  },
+  "django__django-16877": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T054531Z",
+   "id": "sha256:7dda8ce8c8ef383021f4b506a36513fe69ac672b9272ff82fa4f69413c11a413",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-16877:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-16877@sha256:19b59ae7add0a454202fc9301ca8ddef1e977e5c0a6ec9163224e4622b63e1e9"
+   ],
+   "size_bytes": 3074207481
+  },
+  "django__django-16938": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T050651Z",
+   "id": "sha256:6053bc590482932a0c62acedb5f94df950f2d871612b2b7af9a009cf5010274c",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-16938:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-16938@sha256:f4346d8fc89a1359ed5ee8429d408ed645f7f8db97ba347ab8d77bfd59e67a4f"
+   ],
+   "size_bytes": 3074292913
+  },
+  "django__django-16950": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T042109Z",
+   "id": "sha256:8617c16a0c536089976dd3dc580124ae3bf593e7477533884b693431ea0343bd",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-16950:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-16950@sha256:2f226410370995e0d11e181dbb68fb592ec26c0b6bb040727a37453ad3a49a76"
+   ],
+   "size_bytes": 3074730506
+  },
+  "django__django-17084": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T054531Z",
+   "id": "sha256:2552f759129d4573ca1e94dd32fc039fca0f1acccab96f2f34d9cd0fdc62eb90",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-17084:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-17084@sha256:5a200d1c5ac1dec314fa7c4e9933db8314f030d2579ffb0ac4f4891f7eb77169"
+   ],
+   "size_bytes": 3074784338
+  },
+  "django__django-7530": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T043141Z",
+   "id": "sha256:70078ddf2e9dd5a5629123f2c1a1dd151047d61c336fe9da9e89ab32e1a4d6a1",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-7530:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-7530@sha256:843450ff83f444aa4626d05cffc0c912b79eb26045f2f625a4f2dd2b58d627f4"
+   ],
+   "size_bytes": 2989925250
+  },
+  "django__django-9296": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T055635Z",
+   "id": "sha256:0d23022e9c0072e1679fb9a07f91e1ca0c975981e0bd06d780e0997a2154b512",
+   "image": "swebench/sweb.eval.x86_64.django_1776_django-9296:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.django_1776_django-9296@sha256:c63adb629b6dafbb12aa506778e27b02f06387c64df3f2cebaba47f9b5f26150"
+   ],
+   "size_bytes": 2874575508
+  },
+  "matplotlib__matplotlib-14623": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T044302Z",
+   "id": "sha256:30368e1c136e8eded62e7229d134a132cabb4bb47b5a2c56e1d1e0dc5e9752b3",
+   "image": "swebench/sweb.eval.x86_64.matplotlib_1776_matplotlib-14623:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.matplotlib_1776_matplotlib-14623@sha256:5f6acd976c3bc2b2f293704f88b1188307d116baa87b87e5fa82a67976f157a9"
+   ],
+   "size_bytes": 4580778157
+  },
+  "matplotlib__matplotlib-20676": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T042109Z",
+   "id": "sha256:7f603ecba31ab182ad9b6c2005d4810b6b52c0e238e662820339e21319ca6871",
+   "image": "swebench/sweb.eval.x86_64.matplotlib_1776_matplotlib-20676:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.matplotlib_1776_matplotlib-20676@sha256:5ad9564d55446ff8e6a8302cc6f55a14f5f767815298154837c986305e88353f"
+   ],
+   "size_bytes": 5116775796
+  },
+  "matplotlib__matplotlib-22865": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T061516Z",
+   "id": "sha256:c360512331dd3a9bb6053a0601eb348c7c56d6f65e793127864cba8da5ed6083",
+   "image": "swebench/sweb.eval.x86_64.matplotlib_1776_matplotlib-22865:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.matplotlib_1776_matplotlib-22865@sha256:a57f77eb429bece1e7eef612143c5c1586cab2dd9da37f36faaccd9aec3062bd"
+   ],
+   "size_bytes": 7004879965
+  },
+  "matplotlib__matplotlib-23314": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T043141Z",
+   "id": "sha256:1ea0831da6b53be2b42003be160e01dcdd6791c3faec14ce3424c6f50bb6abdd",
+   "image": "swebench/sweb.eval.x86_64.matplotlib_1776_matplotlib-23314:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.matplotlib_1776_matplotlib-23314@sha256:f88a00b6cfc878eb62965e836134dd9425b0188bfa2b8154d439bda001ed604c"
+   ],
+   "size_bytes": 7006866404
+  },
+  "matplotlib__matplotlib-23412": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T044302Z",
+   "id": "sha256:f1042a77b44586b08970b595b8a316bdbfb1c2d3c058c17c0f55d73812af2857",
+   "image": "swebench/sweb.eval.x86_64.matplotlib_1776_matplotlib-23412:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.matplotlib_1776_matplotlib-23412@sha256:12e202cf55f7c103677c1e0ccea3dc01087b1053e3b1b26a7a125df6fc5a48f9"
+   ],
+   "size_bytes": 7005678832
+  },
+  "matplotlib__matplotlib-24026": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T054531Z",
+   "id": "sha256:9b40e12cdc21b8a394369d233a346fc9faf9b5b76fc62e824a8cdc0151acaceb",
+   "image": "swebench/sweb.eval.x86_64.matplotlib_1776_matplotlib-24026:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.matplotlib_1776_matplotlib-24026@sha256:17553d6f09cbc0b9e5b3d7a8c527f609caced536a09056d72d97917eb5f877eb"
+   ],
+   "size_bytes": 7115052552
+  },
+  "matplotlib__matplotlib-24149": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T054531Z",
+   "id": "sha256:76a50f4a5d1b876980996731d7de4fe6d01b292128d5396b6f89dfe327f3bcc9",
+   "image": "swebench/sweb.eval.x86_64.matplotlib_1776_matplotlib-24149:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.matplotlib_1776_matplotlib-24149@sha256:e80913d242481321c20b8ed0b5bd1513e89fcaff6eb84b5f6d39e748128b7c19"
+   ],
+   "size_bytes": 7126514029
+  },
+  "matplotlib__matplotlib-24177": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T051955Z",
+   "id": "sha256:5b52f28e9ada3fed0770b503d3c853977b9621797e1d947f97c14a0201c06505",
+   "image": "swebench/sweb.eval.x86_64.matplotlib_1776_matplotlib-24177:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.matplotlib_1776_matplotlib-24177@sha256:901249fde9753b8d559a93f6a279ef1371e06426300c1ea1aa64e1723c82099e"
+   ],
+   "size_bytes": 7125156208
+  },
+  "matplotlib__matplotlib-24637": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T061516Z",
+   "id": "sha256:110fd3b0522934576c87b69557d3d05a554c86cd5694f2e76ec1e1a920956bf0",
+   "image": "swebench/sweb.eval.x86_64.matplotlib_1776_matplotlib-24637:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.matplotlib_1776_matplotlib-24637@sha256:bb2ad4cfe0a3f605f875a0f65c4f110cefecde547dd9a1edb3d1c992f4ac8698"
+   ],
+   "size_bytes": 7127192762
+  },
+  "matplotlib__matplotlib-24870": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T053253Z",
+   "id": "sha256:bbbc510ec505faad00b22296ad8bbfcec5a1c9d8929a6600aeaa1ac8f531747f",
+   "image": "swebench/sweb.eval.x86_64.matplotlib_1776_matplotlib-24870:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.matplotlib_1776_matplotlib-24870@sha256:e7387d51d146c5aa492184a1ba8b4be444964ba3f653b3304e8d5d9a27ea3c33"
+   ],
+   "size_bytes": 7127508487
+  },
+  "matplotlib__matplotlib-25960": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T050651Z",
+   "id": "sha256:9d121c6eb5119496dc44f71550f2f06a2731ccf98c6b352794594cd40f3fbf85",
+   "image": "swebench/sweb.eval.x86_64.matplotlib_1776_matplotlib-25960:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.matplotlib_1776_matplotlib-25960@sha256:396c621f3067dc1f1d4928494d8b6a0b68975d3e88d83ea6d2b43573c64a1b8e"
+   ],
+   "size_bytes": 7138365717
+  },
+  "matplotlib__matplotlib-26291": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T050651Z",
+   "id": "sha256:757855ad838faa91630ec9c1be7207a03a3edcd8eba0c23e974a1d11aa783625",
+   "image": "swebench/sweb.eval.x86_64.matplotlib_1776_matplotlib-26291:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.matplotlib_1776_matplotlib-26291@sha256:1b5b3c1164c4f2a4210bec437b5416fb6346560c09b49e17ede58d045e8b8231"
+   ],
+   "size_bytes": 7139926852
+  },
+  "matplotlib__matplotlib-26466": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T061516Z",
+   "id": "sha256:5b6358ba2ef749b5f931dd7a4aa50f81f7ad72dda65cbe7a96cf2a21e3bb1800",
+   "image": "swebench/sweb.eval.x86_64.matplotlib_1776_matplotlib-26466:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.matplotlib_1776_matplotlib-26466@sha256:f800b21c102fae7869144983fc32dc6c344f40871be11524807c3df30046ef37"
+   ],
+   "size_bytes": 7141136806
+  },
+  "psf__requests-2317": {
+   "gold": "unresolved",
+   "gold_run_id": "gold-r2-20261202T055635Z",
+   "id": "sha256:3c49e39da2143fc51599f096a7c959ea5f3c9fd97d22899d977ac92d6dc360b6",
+   "image": "swebench/sweb.eval.x86_64.psf_1776_requests-2317:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.psf_1776_requests-2317@sha256:c6b5c8846507b5e48e307decca28dbdfa4f5ef17070c1087aacde765e8c4b178"
+   ],
+   "size_bytes": 2676936901
+  },
+  "psf__requests-2931": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T042109Z",
+   "id": "sha256:d169b644e994bc20c0d77719b008e34fdd9afab2c211d7f52e27a578e692c75b",
+   "image": "swebench/sweb.eval.x86_64.psf_1776_requests-2931:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.psf_1776_requests-2931@sha256:705258c23c73d25bc78ed6fa4b14836078d848a64ab9c3ea3032d1d523d7cca4"
+   ],
+   "size_bytes": 2675982330
+  },
+  "pydata__xarray-3305": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T054531Z",
+   "id": "sha256:a337d20d46a9e0bd4694ef8f8eff96abc7501b08f6bee029e79f25603a27e5fa",
+   "image": "swebench/sweb.eval.x86_64.pydata_1776_xarray-3305:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.pydata_1776_xarray-3305@sha256:dac8706a05650ffb4ce61ad8de6a7338f1b8a144a8cb4567c674c97b9462949a"
+   ],
+   "size_bytes": 5098578416
+  },
+  "pydata__xarray-3677": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T045444Z",
+   "id": "sha256:9565b12e06238c704b0f287e66ba97dd85e039367c3868f5eb7eb58119f3d8ed",
+   "image": "swebench/sweb.eval.x86_64.pydata_1776_xarray-3677:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.pydata_1776_xarray-3677@sha256:4a68ac272a07b3b4762756ae9d24b5de1cce82aae696b6dc3deb9676a4b0c14e"
+   ],
+   "size_bytes": 5098973684
+  },
+  "pydata__xarray-3993": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T051955Z",
+   "id": "sha256:bda81056d40c4be9809fe6bbbd1d22c8486215ce8bff984e58d58e9d9c47f9c1",
+   "image": "swebench/sweb.eval.x86_64.pydata_1776_xarray-3993:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.pydata_1776_xarray-3993@sha256:701fb2a4aa664b5762bb554652e7557c637bcb498462065688d7d86dfb6aaa2b"
+   ],
+   "size_bytes": 5102313841
+  },
+  "pydata__xarray-4075": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T050651Z",
+   "id": "sha256:628bf1c639902fc6937a8947c2a78f59375f309e4f2ba19b5e2ee648c48870e6",
+   "image": "swebench/sweb.eval.x86_64.pydata_1776_xarray-4075:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.pydata_1776_xarray-4075@sha256:3d56429d0a07d2b74c0342c12e19f4d7b1510023f87edb6a11cadbfd993de56d"
+   ],
+   "size_bytes": 5101190348
+  },
+  "pydata__xarray-4094": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T055635Z",
+   "id": "sha256:a18e074e2230f1f06df847df0451aef2063d777000ae6ed5d86adba4d2eafef6",
+   "image": "swebench/sweb.eval.x86_64.pydata_1776_xarray-4094:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.pydata_1776_xarray-4094@sha256:6bcd1fe581af0796691ac3527b940d43e5e1bfd6539adeecebb12f3e4b25dc2c"
+   ],
+   "size_bytes": 5102721275
+  },
+  "pydata__xarray-4687": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T061516Z",
+   "id": "sha256:32f5d2e9668c981e0e75536064e8be85dd853f45b69067d88d726d1f846c05e8",
+   "image": "swebench/sweb.eval.x86_64.pydata_1776_xarray-4687:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.pydata_1776_xarray-4687@sha256:2fef5e69c8c0210e5240618a354722aafaddc4137e92b6768d61967bd7f36fd3"
+   ],
+   "size_bytes": 5105592372
+  },
+  "pydata__xarray-4695": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T053253Z",
+   "id": "sha256:dacf663fa4ed2c8ce6001ceea04c245277b5f3431555062729e46234f142c2c0",
+   "image": "swebench/sweb.eval.x86_64.pydata_1776_xarray-4695:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.pydata_1776_xarray-4695@sha256:fe6074de116357f2b6f1b3b964726cd02b866f68509f3e74d3a58c48a778ac6d"
+   ],
+   "size_bytes": 5101724000
+  },
+  "pydata__xarray-4966": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T053253Z",
+   "id": "sha256:8031b0afcc4b54bb3e24f14ad85a1ea1629e27837e43ca557c23c904a9bf3c3b",
+   "image": "swebench/sweb.eval.x86_64.pydata_1776_xarray-4966:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.pydata_1776_xarray-4966@sha256:71780cdb18ee29fba095dff8090508a77cba28826c80f2bb19ac2425acd95cbf"
+   ],
+   "size_bytes": 5101838760
+  },
+  "pydata__xarray-6599": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T061516Z",
+   "id": "sha256:0a831641c7ae90ccec15f9d1a925fa68b42cb5b616fe9bf3fcbf98ce3fdf77bc",
+   "image": "swebench/sweb.eval.x86_64.pydata_1776_xarray-6599:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.pydata_1776_xarray-6599@sha256:32ffcec37de801f41349c399cbab1a64ade337fdc88249ae2fe8dcf94c6a17d1"
+   ],
+   "size_bytes": 5030467643
+  },
+  "pydata__xarray-6744": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T051955Z",
+   "id": "sha256:95b5b0360c485da9e666e0ae98c98677b75c24aa6e4859093e09a260de067bb8",
+   "image": "swebench/sweb.eval.x86_64.pydata_1776_xarray-6744:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.pydata_1776_xarray-6744@sha256:2b2d88a009299437cd61f155bb5a0ecf9a956386ecf4fc2dd765bb79907f3a8f"
+   ],
+   "size_bytes": 4760423040
+  },
+  "pydata__xarray-6938": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T051955Z",
+   "id": "sha256:954da55e2ada2f0e2d5d617865388ecdd4bc0793b3d7404e370f8fa4d75f0fd3",
+   "image": "swebench/sweb.eval.x86_64.pydata_1776_xarray-6938:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.pydata_1776_xarray-6938@sha256:478bec70c00955b969d68ce630cee233560c0d43ac4f01784f05b38105f654dd"
+   ],
+   "size_bytes": 4760837907
+  },
+  "pydata__xarray-6992": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T061516Z",
+   "id": "sha256:0fb3743afe3f5255786e43755a10901212cdcd0a14089229dd093d4ca4f6021d",
+   "image": "swebench/sweb.eval.x86_64.pydata_1776_xarray-6992:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.pydata_1776_xarray-6992@sha256:a70eb8c7e98b984c8c9a75c8e165d564d2f0bd16c1717320dbab40f771691112"
+   ],
+   "size_bytes": 4773637293
+  },
+  "pydata__xarray-7229": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T043141Z",
+   "id": "sha256:b2db3a6ab994cd3873198d9d37835e476178d4a6c0612afd37c6e378f32aaa5a",
+   "image": "swebench/sweb.eval.x86_64.pydata_1776_xarray-7229:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.pydata_1776_xarray-7229@sha256:ff7d2a1c6f69491a593147a1356df8469f0d67b75d2583b19fe28bf776abb88e"
+   ],
+   "size_bytes": 4671461201
+  },
+  "pylint-dev__pylint-4551": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T055635Z",
+   "id": "sha256:da002762f29d4a55bbd7b2874ff0187525e0cf23b0c1705411a5d54c25702ed5",
+   "image": "swebench/sweb.eval.x86_64.pylint-dev_1776_pylint-4551:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.pylint-dev_1776_pylint-4551@sha256:910cb070fc5e1c02b715b561c2f5783bb5f5e5935d9a169b4c91bdcfdd015f52"
+   ],
+   "size_bytes": 2823273786
+  },
+  "pylint-dev__pylint-4604": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T044302Z",
+   "id": "sha256:b5fac9ce8ae7da0c6ad028bce73932b257eb44656985e4f7c7d73d7dfc60dcf7",
+   "image": "swebench/sweb.eval.x86_64.pylint-dev_1776_pylint-4604:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.pylint-dev_1776_pylint-4604@sha256:df6eb48f445388d0e228108c635625a0cc9f0cf5ed87303e89f75ab6fc3c2b39"
+   ],
+   "size_bytes": 2823326475
+  },
+  "pylint-dev__pylint-6528": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T051955Z",
+   "id": "sha256:9ba92d212c060748bacf6410d82d24322460bf950db75b511a3eac41bd3f0720",
+   "image": "swebench/sweb.eval.x86_64.pylint-dev_1776_pylint-6528:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.pylint-dev_1776_pylint-6528@sha256:47e14a7e2b6d5f6d24ab4632ac11bd1493ab57030a8c6becdc3083c7574d0604"
+   ],
+   "size_bytes": 2800715799
+  },
+  "pytest-dev__pytest-10081": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T043141Z",
+   "id": "sha256:1cae7c4d8f680bda79ab5a557a4478fccc64bc4a1e2dd3771eeead2c39c42ca7",
+   "image": "swebench/sweb.eval.x86_64.pytest-dev_1776_pytest-10081:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.pytest-dev_1776_pytest-10081@sha256:58951c0d236ade36cd508d48e87819c488ed28c60abda963f8d4df99d89c030c"
+   ],
+   "size_bytes": 2685908897
+  },
+  "pytest-dev__pytest-10356": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T043141Z",
+   "id": "sha256:1d9488d31a9c08a467d2a3b7ec77387a49f366e15e9995d903bb2c0a921d9478",
+   "image": "swebench/sweb.eval.x86_64.pytest-dev_1776_pytest-10356:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.pytest-dev_1776_pytest-10356@sha256:363458d4698f5d985f6476d189d3f1cf902253cd9518705fd395516cd30138da"
+   ],
+   "size_bytes": 2686206640
+  },
+  "pytest-dev__pytest-5787": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T053253Z",
+   "id": "sha256:ca528098711358de35ca735f19449005d611c5d112a714890298505afbb7e65d",
+   "image": "swebench/sweb.eval.x86_64.pytest-dev_1776_pytest-5787:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.pytest-dev_1776_pytest-5787@sha256:48c6ca4406eb36dae43e08dc2137b750239b8ad8f9ccdf2924e8fc2177fca241"
+   ],
+   "size_bytes": 2680565151
+  },
+  "pytest-dev__pytest-6197": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T054531Z",
+   "id": "sha256:503678cac345e4e967acfc3ac6e6bec391290714059aaebf174f99394500156b",
+   "image": "swebench/sweb.eval.x86_64.pytest-dev_1776_pytest-6197:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.pytest-dev_1776_pytest-6197@sha256:5dbfbcf23210a5a0ccdc4dbf1a55c894255b28fe6c56c13c9a4724d6c13bab4e"
+   ],
+   "size_bytes": 2680719053
+  },
+  "pytest-dev__pytest-7205": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T051955Z",
+   "id": "sha256:42f42b45fc1f53a7d3e9f81fc9bd87ac2d764da184236731e3d31ecf10e6683e",
+   "image": "swebench/sweb.eval.x86_64.pytest-dev_1776_pytest-7205:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.pytest-dev_1776_pytest-7205@sha256:1c6124cd5254db8831df455575eff2795b0cbeb849d10846388e30e00870e495"
+   ],
+   "size_bytes": 2682588844
+  },
+  "pytest-dev__pytest-7236": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T050651Z",
+   "id": "sha256:c1f5ff162a4837fdcaf7017fffbe91b583e063e8d8f1af1455c78e0e2fcf55f5",
+   "image": "swebench/sweb.eval.x86_64.pytest-dev_1776_pytest-7236:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.pytest-dev_1776_pytest-7236@sha256:54f89a5c1611eac42d3d7b7c03e17a43e9e70c604cd8439f45bf68102fc3ff09"
+   ],
+   "size_bytes": 2682662004
+  },
+  "pytest-dev__pytest-7490": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T053253Z",
+   "id": "sha256:518161c894d4a5dd409b4a423f245275d3a3edccc318f04217554b126ebf4ae1",
+   "image": "swebench/sweb.eval.x86_64.pytest-dev_1776_pytest-7490:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.pytest-dev_1776_pytest-7490@sha256:9e10d2e75d41e6f6325949d19d6a8a033d1f5d5fd6d4ce53ad483eb8951a417f"
+   ],
+   "size_bytes": 2684288708
+  },
+  "scikit-learn__scikit-learn-10844": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T061516Z",
+   "id": "sha256:b6eb25f28d261bfbac6e16a17be6fe36f6a8c087aa4198d832670dfa4ef7b1e3",
+   "image": "swebench/sweb.eval.x86_64.scikit-learn_1776_scikit-learn-10844:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.scikit-learn_1776_scikit-learn-10844@sha256:2cb7669b05e488e4cf5ab5905ccd225c71fb2804cdb4072bb3fa0704e0816e76"
+   ],
+   "size_bytes": 3677542554
+  },
+  "scikit-learn__scikit-learn-10908": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T044302Z",
+   "id": "sha256:e6083af5e692056c551338bf46a9003242fb76df058c9f47f3167464555deafa",
+   "image": "swebench/sweb.eval.x86_64.scikit-learn_1776_scikit-learn-10908:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.scikit-learn_1776_scikit-learn-10908@sha256:8727c0f7bfb76c294cfef16c9fe3d0dc9ddf313e7c0fb3e8e9cbc74c4955404c"
+   ],
+   "size_bytes": 3677341010
+  },
+  "scikit-learn__scikit-learn-13124": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T045444Z",
+   "id": "sha256:95dfe3aa3712914a05fb69bb813fb84ad8cdc93335986bcad9ee4d112687f21c",
+   "image": "swebench/sweb.eval.x86_64.scikit-learn_1776_scikit-learn-13124:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.scikit-learn_1776_scikit-learn-13124@sha256:36b429f4c7fa428226090d04d4a019cd3401381637554d162e5f929f3a80f77c"
+   ],
+   "size_bytes": 3697289645
+  },
+  "scikit-learn__scikit-learn-13142": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T043141Z",
+   "id": "sha256:8a2b4984dbe1c6d93b6fb15b5c32f09f8accdff89b2169e53175241674669b51",
+   "image": "swebench/sweb.eval.x86_64.scikit-learn_1776_scikit-learn-13142:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.scikit-learn_1776_scikit-learn-13142@sha256:4c8ca46bcd30baef533c24ebbabe64158d2936e563be493b8a3224da52d17c84"
+   ],
+   "size_bytes": 3698681618
+  },
+  "scikit-learn__scikit-learn-14710": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T044302Z",
+   "id": "sha256:4832a969ff4538fce25c13dbdefe339f895ea02ab8242aa930866117bfb4cbfb",
+   "image": "swebench/sweb.eval.x86_64.scikit-learn_1776_scikit-learn-14710:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.scikit-learn_1776_scikit-learn-14710@sha256:e68930db25c08aeb94b76ce37a4691db5db5cae8db8691ac914160f5c7c331fd"
+   ],
+   "size_bytes": 3748974967
+  },
+  "scikit-learn__scikit-learn-14983": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T045444Z",
+   "id": "sha256:e1cb918d2aefa616c6167568a29b233e818df45d2200ce123fdb9d2308453a5f",
+   "image": "swebench/sweb.eval.x86_64.scikit-learn_1776_scikit-learn-14983:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.scikit-learn_1776_scikit-learn-14983@sha256:96e1896b74d100457d8d82f3683ea4c6f807235755f89cc61862f0da7f5f5836"
+   ],
+   "size_bytes": 3750595834
+  },
+  "scikit-learn__scikit-learn-25102": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T061516Z",
+   "id": "sha256:f76da09a48e581d2a9f4890cdc1df670f517afa3b4c883a3c5e9e1e231754645",
+   "image": "swebench/sweb.eval.x86_64.scikit-learn_1776_scikit-learn-25102:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.scikit-learn_1776_scikit-learn-25102@sha256:a867569ffda421d052245801f98064f13460291d06f439b2e6a05ab7c3135d57"
+   ],
+   "size_bytes": 4766247652
+  },
+  "scikit-learn__scikit-learn-25931": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T053253Z",
+   "id": "sha256:2e9247652ee97580e2be8e620a0fd609ae52692a86d238f1903e6f03dd4e7623",
+   "image": "swebench/sweb.eval.x86_64.scikit-learn_1776_scikit-learn-25931:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.scikit-learn_1776_scikit-learn-25931@sha256:ec4f5c634599ba3c73bf945583d28efe04bb59c58a205932f66c420351e59602"
+   ],
+   "size_bytes": 4774110210
+  },
+  "scikit-learn__scikit-learn-25973": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T043141Z",
+   "id": "sha256:36f14a37aed57080e4220cee9ca819a5d0bc6aff9321fb09b01a09b766234e57",
+   "image": "swebench/sweb.eval.x86_64.scikit-learn_1776_scikit-learn-25973:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.scikit-learn_1776_scikit-learn-25973@sha256:3de22b2188104f701aaf0c6a9c9b0f95e308d497e422154466e02aa7aaa323c1"
+   ],
+   "size_bytes": 4773512741
+  },
+  "scikit-learn__scikit-learn-26323": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T045444Z",
+   "id": "sha256:5344ef4ab2605a4f00032bb606248dcd20d6abb730b8a003cf1abfbb40e31de3",
+   "image": "swebench/sweb.eval.x86_64.scikit-learn_1776_scikit-learn-26323:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.scikit-learn_1776_scikit-learn-26323@sha256:b39ec40bfd83dd1b8ebf5997db582ca459c5c835e6488f35f157cf076bbb7ecb"
+   ],
+   "size_bytes": 4787023482
+  },
+  "sphinx-doc__sphinx-10449": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T043141Z",
+   "id": "sha256:d957e17fb9bf9f6cee2f6158b032192513492fcc3962710e6aac2e6fc732641d",
+   "image": "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-10449:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-10449@sha256:84a2f8f5505d8d0fa39c756c3561240780855aa4da266a92366d25dac2e07846"
+   ],
+   "size_bytes": 2816175940
+  },
+  "sphinx-doc__sphinx-11510": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T062407Z",
+   "id": "sha256:ef65c93f68bbc3d40e35f0ec753a359e8de0e5e710fa3225aab2f629131b2807",
+   "image": "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-11510:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-11510@sha256:01bf15e77e5d0f6988c8107bf81a5091900228ca0d160bf677d9b07dd17e1a0f"
+   ],
+   "size_bytes": 2963594832
+  },
+  "sphinx-doc__sphinx-7440": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T053253Z",
+   "id": "sha256:fede6c13da2aa36f3fc5b20ef3aee0c3e0a6f586fb4760ffc8541c4e15d29db6",
+   "image": "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-7440:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-7440@sha256:7c5c736aa232a1581a602993ff5c2483f9d2a9879fdf9a2518954262085fd6b4"
+   ],
+   "size_bytes": 2810203550
+  },
+  "sphinx-doc__sphinx-7462": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T043141Z",
+   "id": "sha256:66ad50c55359b4367f8452f50ccc72e6bb37a6d9222123e7823801e96db0b969",
+   "image": "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-7462:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-7462@sha256:b7919ea5c17761c09c474222d5d1141b4bf4a8b5b68bbf78f548f664452fb021"
+   ],
+   "size_bytes": 2810296382
+  },
+  "sphinx-doc__sphinx-7590": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T054531Z",
+   "id": "sha256:5e9573404452c7044949c302d719d75857b933ba67d0283512600a4757e8ab29",
+   "image": "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-7590:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-7590@sha256:5c86dab7120b83b3bdb4af86743a3910da328029ed92183477fe9865ea76cb2f"
+   ],
+   "size_bytes": 2810522714
+  },
+  "sphinx-doc__sphinx-7748": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T042109Z",
+   "id": "sha256:ab98bd08a7db24b56014e39dea546fbc6a6c2e53e2c48802c037e26597ac0853",
+   "image": "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-7748:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-7748@sha256:572d11650dea6831a1c81bb31ed468c49370f607b9af7dd762b16283c47bbd27"
+   ],
+   "size_bytes": 2810892650
+  },
+  "sphinx-doc__sphinx-7889": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T051955Z",
+   "id": "sha256:d756a9e0cc7bc18ac26c47af22249c99d3ff2eaeda8b9e45c6edec3024f0a89c",
+   "image": "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-7889:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-7889@sha256:57a4cf422e77ed0fa7993c550ce5f7e36e40b455ca8842baa9974ae0b9aeeed3"
+   ],
+   "size_bytes": 2811144417
+  },
+  "sphinx-doc__sphinx-7910": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T054531Z",
+   "id": "sha256:ec5340981198f66dd55251502e1975c9b9151dabfca48bee8593b0e820bca826",
+   "image": "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-7910:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-7910@sha256:6fdaa2813b52f3878a7c0c8b9bc3241ff8e948d04ae6885cf7983ed0a7543f2c"
+   ],
+   "size_bytes": 2811194171
+  },
+  "sphinx-doc__sphinx-8035": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T055635Z",
+   "id": "sha256:8e8f6693846f3176c3492a526dcecabf01ac87e72b79465e29cc37ac7797aa21",
+   "image": "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-8035:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-8035@sha256:8f0c620e13fade585f0be2ed8f9d394319c63f33729e2fe4780360dca7871c19"
+   ],
+   "size_bytes": 2808283542
+  },
+  "sphinx-doc__sphinx-8056": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T053253Z",
+   "id": "sha256:1edbb696531f377210f05cb94f42db71b1788912d9cc975348fc5890f617d93a",
+   "image": "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-8056:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-8056@sha256:c5d72616211c546700776a1d7c2aceac6cb602518faa5f9d46b87a2701d71111"
+   ],
+   "size_bytes": 2811603873
+  },
+  "sphinx-doc__sphinx-8459": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T053253Z",
+   "id": "sha256:444f3ce033ede193f97d12eddb36b7d3f833e0699536497e027de160fdcf6ba7",
+   "image": "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-8459:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-8459@sha256:c2856c3d9bc3ad3015f6ed63a66621229393d3574bb546e64c1a5bbee7a2e572"
+   ],
+   "size_bytes": 2812232515
+  },
+  "sphinx-doc__sphinx-8548": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T042109Z",
+   "id": "sha256:2821185e5db56a4658f926621525644ea7dfdbdea6792774f0dac18975452f32",
+   "image": "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-8548:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-8548@sha256:2a068d5390185b7b54da95f749fab5fc9e3bcfc4c182a4132d6cf57207d6385a"
+   ],
+   "size_bytes": 2808810562
+  },
+  "sphinx-doc__sphinx-8593": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T050651Z",
+   "id": "sha256:84fd7981cbcb53fe42d3f314cac61670175b9429ec51abea180f258d6e66f293",
+   "image": "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-8593:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-8593@sha256:815b32905af211560f2ccece18e672fb3660569d3f00b3b6c663fe55efe8e6a8"
+   ],
+   "size_bytes": 2808856901
+  },
+  "sphinx-doc__sphinx-9229": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T055635Z",
+   "id": "sha256:a0ed5d11bd144c6250c51ead533f204ed96360b8a7569a1c74b4eeb76c87f142",
+   "image": "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-9229:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-9229@sha256:63840fa7b92aa018cc9d45344872ebb241951a44c05c41fa8e6a038c28ffb6b8"
+   ],
+   "size_bytes": 2811003226
+  },
+  "sphinx-doc__sphinx-9320": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T053253Z",
+   "id": "sha256:136da881812f0fb703d404723e9e2122fd72dfb5a756f08344c1a99dc109579e",
+   "image": "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-9320:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-9320@sha256:0dd7b74de29c5734fbcd2fb9ab5295f610b5b281bd2fdd87e9c3c1d3f272f28a"
+   ],
+   "size_bytes": 2811553271
+  },
+  "sphinx-doc__sphinx-9461": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T054531Z",
+   "id": "sha256:3bb501109d8fef9c3483d3aa56660c8626a6cd2714c6525f7fd80fdb09e4525b",
+   "image": "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-9461:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-9461@sha256:5927ba1f035f87117341343035f83150ab5a57fbdbaf49db13a36b809baaa8c7"
+   ],
+   "size_bytes": 2812356398
+  },
+  "sphinx-doc__sphinx-9591": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T042109Z",
+   "id": "sha256:2dca3f31f7195a925a7f0d48a0c6bbfc7d10a7f7b7d67af7c90e7863b5ae1529",
+   "image": "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-9591:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-9591@sha256:74df74273298874f532c3386fddad8b90528d256b01eaafe8472eef4da437057"
+   ],
+   "size_bytes": 2813385507
+  },
+  "sympy__sympy-11618": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T053253Z",
+   "id": "sha256:e249cf0d5e526feef119b50a196c00a04552d0e673910263366f72fb4de45bc2",
+   "image": "swebench/sweb.eval.x86_64.sympy_1776_sympy-11618:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sympy_1776_sympy-11618@sha256:744c19afa2b657ef131aea81a85d1c9cf86fe934b50db44443a5fdcdc9ac9649"
+   ],
+   "size_bytes": 2731734104
+  },
+  "sympy__sympy-12096": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T054531Z",
+   "id": "sha256:660e7d92998f55c98443175b42fe6e4234ba788b4e1cda753384059edd7cc1b8",
+   "image": "swebench/sweb.eval.x86_64.sympy_1776_sympy-12096:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sympy_1776_sympy-12096@sha256:278dcceabbf7775dee7ee59434fd829e857d5476ac9e547fe9f9f204b2c3f4fe"
+   ],
+   "size_bytes": 2732512866
+  },
+  "sympy__sympy-12481": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T050651Z",
+   "id": "sha256:3c2fe1119ad7afe3c200a6fd6389fdbacefa413d8f124a5fe2a59b18a3623ade",
+   "image": "swebench/sweb.eval.x86_64.sympy_1776_sympy-12481:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sympy_1776_sympy-12481@sha256:bb526b7d1c4a160d96d3ab925a6b382194a19bf77a72df71e220ce19fe924e7f"
+   ],
+   "size_bytes": 2734533434
+  },
+  "sympy__sympy-12489": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T043141Z",
+   "id": "sha256:a8e8249d6252148720faa5b5ac2b4a8c29c03b2aab84e3fe093cbbfc951ed9aa",
+   "image": "swebench/sweb.eval.x86_64.sympy_1776_sympy-12489:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sympy_1776_sympy-12489@sha256:da745b29eda94f68cb55a6648fb5767ea6709c242d7cc1c93caee41256ca02c6"
+   ],
+   "size_bytes": 2733302350
+  },
+  "sympy__sympy-13031": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T055635Z",
+   "id": "sha256:bbacd912430dc5658d6355f8fc335f1156baa56cb58e5f96eda59648d6f26cf4",
+   "image": "swebench/sweb.eval.x86_64.sympy_1776_sympy-13031:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sympy_1776_sympy-13031@sha256:067e63442eb90f260defbdd2ecb27bb8389449ba889cc7f98fbb1c7585e37b49"
+   ],
+   "size_bytes": 2735935716
+  },
+  "sympy__sympy-13091": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T042109Z",
+   "id": "sha256:40a5da49c9efb0c673d288216d4bd2bd0280480ce095a92dfaf47b8cb9334faa",
+   "image": "swebench/sweb.eval.x86_64.sympy_1776_sympy-13091:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sympy_1776_sympy-13091@sha256:0b025245e81c4ce1d888f3b3088ef220f20661d8241c0c50797ebf3a46d393ac"
+   ],
+   "size_bytes": 2734998198
+  },
+  "sympy__sympy-13615": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T061516Z",
+   "id": "sha256:8321d562e308362998c004219ab8b4d67cda4aecd16442812ba106f684179948",
+   "image": "swebench/sweb.eval.x86_64.sympy_1776_sympy-13615:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sympy_1776_sympy-13615@sha256:b71f0f3e41f7d5f64028c13703a3563c09b6cbd84ee43103e5925ebc52fda263"
+   ],
+   "size_bytes": 2746142045
+  },
+  "sympy__sympy-13852": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T055635Z",
+   "id": "sha256:92c1a0533c5b373cd30761de43aa5caf654eccf64758079c26c9b43760937d1c",
+   "image": "swebench/sweb.eval.x86_64.sympy_1776_sympy-13852:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sympy_1776_sympy-13852@sha256:88a5fc577b1ba9346dd74198c357fb917b58324e40bf7c8e19135e321a4cd31b"
+   ],
+   "size_bytes": 2746495025
+  },
+  "sympy__sympy-13877": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T053253Z",
+   "id": "sha256:cefa61dae849040e826dfb210119a15b622018d1df4b6affe48038862ed69936",
+   "image": "swebench/sweb.eval.x86_64.sympy_1776_sympy-13877:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sympy_1776_sympy-13877@sha256:e8c37ba67508d19e3f3595de6bdd8f834e518d8fb73c687ce355a894feb41a31"
+   ],
+   "size_bytes": 2747250710
+  },
+  "sympy__sympy-13878": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T053253Z",
+   "id": "sha256:a8b3aa8320143ca760a6f02a1c3b6e97f97f2e8a104b9d2ab7c8266a401a064e",
+   "image": "swebench/sweb.eval.x86_64.sympy_1776_sympy-13878:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sympy_1776_sympy-13878@sha256:d0796de4f7c4749e36e32b043edc2c98b3c6f7127691af37c325944726aa7d0a"
+   ],
+   "size_bytes": 2746699179
+  },
+  "sympy__sympy-13974": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T054531Z",
+   "id": "sha256:9963aff9d94f5783f087273ccadd5805665833ceb849b913a01f6bbf3fe7a1e8",
+   "image": "swebench/sweb.eval.x86_64.sympy_1776_sympy-13974:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sympy_1776_sympy-13974@sha256:26a1656436e6c2ff0bd6b4ab1cfc54f083e4cfa255cb0a839bf3ee15eea5ab6c"
+   ],
+   "size_bytes": 2746764681
+  },
+  "sympy__sympy-14248": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T055635Z",
+   "id": "sha256:51647cff0a6adbc1ce14d191abdc9b46985d68389ac9d95c9c59091c0e3c177b",
+   "image": "swebench/sweb.eval.x86_64.sympy_1776_sympy-14248:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sympy_1776_sympy-14248@sha256:eb3a63364062801d29fbdf423d80ac39157f00ec4f30a0ded10c332ecb1090fd"
+   ],
+   "size_bytes": 2747798088
+  },
+  "sympy__sympy-14531": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T043141Z",
+   "id": "sha256:9881c36d06d92e1c40d3246bd03d1cc0e7c087749785b2a45ff6b8d7207192d6",
+   "image": "swebench/sweb.eval.x86_64.sympy_1776_sympy-14531:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sympy_1776_sympy-14531@sha256:cf141443a85d16108fd94f025f15996cc89a1ace20afdf41d77edc20603030a7"
+   ],
+   "size_bytes": 2748269290
+  },
+  "sympy__sympy-14976": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T050651Z",
+   "id": "sha256:208bc64951c54dc3aca771604f2d08b9ac21668b26a04c8255380528b32c452c",
+   "image": "swebench/sweb.eval.x86_64.sympy_1776_sympy-14976:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sympy_1776_sympy-14976@sha256:860f68a98698df242fe71bb13d1396513ce148d765c87c41435fe4ad84f7d7a6"
+   ],
+   "size_bytes": 2750313005
+  },
+  "sympy__sympy-15976": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T050651Z",
+   "id": "sha256:208640694ab0dafdbc3ff72ff62e73a9858f115f2cc836c9dd0546533d4a1173",
+   "image": "swebench/sweb.eval.x86_64.sympy_1776_sympy-15976:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sympy_1776_sympy-15976@sha256:699f53232f0f802fc71c98162e9edbf1b072c335f6aa58f0f677c2d3c3ca70c6"
+   ],
+   "size_bytes": 2756937768
+  },
+  "sympy__sympy-16597": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T062407Z",
+   "id": "sha256:59c3feb43ef65a47e9d969d41d058cc5e9e664a27900fb750311a05b04733629",
+   "image": "swebench/sweb.eval.x86_64.sympy_1776_sympy-16597:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sympy_1776_sympy-16597@sha256:80716265dd8eef4052cb15f07ded4cbf2ddcd5957d7d526597be6808c56bb55e"
+   ],
+   "size_bytes": 2758865790
+  },
+  "sympy__sympy-16766": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T061516Z",
+   "id": "sha256:68e5746b1cae17668d431b4693078f75d958e9005770c6a309cf58377bedd4b4",
+   "image": "swebench/sweb.eval.x86_64.sympy_1776_sympy-16766:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sympy_1776_sympy-16766@sha256:31178dfc1eabbcb5b6b8f569c4cbe60dd0eecf423bbf99223d125e08f3b5444a"
+   ],
+   "size_bytes": 2759230773
+  },
+  "sympy__sympy-17630": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T061516Z",
+   "id": "sha256:1d48feb9b070f23fd96ff7c0a2bc5deca20079a37b9c9bf6660fcc6af9082b6b",
+   "image": "swebench/sweb.eval.x86_64.sympy_1776_sympy-17630:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sympy_1776_sympy-17630@sha256:9b839af473048e347a0f435e920bfa5206e588b59a5187bef826352ac05ae73a"
+   ],
+   "size_bytes": 2764901954
+  },
+  "sympy__sympy-18189": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T050651Z",
+   "id": "sha256:576f6177b9b019c7eaaad1b546d6805007436b1a0cff5707d52236a741f37f47",
+   "image": "swebench/sweb.eval.x86_64.sympy_1776_sympy-18189:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sympy_1776_sympy-18189@sha256:7f3118533e22d47a19b9784ab86c7b0251cd6fec0acc71f7fe8805809f052724"
+   ],
+   "size_bytes": 2767359310
+  },
+  "sympy__sympy-18199": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T061516Z",
+   "id": "sha256:50efc374fcb5c71bc5e7d7dea51d3db066891d899a58e5e6c8d61630ff9a57b6",
+   "image": "swebench/sweb.eval.x86_64.sympy_1776_sympy-18199:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sympy_1776_sympy-18199@sha256:3fbc4ff81609eecb1f26540433cbc24b8f6e5454472545e19180137e51883e3e"
+   ],
+   "size_bytes": 2767307343
+  },
+  "sympy__sympy-18211": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T061516Z",
+   "id": "sha256:54fcd10e8dba6634ee9cadea7c9510bfd325e3f61c6ba24f27f919ec7611dd68",
+   "image": "swebench/sweb.eval.x86_64.sympy_1776_sympy-18211:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sympy_1776_sympy-18211@sha256:5b03a01d5871b1f8148add41dcd69240b064ed3df13b8347a6e2baa10b20da86"
+   ],
+   "size_bytes": 2765800342
+  },
+  "sympy__sympy-19040": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T055635Z",
+   "id": "sha256:2ccd9a6d1bf0bd4557bc70745087746fe00737134784a563041cbe12539fb140",
+   "image": "swebench/sweb.eval.x86_64.sympy_1776_sympy-19040:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sympy_1776_sympy-19040@sha256:2238ea21e03d1548e7f3e5345fb924aba8459c99f8697270f8e04aa3661136b4"
+   ],
+   "size_bytes": 2768282958
+  },
+  "sympy__sympy-19346": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T043141Z",
+   "id": "sha256:788a39aa53bf1fb1d59f6dbbc29b2e257a1304eb0de6da7ad0a4183e088e2683",
+   "image": "swebench/sweb.eval.x86_64.sympy_1776_sympy-19346:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sympy_1776_sympy-19346@sha256:d9b5c5a12217199b173e36f50b20c4eaab8af20d086802c0f640f76b3832ed15"
+   ],
+   "size_bytes": 2769166486
+  },
+  "sympy__sympy-19495": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T061516Z",
+   "id": "sha256:1a9f535ce45966c46e344f8f9c4d9a5efa6dd43f4acd92f0ce09cba0ac16f8b3",
+   "image": "swebench/sweb.eval.x86_64.sympy_1776_sympy-19495:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sympy_1776_sympy-19495@sha256:d8a5b9f1f21ae86a2141b234c99b960680c67c4088fa44830b43f8ef845ab731"
+   ],
+   "size_bytes": 2769521598
+  },
+  "sympy__sympy-20438": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T045444Z",
+   "id": "sha256:a4fd3c1362f06b9f2c4e3e35c2fe9ccc394e935d90cf40d28ea29a9ca607ebe7",
+   "image": "swebench/sweb.eval.x86_64.sympy_1776_sympy-20438:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sympy_1776_sympy-20438@sha256:39b73ea4ac249445471138bcf090361b7c5aee24f9d4e01f273ffc86414573c9"
+   ],
+   "size_bytes": 2773113613
+  },
+  "sympy__sympy-21379": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T044302Z",
+   "id": "sha256:988daac81e1673aee99a9f8118b4734bd82892e458b8aca315eddc234f463b12",
+   "image": "swebench/sweb.eval.x86_64.sympy_1776_sympy-21379:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sympy_1776_sympy-21379@sha256:5a10d273b1b5ae6e4d70c0242dc9c9ecb2e111945e6aa8093b7d1e4160b4dc3b"
+   ],
+   "size_bytes": 2776912471
+  },
+  "sympy__sympy-21596": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T042109Z",
+   "id": "sha256:af82c7abe50b4eff4e577a0fd082217df601521f9874f5850667ac7805efd2fa",
+   "image": "swebench/sweb.eval.x86_64.sympy_1776_sympy-21596:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sympy_1776_sympy-21596@sha256:1df616eb9faad0688c22d0e38984918699b28fea9e60f5c1158f1e99b8eb2a6f"
+   ],
+   "size_bytes": 2775953508
+  },
+  "sympy__sympy-22080": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T055635Z",
+   "id": "sha256:5a3e4c68efa2b015c68bbab892258282ec379ee34cc79ef7a148afefb9d010f8",
+   "image": "swebench/sweb.eval.x86_64.sympy_1776_sympy-22080:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sympy_1776_sympy-22080@sha256:7d31053ec5586fbcc013e528671f6a1fa0060871be0d1ef31e61709e61a86018"
+   ],
+   "size_bytes": 2778396076
+  },
+  "sympy__sympy-23534": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T045444Z",
+   "id": "sha256:fd07d3da338882a9feb1693b83c7658c648988adec210dbf58b38b6c9b24871a",
+   "image": "swebench/sweb.eval.x86_64.sympy_1776_sympy-23534:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sympy_1776_sympy-23534@sha256:8a18511507a128964f0a001f54354370b84f4598d59b43d8df24163ba560a516"
+   ],
+   "size_bytes": 2783368579
+  },
+  "sympy__sympy-24066": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T051955Z",
+   "id": "sha256:740efc23835b3348bbb35d3ac5ff055a7873aac5ee46ed353743930b764f0c81",
+   "image": "swebench/sweb.eval.x86_64.sympy_1776_sympy-24066:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sympy_1776_sympy-24066@sha256:ec5b2dae801e4f826626498228a2579a6bf1600fc4b7bf9091670b5dca3343bf"
+   ],
+   "size_bytes": 2795103646
+  },
+  "sympy__sympy-24213": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T045444Z",
+   "id": "sha256:139dca6eeda9c8a9f98ec7c2c87aff88b968896ac78a0fbafbb943edf29b9d69",
+   "image": "swebench/sweb.eval.x86_64.sympy_1776_sympy-24213:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sympy_1776_sympy-24213@sha256:a458bae7d95f469fa8e438da0a39a2d168e93f70239155dbd833934948f2b296"
+   ],
+   "size_bytes": 2795512985
+  },
+  "sympy__sympy-24443": {
+   "gold": "resolved",
+   "gold_run_id": "gold-r2-20261202T043141Z",
+   "id": "sha256:68d0df8f3ba8d80b782fd5b19eaa9c21d89ec68eee773896dfbf0d5aac14617a",
+   "image": "swebench/sweb.eval.x86_64.sympy_1776_sympy-24443:latest",
+   "repo_digests": [
+    "swebench/sweb.eval.x86_64.sympy_1776_sympy-24443@sha256:0d6610c1dd6f38eb68ee0923a74aebc6103fabc063f5cceec45a4cc0cb8a8cd4"
+   ],
+   "size_bytes": 2786036499
+  }
+ },
+ "kept": [],
+ "pinned_rows_sha256": "bff543526da59040ca4c188fa611de98023f02d014a1596278836a5dfb2aa04d",
+ "revision": "78f471bf655a3137b2e8a75af1501690ec009ec3",
+ "rows_sha256": "798ff9cab01c4db054d3e648f994ff76f7817a2576991707dd42a84f5480a8fb",
+ "swebench": "5.0.2"
+}
