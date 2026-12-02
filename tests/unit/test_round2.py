@@ -1,17 +1,21 @@
 import hashlib
+import importlib
 import json
 import subprocess
 from pathlib import Path
 from typing import Any, NoReturn
 
 import numpy as np
+import pyarrow.parquet as pq
 import pytest
+from minisweagent.config import get_config_from_spec
 
 from data import make_dataset as md
 from data import round2
 from eval.golden_reuse import Func
 from index.build_index import build_index, indexed
 from index.retrieve import MODEL, REVISION
+from integrations import find_existing
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -272,3 +276,144 @@ def test_T32_committed_round2_blocks() -> None:
             if (example := f["example"]) is not None:
                 assert indexed(example["path"])
                 assert f["qualname"].rpartition(".")[2] in example["call"]
+
+
+# T33: round 2's variants differ from the baseline only in the problem statement's block, and
+# search-r2 also in the environment that answers find_existing.
+LISTED = [
+    {
+        "name": n,
+        "qualname": q,
+        "path": p,
+        "line": i,
+        "signature": f"{n}(self)",
+        "doc": f"{n.title()} it.",
+    }
+    for i, (n, q, p) in enumerate(
+        [
+            ("save", "Form.save", "pkg/forms.py"),
+            ("clean", "Form.clean", "pkg/forms.py"),
+            ("helper", "helper", "pkg/util.py"),
+            ("copy", "Model.copy", "src/pkg/models.py"),
+            ("run", "run", "pkg/util.py"),
+        ],
+        1,
+    )
+]
+CALLS: list[dict[str, Any] | None] = [
+    {"path": "pkg/views.py", "line": 7, "call": "form.save()"},
+    None,
+    {"path": "pkg/util.py", "line": 30, "call": "helper(\n        x,\n    )"},
+    None,
+    None,
+]
+# examples-r2's block for LISTED and CALLS, written out: the format is the treatment.
+EXAMPLES_BLOCK = """Existing functions that may help (reuse them if they fit):
+- `pkg.forms.Form.save(self)`: Save it.
+  Called in pkg/views.py:7: `form.save()`
+- `pkg.forms.Form.clean(self)`: Clean it.
+- `pkg.util.helper(self)`: Helper it.
+  Called in pkg/util.py:30:
+    helper(
+            x,
+        )
+- `pkg.models.Model.copy(self)`: Copy it.
+- `pkg.util.run(self)`: Run it."""
+
+
+def _pinned_row(iid: str) -> dict[str, Any]:
+    return {
+        "repo": "org/proj",
+        "instance_id": iid,
+        "base_commit": "0" * 40,
+        "patch": "diff --git a/x.py b/x.py\n",
+        "problem_statement": f"Fix {iid}.",
+        "FAIL_TO_PASS": '["t1"]',
+    }
+
+
+def _round2_blocks(folder: Path, ids: list[str]) -> Path:
+    emb = {"tasks": [{"instance_id": i, "functions": LISTED, "golden_hits": []} for i in ids]}
+    calls = [
+        {"qualname": f["qualname"], "path": f["path"], "example": c}
+        for f, c in zip(LISTED, CALLS, strict=True)
+    ]
+    examples = {"tasks": [{"instance_id": i, "functions": calls} for i in ids]}
+    folder.mkdir(parents=True)
+    for name, block in (("embeddings", emb), ("examples", examples)):
+        (folder / f"{name}.json").write_text(json.dumps(block), encoding="utf-8")
+    return folder
+
+
+def test_T33_round2_datasets_change_only_the_problem_statement(tmp_path: Path) -> None:
+    ids = ["o__r-1", "o__r-2"]
+    rows = [_pinned_row(i) for i in ids]
+    harness = [{**r, "image": f"img-{r['instance_id']}"} for r in rows]
+    out = tmp_path / "datasets"
+    round2.write_datasets(rows, harness, _round2_blocks(tmp_path / "blocks", ids), out)
+    blocks = {
+        "baseline-r2": None,
+        "embeddings-r2": md.reuse_block([Func(**f) for f in LISTED]),
+        "examples-r2": EXAMPLES_BLOCK,
+        "search-r2": round2.SEARCH_SENTENCE,
+    }
+    assert sorted(p.name for p in out.iterdir()) == sorted([*round2.VARIANTS, "harness"])
+    for variant, block in blocks.items():
+        written = pq.read_table(out / variant / "test.parquet").to_pylist()
+        for row, pinned in zip(written, rows, strict=True):
+            issue = pinned["problem_statement"] + ("" if block is None else "\n\n" + block)
+            assert row == {**pinned, "problem_statement": issue}
+    # embeddings-r2 is v1's list, as make datasets writes it.
+    shown = [Func(**f) for f in LISTED]
+    embeddings = pq.read_table(out / "embeddings-r2" / "test.parquet").to_pylist()
+    assert embeddings == [md.with_reuse_block(r, shown) for r in rows]
+    assert pq.read_table(out / "harness" / "test.parquet").to_pylist() == harness
+
+
+def test_T33_round2_datasets_refuse_blocks_that_do_not_fit(tmp_path: Path) -> None:
+    ids = ["o__r-1", "o__r-2"]
+    rows = [_pinned_row(i) for i in ids]
+    out = tmp_path / "datasets"
+    blocks = _round2_blocks(tmp_path / "blocks", ids[::-1])
+    with pytest.raises(ValueError, match="does not list the tasks, in their order"):
+        round2.write_datasets(rows, rows, blocks, out)
+    blocks = _round2_blocks(tmp_path / "blocks2", ids)
+    examples = json.loads((blocks / "examples.json").read_text(encoding="utf-8"))
+    examples["tasks"][1]["functions"][0]["qualname"] = "Form.other"
+    (blocks / "examples.json").write_text(json.dumps(examples), encoding="utf-8")
+    with pytest.raises(ValueError, match="o__r-2: examples.json does not follow its list"):
+        round2.write_datasets(rows, rows, blocks, out)
+    assert not out.exists()
+
+
+def test_T33_round2_datasets_only_need_no_model(tmp_path: Path) -> None:
+    ids = ["o__r-1", "o__r-2"]
+    rows = [_pinned_row(i) for i in ids]
+    tasks_file = tmp_path / "candidates.json"
+    tasks_file.write_text(json.dumps({"tasks": rows}), encoding="utf-8")
+    blocks, out = _round2_blocks(tmp_path / "blocks", ids), tmp_path / "datasets"
+    argv = ["--tasks", str(tasks_file), "--blocks", str(blocks), "--out", str(out)]
+    round2.main(
+        [*argv, "--datasets-only"],
+        loader=lambda: rows[::-1],
+        make_encoder=_no_rows,
+        harness_loader=lambda: rows,
+    )
+    assert sorted(p.name for p in out.iterdir()) == sorted([*round2.VARIANTS, "harness"])
+    assert sorted(p.name for p in blocks.iterdir()) == ["embeddings.json", "examples.json"]
+
+
+def test_T33_only_search_r2_changes_the_run_config() -> None:
+    config = get_config_from_spec(ROOT / "config" / "mini.yaml")
+    base = find_existing.task_config(config, "baseline-r2", "o__r-1")
+    assert base == config and base is not config
+    for variant in round2.VARIANTS:
+        cfg = find_existing.task_config(config, variant, "o__r-1")
+        if variant == "search-r2":
+            changed = {"environment_class": find_existing.CLASS, "find_existing": "o__r-1"}
+            assert cfg == {**base, "environment": {**base["environment"], **changed}}
+        else:
+            assert cfg == base
+    # The class the config names is the one that answers find_existing.
+    module, _, name = find_existing.CLASS.rpartition(".")
+    assert getattr(importlib.import_module(module), name) is find_existing.FindExistingEnvironment

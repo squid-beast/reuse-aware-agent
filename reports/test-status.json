@@ -158,5 +158,25 @@
     "host": "not run",
     "integration": "not run",
     "unit": "pass"
+  },
+  "T33": {
+    "host": "not run",
+    "integration": "not run",
+    "unit": "pass"
+  },
+  "T34": {
+    "host": "not run",
+    "integration": "not run",
+    "unit": "pass"
+  },
+  "T35": {
+    "host": "not run",
+    "integration": "not run",
+    "unit": "pass"
+  },
+  "T36": {
+    "host": "not run",
+    "integration": "not run",
+    "unit": "pass"
   }
 }

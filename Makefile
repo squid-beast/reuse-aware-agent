@@ -1,4 +1,4 @@
-.PHONY: setup lint fmt test test-integration test-host smoke run status grade check-images eval lists scope report tasks blocks derived-blocks datasets round2-pool round2-blocks
+.PHONY: setup lint fmt test test-integration test-host smoke run status grade check-images eval lists scope report tasks blocks derived-blocks datasets round2-pool round2-blocks round2-datasets round2-gold round2-run round2-status
 
 VARIANT ?= baseline
 # First recipe line of a target that needs RUN: stops make, before any command, when RUN is empty.
@@ -106,6 +106,27 @@ round2-pool:
 # data/round2/blocks/. Needs network and the embeddings group; vectors are cached in .cache/emb.
 round2-blocks:
 	uv run python -m data.round2
+
+# Round 2's datasets (baseline-r2, embeddings-r2, examples-r2, search-r2) from the committed
+# blocks and the pinned rows, and its harness rows (Hugging Face), into data/datasets/round2/: no
+# clone, no model, so the run host cannot change a list.
+round2-datasets:
+	uv run --no-sync python -m data.round2 --datasets-only
+
+# x86_64 host only: gold-checks the candidates BATCH at a time (default 20), each batch's images
+# pulled, graded and removed; data/round2/images.json after each batch, data/round2/tasks.json once
+# every candidate has a verdict. Resumes from data/round2/images.json.
+round2-gold:
+	uv run --no-sync python -m integrations.round2 gold $(if $(BATCH),--batch $(BATCH))
+
+# Paid: only after the owner's go-ahead. x86_64 host only. Round 2 from where it stands, task by
+# task; MAX_TASKS=<n> ends once n more tasks are covered.
+round2-run:
+	uv run --no-sync python -m integrations.round2 run $(if $(MAX_TASKS),--max-tasks $(MAX_TASKS))
+
+# Read-only and lock-free: any machine, also while the round runs.
+round2-status:
+	uv run --no-sync python -m integrations.round2 status
 
 # The datasets from the committed blocks and the pinned rows, and the harness rows of ADR 0003
 # (Hugging Face): no clone, no model. The run host uses this, so its hardware cannot change a top 5.

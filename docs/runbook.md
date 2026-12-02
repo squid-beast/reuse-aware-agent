@@ -6,7 +6,7 @@ The commands that run the experiment on the x86_64 Linux host, an EC2 instance: 
 
 - **Who.** "Owner" marks a step only the owner does. Claude runs the other steps only after the owner's go-ahead in chat and with host access (Q5); no paid model call happens without that go-ahead. Claude never reads, prints or copies `.env`.
 - **Shell.** The host shell is bash. Every host shell starts with `cd ~/reuse-aware-agent && export UV_FROZEN=1 UV_NO_SYNC=1`, so an ad hoc `uv run` neither re-syncs the dependency groups nor rewrites `uv.lock`, as in CI (the make targets of the host steps pass `--no-sync` themselves).
-- **Never on the host:** `make setup` (it syncs the default groups, whose `embeddings` group brings the CUDA build of torch), `make tasks`, `make blocks` and `make test-integration` (T05 needs the `embeddings` group; the host's own tests are `make test-host`'s, and each suite keeps its own status column). The host syncs only with `uv sync --frozen --no-group embeddings --group harness`, the command every refusal names.
+- **Never on the host:** `make setup` (it syncs the default groups, whose `embeddings` group brings the CUDA build of torch), `make tasks`, `make blocks` and `make test-integration` (T05 needs the `embeddings` group; the host's own tests are `make test-host`'s, and each suite keeps its own status column). The host syncs only with `uv sync --frozen --no-group embeddings --group harness`, the command every refusal names. Round 2 is the one exception: it syncs the `embeddings` group too (R1).
 - **tmux.** Every long or paid command runs inside the tmux session `pr7` (`tmux attach -t pr7`), so an SSH drop cannot end it.
 - **Stopping a run.** `pkill -TERM -f 'integrations.runner run'`: queued tasks are refused, running ones end `Stopped` at their next model call, and every call is booked. Never `kill -9` a run or a grade, and never stop the instance during one: a call in flight is then booked nowhere. An interrupted grade or gold check can leave the harness's containers running: `docker ps --filter name=sweb.eval` lists them; ask the owner before removing any.
 - **Exit codes.** Through make every failure exits 2, so a run's outcome is read from `runs/<id>/manifest.json` (`status`, `stopped_reason`), never from make's code. The runner itself exits 0 when the run ends `final`, 3 when it ends `stopped`, and 1 when it refuses to start (before any run folder exists).
@@ -293,6 +293,43 @@ uv run python -c 'import hashlib, json, platform; m = json.load(open("runs/basel
 | `<id> is not the experiment of <other id> (...), as they differ in ...` (also from `make eval`) | Stop and ask the owner: `results/` holds a run of other settings (step 9). Never edit a manifest. |
 | `make eval`: `<id>: the entries of [...] in data/tasks.json are not the ones it ran with` | Stop and ask the owner: `data/tasks.json` changed after the run. Never edit a manifest. |
 
+## 3. Round 2
+
+Round 2 (docs/test-cases.md, "Round 2, pre-registered before any run") runs on the same host, with the rules above. Each paid step needs the owner's go-ahead in chat. Every host shell starts as above, and long commands run in tmux.
+
+R1. **Code and install** (host). Bring the merged `main` as in step 3. Then sync with the `embeddings` group too: search-r2's `find_existing` encodes each query with CodeRankEmbed on the host (`integrations/find_existing.py`). It brings the CUDA build of torch, several GB that the CPU never uses; `uv.lock` does not change, so the versions stay v1's.
+   ```sh
+   uv sync --frozen --group embeddings --group harness
+   make lint && make test && test -z "$(git status --porcelain)" && echo clean
+   ```
+R2. **Vectors** (Mac to host). The index of `find_existing` takes each function's vector from `.cache/emb`, where `make round2-blocks` left them; the host encodes queries only, and a missing vector stops the round (`index`). The host clones the task repos from GitHub into `.cache/repos` at the first index of each.
+   ```sh
+   rsync -a "$REPO/.cache/emb/" "$HOST:reuse-aware-agent/.cache/emb/"   # about 290 MB
+   ```
+R3. **Datasets** (host; Hugging Face): `make round2-datasets` writes `data/datasets/round2/{baseline-r2,embeddings-r2,examples-r2,search-r2,harness}/test.parquet` from the committed blocks.
+R4. **Gold check** (host; no API cost): `make round2-gold` (default `BATCH=20`, the images on disk at a time). Each batch's missing images are pulled, its gold patches graded and its images removed, except the ones on the host before round 2, which the first gold check lists as `kept` (v1's, say) and round 2 never removes; `data/round2/images.json` keeps every batch's verdicts, so a failed run of the command goes on where it stopped. Docker Hub's anonymous pull limit can refuse a pull: the command waits 10 minutes and tries again, up to 6 hours per image (Q7; a Docker Hub login raises the limit, which is the owner's call). Its last line is `{"tasks": <n>}`: the candidates whose gold patch resolves, written to `data/round2/tasks.json` in candidate order. Then the LOG line "- <date> · Record round 2's gold check: <n> of 203 candidates resolve on the host (data/round2/tasks.json); T36 passes", and `git add data/round2/images.json data/round2/tasks.json runs/round2/hours results/LOG.md` with `make report`'s files.
+R5. **Budget** (owner). `SPEND_CAP_USD` in `.env` is round 2's stop. Over what the other runs spent, it may leave round 2 at most 25 USD, and the runner refuses more. The highest value it takes:
+   ```sh
+   uv run python -c 'from integrations import llm; print(round(llm.spent_usd(llm.RUNS_ROOT) + 25, 4))'   # 25.8981 after v1
+   ```
+R6. **First task** (host; paid): `make round2-run MAX_TASKS=1`, then `make round2-status`. It runs the first task's 12 runs, grades them and removes the image. Read the twelve manifests (`runs/r2-001-*/manifest.json`) before the round.
+R7. **The round** (host; paid): `make round2-run`, and `make round2-status` from another window at any time (read-only, no lock). The last line is the status JSON with `stopped_reason`; exit code 0 when no stop came, 3 when one did.
+   - `spend_cap` or `ec2_hours`: the round is over (docs/test-cases.md, "Budget and stop"). Its results are partial, over the tasks it covered.
+   - `not_covered`: a run ended with no agent outcome (a provider error such as `BadRequestError`, or Q3's `ContextWindowExceededError`). Ask the owner which it is. An infrastructure failure (an account out of credits, say): fix it, then `make round2-run` again, which reruns only such runs, as `<run id>-a2`. The agent's own failure (a history too long for the model, say), which a rerun would repeat: the owner adds the run id and why to `data/round2/outcomes.json` (`{"<run id>": "<why>"}`), commits it, and `make round2-run` grades the run as it is and goes on ("Tasks": an agent failure is an outcome).
+   - `image`, `index`, `grade`, `error`, `environment`, `provider`, `low_disk` or a signal's name: fix the cause as for `make run` (the table below), then `make round2-run` again. An image the round could not remove (a container still using it after 2 minutes) stays: once `docker ps -a --filter ancestor=<image>` lists nothing, `docker rmi <image>`.
+   - The task a stop interrupts is not covered: its runs with an agent outcome stay, and the next start runs the rest.
+   - Stop the round with `pkill -TERM -f 'integrations.round2 run'`.
+R8. **Commits** (host), after each command: `git add runs/r2-* runs/round2/hours results/LOG.md` with `make report`'s files, and one LOG line naming the tasks covered and the stop. **EC2 hours** count per boot of the host, from the boot to the last record of a round-2 command (`runs/round2/hours/`). Time after that is not counted, so the owner stops the instance whenever the round pauses.
+
+| `make round2-run` says | Then |
+| --- | --- |
+| `SPEND_CAP_USD leaves round 2 more than 25 USD: ...` | Owner: set it in `.env` to at most the value it names (R5). |
+| `round 2 differs from baseline-v1 in ...` | Stop and ask the owner: round 2 runs with v1's model, config, limits, versions and code. |
+| `<run id> differs from this run in ...` | Stop and ask the owner: a run of the round had other settings, code, files or datasets. Never edit a manifest. |
+| `no .../data/round2/tasks.json: run make round2-gold`, `... is not the candidates ... records as resolved ...` | `make round2-gold` (R4). |
+| `no .../data/datasets/round2/...`, `... is not the file the gold check graded`, `the rows of [...] are not the pinned row with their block` | `make round2-datasets` (R3). |
+| `.../outcomes.json rules [...]: a ruling names a final run of round 2 and says why` | Owner: fix the ruling (R7). |
+
 ## Time and cost (estimates)
 
 | Step | Wall time | API cost | Basis |
@@ -304,5 +341,7 @@ uv run python -c 'import hashlib, json, platform; m = json.load(open("runs/basel
 | 11 grade | at most 7.5 h (30 × 1800 s / 2), usually far less | 0 | |
 | 11 eval and report | about 0.25 h: 7 partial clones (django has 20 of the 30 tasks) | 0 | estimate |
 | PR 7 in all | about 5-20 h of instance time | about $5.50 by the plan's numbers ($1 + 30 × $0.15); `SPEND_CAP_USD` is the hard bound | |
+| R4 round 2's gold check | about 4-6 h, more while Docker Hub limits anonymous pulls | 0 | 203 pulls and gold grades in batches of 20 |
+| R6-R7 round 2 | about 25-35 h for 203 tasks | about $11; the round stops at 25 USD | v1's runs: 40 s and $0.0043 per run, 24 s per one-task grade; 12 runs, 12 grades and one pull per task, and the spend cap's re-read of `runs/` before every call (up to about 0.5 s by the round's end) |
 
 EC2 cost is the instance hours times the instance type's on-demand rate in the project's selected Region, plus the EBS volume's GB-months while it exists. The project's spend is in AWS Settings > Billing, and its costs in the AWS Billing and Cost Management console.

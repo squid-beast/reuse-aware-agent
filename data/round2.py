@@ -3,13 +3,17 @@
 `make round2-blocks` reads the candidates (data/round2/candidates.json) and writes two blocks to
 data/round2/blocks/: embeddings.json, the v1 embedding list of five built as `make blocks`
 builds it, and examples.json, for examples-r2, one call to each listed function from the
-repository at the base commit (`usage_examples`). The variant datasets come with the round-2
-runner. Needs GitHub, Hugging Face and the `embeddings` group; function vectors are cached in
-.cache/emb, as for `make blocks`.
+repository at the base commit (`usage_examples`). Needs GitHub, Hugging Face and the
+`embeddings` group; function vectors are cached in .cache/emb, as for `make blocks`.
+
+`make round2-datasets` (`--datasets-only`) writes each variant's dataset from those blocks and
+the pinned rows, and the harness rows, to data/datasets/round2/, with no clone and no model, as
+`make datasets` does for v1.
 """
 
 import argparse
 import ast
+import copy
 import importlib.util
 import json
 import time
@@ -28,6 +32,9 @@ from data.make_dataset import (
     _task_rows,
     load_full_rows,
     load_harness_rows,
+    reuse_block,
+    with_reuse_block,
+    write_subset,
 )
 from eval.golden_reuse import (
     _BUILTINS,
@@ -54,6 +61,101 @@ EXAMPLE_RULE = (
 )
 
 Example = dict[str, Any]
+
+# Round 2's variants (docs/test-cases.md, "Round 2"): each one's issue is the pinned row's,
+# followed by the variant's block, and nothing else changes.
+VARIANTS = ("baseline-r2", "embeddings-r2", "examples-r2", "search-r2")
+# search-r2's block, the one sentence naming the command integrations/round2.py answers.
+SEARCH_SENTENCE = (
+    "To find existing functions that may help (reuse them if they fit), run "
+    "`find_existing <words>` as a command on its own: it prints the 5 functions of this "
+    "repository that best match the words."
+)
+
+
+def examples_block(funcs: list[Func], examples: list[Example | None]) -> str:
+    """Return reuse_block's list with each function's call, when it has one, below its line.
+
+    A call on one line follows `Called in <path>:<line>:` in backticks; a longer one comes on
+    the lines after it as its file has it, each indented by 4 spaces.
+    """
+    lines = reuse_block(funcs).split("\n")
+    if len(lines) != len(funcs) + 1:
+        raise ValueError("a listed function's line holds a line break")
+    block = lines[:1]
+    for line, example in zip(lines[1:], examples, strict=True):
+        block.append(line)
+        if example is None:
+            continue
+        where = f"  Called in {example['path']}:{example['line']}:"
+        call = example["call"].split("\n")
+        block += (
+            [f"{where} `{call[0]}`"] if len(call) == 1 else [where, *(f"    {c}" for c in call)]
+        )
+    return "\n".join(block)
+
+
+def variant_row(
+    variant: str, pinned: Row, funcs: list[Func], examples: list[Example | None]
+) -> Row:
+    """Return a task's row in `variant`'s dataset: a copy of its `pinned` row whose issue is
+    followed by the variant's block. `funcs` is its embedding list, `examples` their calls."""
+    if variant == "baseline-r2":
+        return copy.deepcopy(pinned)
+    if variant == "embeddings-r2":
+        # v1's list, as make datasets writes it.
+        return with_reuse_block(pinned, funcs)
+    if variant == "examples-r2":
+        block = examples_block(funcs, examples)
+    elif variant == "search-r2":
+        block = SEARCH_SENTENCE
+    else:
+        raise ValueError(f"variant {variant!r} is not one of {list(VARIANTS)}")
+    row = copy.deepcopy(pinned)
+    row["problem_statement"] = pinned["problem_statement"] + "\n\n" + block
+    return row
+
+
+def committed_lists(
+    blocks_dir: Path, ids: list[str]
+) -> tuple[list[list[Func]], list[list[Example | None]]]:
+    """Return each task's embedding list and its functions' calls, in the order of `ids`.
+
+    From the blocks `make round2-blocks` saved in `blocks_dir`. Raises ValueError when a block
+    does not list exactly `ids`, in order, or an examples entry names other functions than the
+    list's.
+    """
+    emb, ex = (
+        json.loads((blocks_dir / f"{name}.json").read_text(encoding="utf-8"))
+        for name in ("embeddings", "examples")
+    )
+    for name, block in (("embeddings", emb), ("examples", ex)):
+        if [t["instance_id"] for t in block["tasks"]] != ids:
+            raise ValueError(f"{blocks_dir / name}.json does not list the tasks, in their order")
+    lists = [[Func(**f) for f in t["functions"]] for t in emb["tasks"]]
+    for funcs, entry in zip(lists, ex["tasks"], strict=True):
+        if [(f["qualname"], f["path"]) for f in entry["functions"]] != [
+            (f.qualname, f.path) for f in funcs
+        ]:
+            raise ValueError(f"{entry['instance_id']}: examples.json does not follow its list")
+    return lists, [[f["example"] for f in t["functions"]] for t in ex["tasks"]]
+
+
+def write_datasets(rows: list[Row], harness: list[Row], blocks_dir: Path, out_dir: Path) -> None:
+    """Write out_dir/<variant>/test.parquet for each of VARIANTS, and out_dir/harness/.
+
+    `rows` and `harness` hold each candidate's pinned and harness row, in candidate order; the
+    lists and calls come from `blocks_dir` (committed_lists, which raises before anything is
+    written).
+    """
+    lists, calls = committed_lists(blocks_dir, [row["instance_id"] for row in rows])
+    for variant in VARIANTS:
+        records = [
+            variant_row(variant, row, funcs, examples)
+            for row, funcs, examples in zip(rows, lists, calls, strict=True)
+        ]
+        write_subset(records, out_dir / variant)
+    write_subset(harness, out_dir / "harness")
 
 
 @dataclass(frozen=True)
@@ -216,11 +318,23 @@ def main(
     ap.add_argument("--blocks", type=Path, default=Path("data/round2/blocks"))
     ap.add_argument("--repos", type=Path, default=Path(".cache/repos"))
     ap.add_argument("--emb-cache", type=Path, default=Path(".cache/emb"))
+    ap.add_argument("--out", type=Path, default=Path("data/datasets/round2"))
+    # The host that runs the agent writes the datasets only, from the committed blocks, so its
+    # numerics cannot change a list.
+    ap.add_argument(
+        "--datasets-only",
+        action="store_true",
+        help="write round 2's datasets and harness rows from the saved blocks, no clone, no model",
+    )
     args = ap.parse_args(argv)
     tasks = json.loads(args.tasks.read_text(encoding="utf-8"))["tasks"]
     rows = _task_rows(tasks, loader())
     # Round 2 grades every task on these rows (ADR 0003): a task without one stops here.
-    _task_rows(tasks, harness_loader(), "harness")
+    harness = _task_rows(tasks, harness_loader(), "harness")
+    if args.datasets_only:
+        write_datasets(rows, harness, args.blocks, args.out)
+        _log(event="saved", datasets=str(args.out), tasks=len(tasks))
+        return
     blocks = build(tasks, rows, args.repos, make_encoder(), args.emb_cache)
     # Only after every task: a failed run leaves the saved blocks as they were.
     args.blocks.mkdir(parents=True, exist_ok=True)
