@@ -353,6 +353,55 @@ TEST_CASES: list[tuple[str, str, str, str, str]] = [
         "candidates are `data/tasks.json`'s and keep their v1 lists",
     ),
     (
+        "T33",
+        "Round 2 variants",
+        "Pinned rows and blocks of two tasks, with a one-line and a multi-line call; blocks in "
+        "another order or naming another function; `config/mini.yaml`",
+        "`make round2-datasets` writes the four variants from the committed blocks with no "
+        "model; only the issue's block and search-r2's environment differ",
+        "Each row is its pinned row with the variant's block (v1's list for embeddings-r2, each "
+        "call below its function, one sentence naming `find_existing`); blocks that do not fit "
+        "raise before anything is written; only search-r2's config names another environment",
+    ),
+    (
+        "T34",
+        "find_existing",
+        "Commands with words, quotes, pipes, `;`, `&&`, substitutions and line breaks; "
+        "mini-swe-agent's environment builder with no container; a fixture repo with cached "
+        "vectors, missing ones and a list it does not give back",
+        "The runner answers `find_existing <words>` from the task's index; it never reaches a "
+        "shell",
+        "The top 5 in the list's format, or the usage with code 2; every other command goes to "
+        "the container; no container without the task's index; only the query is encoded; a "
+        "missing vector or another list raises",
+    ),
+    (
+        "T35",
+        "Round 2 runner",
+        "A checkout of three candidates after the gold check, fakes for Docker, the harness and "
+        "the model; a provider error and the owner's ruling of it, a spend cap, a signal, a "
+        "crashed run, a failed grade and index, a container slow to go, recorded hours, a "
+        "rate-limited and a failed pull, changed settings, datasets, tasks, rulings and code",
+        "Task by task, a task's 12 runs before the next, each graded; a stop leaves the task "
+        "not covered; a new start goes on and reruns only runs without an outcome",
+        "Every run final and graded on round 2's rows; the image pulled by digest and removed "
+        "once no container uses it, unless kept; the index only while the task runs; a task "
+        "left to grade passes the spend cap; the stops spend_cap, ec2_hours (with the longest "
+        "task recorded), not_covered, grade, index, image and a signal's; a ruled run counts; "
+        "each unsafe start raises before any run",
+    ),
+    (
+        "T36",
+        "Round 2 gold check",
+        "Three candidates, one unresolved, one image local already; a harness that fails a "
+        "batch; an image a killed check left; a record of other rows; a rate-limited pull",
+        "`make round2-gold` checks the candidates in batches that fit the disk and writes the "
+        "tasks file",
+        "Each batch graded with the gold patches and its images removed but the kept ones; "
+        "verdicts kept after each batch; the tasks file only once all are checked, the resolved "
+        "ones in candidate order; another record raises; a rate limit waits and tries again",
+    ),
+    (
         "E01",
         "CS1 reuse",
         "30 tasks, baseline and reuse-aware, same model",

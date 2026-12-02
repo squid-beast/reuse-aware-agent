@@ -101,81 +101,100 @@ def grade(run_dir: Path) -> dict:
     runner.require_host()
     lock = runner.hold_lock()
     try:
-        manifest = json.loads((run_dir / "manifest.json").read_text(encoding="utf-8"))
-        if manifest["status"] != "final":
-            raise ValueError(
-                f"{run_dir.name} is {manifest['status']} ({manifest['stopped_reason']}): grade a "
-                "final run; rerun a stopped run's tasks under a new run id"
-            )
-        grades, raw = run_dir / "grades", run_dir / "raw" / "harness"
-        rejected = raw / "rejected"
-        record = manifest["grade"]
-        if record is not None and (run_dir / record["report"]).exists():
-            raise ValueError(
-                f"{run_dir.name} is graded already ({record['report']}): metrics reads one report"
-            )
-        # Left by a grade that ended between the harness's exit and its checks; eval never reads it.
-        for stray in sorted(grades.glob("*.json")):
-            _move(stray, rejected)
-        if (free := runner.free_gb()) < runner.MIN_FREE_GB:
-            raise RuntimeError(f"low disk: {free:.1f} GB free, below {runner.MIN_FREE_GB} GB")
-        ids = manifest["instances"]
-        preds = json.loads((run_dir / "preds.json").read_text(encoding="utf-8"))
-        if missing := [iid for iid in ids if iid not in preds]:
-            raise ValueError(f"preds.json has no entry for {missing}: they never ran")
-        harness = _rows(HARNESS_ROWS)
-        check_rows(ids, harness, _rows(PINNED_ROWS))
-        image = {row["instance_id"]: row["image"] for row in harness}
-        ran = manifest["images"]
-        if other := [
-            f"{iid}: image {image[iid]} is not the agent's {ran[iid]['image']}"
-            for iid in ids
-            if image[iid] != ran[iid]["image"].removeprefix("docker.io/")
-        ]:
-            raise ValueError(f"{'; '.join(other)}: grading must use the images the agent ran")
-        _check_graded_rows()
-        # The harness grades on whatever is local under the name and pulls a missing one
-        # (harness/run_evaluation.py lines 89-101).
-        if changed := [iid for iid in ids if not runner._image_matches(image[iid], ran[iid])]:
-            raise RuntimeError(
-                f"the local images of {changed} are not the ones the run recorded: grading must "
-                "use the images the agent ran"
-            )
-        grade_id = f"{run_dir.name}-{_now():%Y%m%dT%H%M%SZ}"
-        evaluations = raw / "logs" / "run_evaluation"
-        if (evaluations / grade_id).exists():
-            # The harness would return the report.json files it finds there.
-            raise ValueError(f"{evaluations / grade_id} exists: grade again for a new grade id")
-        raw.mkdir(parents=True, exist_ok=True)
-        log.info("grade start", extra={"run_id": run_dir.name, "grade_id": grade_id})
-        argv = harness_argv(ids, grade_id, grades, run_dir / "preds.json")
-        code = _harness(argv, raw, harness_env(), raw / f"{grade_id}.log")
-        # Named after the first prediction's model (swebench/harness/reporting.py line 173).
-        model = next(iter(preds.values()))["model_name_or_path"].replace("/", "__")
-        path = grades / f"{model}.{grade_id}.json"
-        earlier = max(rejected.glob("*.json"), default=None)
-        try:
-            report = _settle(code, path, {iid: preds[iid] for iid in ids}, evaluations, earlier)
-        except Exception:
-            # Out of grades/, where metrics would read it; a regrade takes a new grade id.
-            if path.is_file():
-                _move(path, rejected)
-            raise
-        manifest["grade"] = {
-            "grade_id": grade_id,
-            "swebench": runner._locked()["swebench"],
-            "dataset": HARNESS_DATASET,
-            "revision": HARNESS_REVISION,
-            "rows_sha256": runner._sha256(HARNESS_ROWS),
-            "report": f"grades/{path.name}",
-            "graded_at_utc": _now().isoformat(timespec="seconds"),
-            "ambiguous_failure_ids": report["ambiguous_failure_ids"],
-        }
-        runner.write_json(run_dir / "manifest.json", manifest)
-        log.info("graded", extra={"run_id": run_dir.name, "grade_id": grade_id})
-        return manifest["grade"]
+        return grade_run(run_dir)
     finally:
         os.close(lock)
+
+
+def grade_run(
+    run_dir: Path,
+    *,
+    harness_rows: Path | None = None,
+    pinned_rows: Path | None = None,
+    images_file: Path | None = None,
+    raw: Path | None = None,
+) -> dict:
+    """grade() after its host check, for a caller that holds the lock.
+
+    On `harness_rows` and `pinned_rows`, checked against the gold check's record `images_file`
+    (HARNESS_ROWS, PINNED_ROWS and IMAGES when None); the harness runs in `raw` (when None,
+    raw/harness/ of the run folder). Round 2 grades each of its run folders so, on its own rows.
+    """
+    harness_rows = harness_rows or HARNESS_ROWS
+    pinned_rows = pinned_rows or PINNED_ROWS
+    manifest = json.loads((run_dir / "manifest.json").read_text(encoding="utf-8"))
+    if manifest["status"] != "final":
+        raise ValueError(
+            f"{run_dir.name} is {manifest['status']} ({manifest['stopped_reason']}): grade a "
+            "final run; rerun a stopped run's tasks under a new run id"
+        )
+    grades, raw = run_dir / "grades", raw or run_dir / "raw" / "harness"
+    rejected = raw / "rejected"
+    record = manifest["grade"]
+    if record is not None and (run_dir / record["report"]).exists():
+        raise ValueError(
+            f"{run_dir.name} is graded already ({record['report']}): metrics reads one report"
+        )
+    # Left by a grade that ended between the harness's exit and its checks; eval never reads it.
+    for stray in sorted(grades.glob("*.json")):
+        _move(stray, rejected)
+    if (free := runner.free_gb()) < runner.MIN_FREE_GB:
+        raise RuntimeError(f"low disk: {free:.1f} GB free, below {runner.MIN_FREE_GB} GB")
+    ids = manifest["instances"]
+    preds = json.loads((run_dir / "preds.json").read_text(encoding="utf-8"))
+    if missing := [iid for iid in ids if iid not in preds]:
+        raise ValueError(f"preds.json has no entry for {missing}: they never ran")
+    harness = _rows(harness_rows)
+    check_rows(ids, harness, _rows(pinned_rows))
+    image = {row["instance_id"]: row["image"] for row in harness}
+    ran = manifest["images"]
+    if other := [
+        f"{iid}: image {image[iid]} is not the agent's {ran[iid]['image']}"
+        for iid in ids
+        if image[iid] != ran[iid]["image"].removeprefix("docker.io/")
+    ]:
+        raise ValueError(f"{'; '.join(other)}: grading must use the images the agent ran")
+    _check_graded_rows(images_file, harness_rows, pinned_rows)
+    # The harness grades on whatever is local under the name and pulls a missing one
+    # (harness/run_evaluation.py lines 89-101).
+    if changed := [iid for iid in ids if not runner._image_matches(image[iid], ran[iid])]:
+        raise RuntimeError(
+            f"the local images of {changed} are not the ones the run recorded: grading must "
+            "use the images the agent ran"
+        )
+    grade_id = f"{run_dir.name}-{_now():%Y%m%dT%H%M%SZ}"
+    evaluations = raw / "logs" / "run_evaluation"
+    if (evaluations / grade_id).exists():
+        # The harness would return the report.json files it finds there.
+        raise ValueError(f"{evaluations / grade_id} exists: grade again for a new grade id")
+    raw.mkdir(parents=True, exist_ok=True)
+    log.info("grade start", extra={"run_id": run_dir.name, "grade_id": grade_id})
+    argv = harness_argv(ids, grade_id, grades, run_dir / "preds.json", harness_rows)
+    code = _harness(argv, raw, harness_env(), raw / f"{grade_id}.log")
+    # Named after the first prediction's model (swebench/harness/reporting.py line 173).
+    model = next(iter(preds.values()))["model_name_or_path"].replace("/", "__")
+    path = grades / f"{model}.{grade_id}.json"
+    earlier = max(rejected.glob("*.json"), default=None)
+    try:
+        report = _settle(code, path, {iid: preds[iid] for iid in ids}, evaluations, earlier)
+    except Exception:
+        # Out of grades/, where metrics would read it; a regrade takes a new grade id.
+        if path.is_file():
+            _move(path, rejected)
+        raise
+    manifest["grade"] = {
+        "grade_id": grade_id,
+        "swebench": runner._locked()["swebench"],
+        "dataset": HARNESS_DATASET,
+        "revision": HARNESS_REVISION,
+        "rows_sha256": runner._sha256(harness_rows),
+        "report": f"grades/{path.name}",
+        "graded_at_utc": _now().isoformat(timespec="seconds"),
+        "ambiguous_failure_ids": report["ambiguous_failure_ids"],
+    }
+    runner.write_json(run_dir / "manifest.json", manifest)
+    log.info("graded", extra={"run_id": run_dir.name, "grade_id": grade_id})
+    return manifest["grade"]
 
 
 def gold_check() -> dict:
@@ -300,14 +319,17 @@ def check_rows(ids: list[str], harness: list[dict], pinned: list[dict]) -> None:
         raise ValueError(f"the harness rows are not the pinned rows: {'; '.join(problems)}")
 
 
-def harness_argv(ids: list[str], run_id: str, report_dir: Path, preds: Path | None) -> list[str]:
-    """Return the harness command: the harness rows by path, the predictions in `preds` or the
-    gold patches, 2 workers (ADR 0001), the run report into `report_dir`, only `ids`."""
+def harness_argv(
+    ids: list[str], run_id: str, report_dir: Path, preds: Path | None, rows: Path | None = None
+) -> list[str]:
+    """Return the harness command: the harness rows `rows` (HARNESS_ROWS when None) by path, the
+    predictions in `preds` or the gold patches, 2 workers (ADR 0001), the run report into
+    `report_dir`, only `ids`."""
     source = ["--gold"] if preds is None else ["-p", str(preds)]
     return [
         str(SWEBENCH),
         "eval",
-        str(HARNESS_ROWS),
+        str(rows or HARNESS_ROWS),
         *source,
         "--run-id",
         run_id,
@@ -418,15 +440,24 @@ def _verdict(report: dict, iid: str) -> str:
     return next(key.removesuffix("_ids") for key in _SETTLED if iid in report[key])
 
 
-def _check_graded_rows() -> None:
+def _check_graded_rows(
+    images_file: Path | None = None,
+    harness_rows: Path | None = None,
+    pinned_rows: Path | None = None,
+) -> None:
     # Every grade uses the rows the gold check graded; make datasets writes the same bytes from
     # the same inputs.
-    recorded = json.loads(IMAGES.read_text(encoding="utf-8"))
-    for path, key in ((HARNESS_ROWS, "rows_sha256"), (PINNED_ROWS, "pinned_rows_sha256")):
+    images_file = images_file or IMAGES
+    check = "make check-images" if images_file == IMAGES else "the gold check"
+    recorded = json.loads(images_file.read_text(encoding="utf-8"))
+    for path, key in (
+        (harness_rows or HARNESS_ROWS, "rows_sha256"),
+        (pinned_rows or PINNED_ROWS, "pinned_rows_sha256"),
+    ):
         if runner._sha256(path) != recorded[key]:
             raise ValueError(
-                f"{path} is not the file the gold check graded ({key} in {IMAGES}): the rows "
-                "changed since make check-images"
+                f"{path} is not the file the gold check graded ({key} in {images_file}): the "
+                f"rows changed since {check}"
             )
 
 
