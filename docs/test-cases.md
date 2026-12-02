@@ -65,7 +65,7 @@ The T rows are pytest tests for this repo's own code. The E rows are the experim
 | E16 | CS1 round 2 | Same tasks and runs: the list with one usage example per function | Usage examples raise reuse beyond the list alone | Mean scope recall above the list's (E15); sign test p < 0.05, Holm over E15 to E17 | not run |
 | E17 | CS1 round 2 | Same tasks and runs: a `find_existing` command instead of a pasted list | Search on demand raises reuse | Mean scope recall above the baseline's; sign test p < 0.05, Holm over E15 to E17 | not run |
 | E18 | CS1 round 2 | The E15 to E17 runs | No variant costs resolved tasks | Each resolved rate at least the baseline's minus 3 points; cost and steps reported | not run |
-| E19 | CS1 round 2 | Round 2's first task, one run per variant with Claude Sonnet 5.5 and Claude Opus 5.5 | How stronger models use the list and `find_existing`, next to Haiku's runs | Rows reported for every E19 run (exploratory: no pass rule, not part of E15 to E18) | not run |
+| E19 | CS1 round 2 | Round 2's first task, one run per variant with Claude Sonnet 5.5 and Claude Opus 5.5 | How stronger models use the list and `find_existing`, next to Haiku's runs | Rows reported for every E19 run (exploratory: no pass rule, not part of E15 to E18) | pass |
 | R01 | Reporting | 5 tasks × 3 runs per variant | Run-to-run spread is visible | Spread reported in the README | pass |
 | R02 | Reporting | Fresh clone, `make run` on 2 tasks | Pipeline completes with no manual steps | Runs end to end | pass |
 

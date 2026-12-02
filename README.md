@@ -102,7 +102,7 @@ The golden reuse set of a task holds the functions that the human patch calls on
 
 <!-- tests:start -->
 
-45 pass, 1 fail, 0 skip, 13 not run, 1 not testable.
+46 pass, 1 fail, 0 skip, 12 not run, 1 not testable.
 
 | ID | Group | Expected behaviour | Status |
 | --- | --- | --- | --- |
@@ -163,7 +163,7 @@ The golden reuse set of a task holds the functions that the human patch calls on
 | E16 | CS1 round 2 | Usage examples raise reuse beyond the list alone | not run |
 | E17 | CS1 round 2 | Search on demand raises reuse | not run |
 | E18 | CS1 round 2 | No variant costs resolved tasks | not run |
-| E19 | CS1 round 2 | How stronger models use the list and `find_existing`, next to Haiku's runs | not run |
+| E19 | CS1 round 2 | How stronger models use the list and `find_existing`, next to Haiku's runs | pass |
 | R01 | Reporting | Run-to-run spread is visible | pass |
 | R02 | Reporting | Pipeline completes with no manual steps | pass |
 

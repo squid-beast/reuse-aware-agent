@@ -2,6 +2,7 @@
 
 Newest first. One line per task: date · what changed.
 
+- 2026-12-02 · Record E19's runs (`make round2-models` with sonnet-5-5, then opus-5-5): runs/e19-<sonnet-5-5|opus-5-5>-001-<baseline|embeddings|examples|search>-1 on sphinx-doc__sphinx-9591, each final and graded with swebench 5.0.2 on round 2's rows, within E19's 4.50 USD budget; `make round2-models-eval` writes results/round2/models.csv with round 2's 12 runs of the task, and docs/analysis.md shows E19's section; T39 passes
 - 2026-12-02 · Report E19 in `make report`: docs/analysis.md gets E19's section from results/round2/models.csv (eval/models.py; until then it says no E19 run is evaluated yet), and E19 is reported once each of its 8 runs has a row; no run, no result changes; T39 passes
 - 2026-12-02 · Add E19, at the owner's request (pre-registered in docs/test-cases.md before any E19 run): `make round2-models MODEL=<sonnet-5-5|opus-5-5>` runs round 2's first task once per variant with that Claude model, everything else round 2's, into runs/e19-*, within E19's own 4.50 USD budget and with no entry in round 2's EC2 ledger; `make round2-models-eval` writes results/round2/models.csv (round 2's 12 runs of the task and E19's 8, with each run's find_existing tries and answers); round 2's code and its code hash unchanged; no run yet; T39 passes
 - 2026-12-02 · Run round 2's first task (R6, `make round2-run MAX_TASKS=1`): runs/r2-001-<baseline|embeddings|examples|search>-<1..3> on sphinx-doc__sphinx-9591, each final and graded with swebench 5.0.2 on round 2's rows; 1 of 202 tasks covered; no stop
