@@ -1,4 +1,5 @@
 import copy
+import csv
 import hashlib
 import json
 import os
@@ -20,6 +21,7 @@ from minisweagent.run.benchmarks import swebench
 
 from data import round2 as r2data
 from data.make_dataset import write_subset
+from eval import round2 as evals
 from integrations import agent_model, find_existing, grader, llm, round2, runner
 from integrations import env as env_module
 
@@ -149,11 +151,14 @@ def _reply(command: str, cost: float = 0.001) -> Any:
 
 
 class FakeEnvironment:
-    # Stands in for the task container: the submit line ends the task.
+    # Stands in for the task container: the submit line ends the task with `patch`.
+    def __init__(self, patch: str) -> None:
+        self.patch = patch
+
     def execute(self, action: dict, cwd: str = "") -> dict[str, Any]:
         if action["command"] == SUBMIT:
-            extra = {"exit_status": "Submitted", "submission": PATCH}
-            raise Submitted({"role": "exit", "content": PATCH, "extra": extra})
+            extra = {"exit_status": "Submitted", "submission": self.patch}
+            raise Submitted({"role": "exit", "content": self.patch, "extra": extra})
         return {"output": "", "returncode": 0, "exception_info": ""}
 
     def get_template_vars(self, **kwargs: Any) -> dict[str, Any]:
@@ -264,6 +269,45 @@ class FakeHarness:
         return [argv for argv in self.calls if "--gold" not in argv]
 
 
+# The tasks' library at their base commit: `helper` is the golden function, and `caller` calls it.
+UTIL = (
+    "def helper(x):\n    return x + 1\n\n\n"
+    "def other(y):\n    return y * 2\n\n\n"
+    "def caller(a):\n    b = helper(a)\n    return b\n"
+)
+# The library as each patch leaves it: one that calls helper on an added line, one that calls
+# nothing, one that edits caller, which calls helper on a line the patch leaves alone.
+AFTER = {
+    "call": UTIL + "\n\ndef use(z):\n    return helper(z)\n",
+    "none": UTIL.replace("y * 2", "y * 3"),
+    "scope": UTIL.replace("return b\n", "return b + 0\n"),
+}
+# A patch no git can apply to the library.
+BAD = (
+    "diff --git a/pkg/util.py b/pkg/util.py\n--- a/pkg/util.py\n+++ b/pkg/util.py\n"
+    "@@ -1,2 +1,2 @@\n-not a line of it\n+anything\n"
+)
+
+
+def _task_repo(path: Path) -> tuple[Path, str]:
+    (path / "pkg").mkdir(parents=True)
+    (path / "pkg" / "__init__.py").write_text("", encoding="utf-8")
+    (path / "pkg" / "util.py").write_text(UTIL, encoding="utf-8")
+    _git(path, "init", "-q", "-b", "main")
+    _commit(path, "library")
+    return path, _git(path, "rev-parse", "HEAD").strip()
+
+
+def _patch(source: Path, kind: str) -> str:
+    # The git diff of the library as AFTER[kind] leaves it; the file is put back after.
+    util = source / "pkg" / "util.py"
+    util.write_text(AFTER[kind], encoding="utf-8")
+    try:
+        return _git(source, "diff")
+    finally:
+        util.write_text(UTIL, encoding="utf-8")
+
+
 def _clear() -> None:
     agent_model.STOP_REASONS.clear()
     agent_model.STOP.clear()
@@ -298,8 +342,11 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[SimpleName
     (root / "runs" / ".gitkeep").touch()
     for name in ("config/mini.yaml", ".gitignore", "uv.lock"):
         shutil.copy(ROOT / name, root / name)
+    # The tasks' repository, which round 2's eval reads; the runner never does.
+    source, base = _task_repo(tmp_path / "taskrepo")
     tasks = [
-        {"instance_id": iid, "repo": "org/proj", "base_commit": "0" * 40, "golden": ["f1"]}
+        {"instance_id": iid, "repo": str(source), "base_commit": base}
+        | {"golden": ["helper"], "golden_strict": ["helper"]}
         for iid in IDS
     ]
     _write_json(root / R2_PATHS["CANDIDATES"], {"seed": 0, "tasks": tasks})
@@ -376,6 +423,9 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[SimpleName
         statements={},
         indexed=[],
         on_environment=None,
+        patches={},
+        default_patch=PATCH,
+        source=source,
     )
     real_get_model = swebench.get_model
     here = threading.local()
@@ -395,7 +445,7 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[SimpleName
         ns.statements[here.run] = instance["problem_statement"]
         if ns.on_environment is not None:
             ns.on_environment(here.run)
-        return FakeEnvironment()
+        return FakeEnvironment(ns.patches.get(here.run, ns.default_patch))
 
     def index_task(task: dict, issue: str, shown: list, encoder: Any) -> object:
         ns.indexed.append(task["instance_id"])
@@ -877,3 +927,189 @@ def test_T36_gold_refuses_another_record_and_waits_out_the_rate_limit(
     assert waits == [round2.PULL_WAIT_S]
     pulls = [c for c in repo.docker.pulls() if c[0] == "pull"]
     assert pulls[:2] == [("pull", _image(IDS[0]))] * 2
+
+
+def _evaluated(repo: SimpleNamespace) -> tuple[dict, list[dict]]:
+    results = repo.root / "results" / "round2"
+    meta = evals.evaluate(results, repo.root / ".cache" / "repos")
+    with (results / "runs.csv").open(newline="", encoding="utf-8") as f:
+        return meta, list(csv.DictReader(f))
+
+
+def test_T37_eval_writes_the_runs_that_count(checked: SimpleNamespace) -> None:
+    repo = checked
+    patch = {kind: _patch(repo.source, kind) for kind in AFTER}
+    repo.default_patch = patch["none"]
+    for variant, rep, text in (
+        ("embeddings", 1, patch["call"]),
+        ("embeddings", 2, patch["call"]),
+        ("embeddings", 3, patch["call"]),
+        ("examples", 1, patch["scope"]),
+        ("examples", 3, ""),
+        ("search", 1, BAD),
+        ("examples", 2, patch["call"]),
+    ):
+        repo.patches[f"r2-001-{variant}-{rep}"] = text
+    # r2-001-examples-2 first fails with a provider error, then reruns as -a2 with its patch.
+    bad = litellm.BadRequestError(message="bad", model=MODEL, llm_provider="anthropic")
+    repo.completions["r2-001-examples-2"] = FakeCompletion(bad)
+    repo.patches["r2-001-examples-2-a2"] = repo.patches.pop("r2-001-examples-2")
+    assert _run(encoder=object())["stopped_reason"] == "not_covered"
+    assert _run(encoder=object())["covered"] == 2
+    meta, rows = _evaluated(repo)
+    assert {k: meta[k] for k in ("tasks", "covered", "runs", "ended", "stopped")} == {
+        "tasks": 2,
+        "covered": 2,
+        "runs": 24,
+        "ended": True,
+        "stopped": None,
+    }
+    ids = [round2.run_id(n, v, rep) for n in (1, 2) for v, rep in RUNS]
+    ids[ids.index("r2-001-examples-2")] = "r2-001-examples-2-a2"
+    assert [r["run_id"] for r in rows] == ids
+    by = {r["run_id"]: r for r in rows}
+    want = {
+        # (outcome, reuse recall, scope recall)
+        "r2-001-baseline-1": ("resolved", "0.0", "0.0"),
+        "r2-001-embeddings-1": ("resolved", "1.0", "1.0"),
+        # caller calls helper on a line the patch leaves alone: scope recall sees it.
+        "r2-001-examples-1": ("resolved", "0.0", "1.0"),
+        "r2-001-examples-2-a2": ("resolved", "1.0", "1.0"),
+        "r2-001-examples-3": ("no_patch", "0.0", "0.0"),
+        # No git can read it: the recall cells stay empty, the harness grades it.
+        "r2-001-search-1": ("resolved", "", ""),
+    }
+    assert {
+        rid: (by[rid]["outcome"], by[rid]["reuse_recall"], by[rid]["scope_recall"]) for rid in want
+    } == want
+    assert by["r2-001-search-1"]["error"].startswith("PatchError")
+    assert by["r2-001-examples-3"]["resolved"] == "False"
+    row = by["r2-002-search-3"]
+    assert (row["task_index"], row["variant"], row["rep"], row["attempt"]) == (
+        "2",
+        "search-r2",
+        "3",
+        "1",
+    )
+    assert (row["steps"], row["llm_calls"], row["cost_usd"]) == ("1", "1", "0.001")
+
+
+def test_T37_eval_keeps_its_rows_until_the_code_changes(
+    checked: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = checked
+    repo.default_patch = _patch(repo.source, "call")
+    assert _run(encoder=object())["covered"] == 2
+    _, first = _evaluated(repo)
+
+    def again(*args: Any, **kwargs: Any) -> NoReturn:
+        raise AssertionError("a kept row was measured again")
+
+    with monkeypatch.context() as m:
+        m.setattr(evals, "task_metrics", again)
+        assert _evaluated(repo)[1] == first
+    # Other code made the rows: each is measured again, and a run that fails writes nothing.
+    meta_path = repo.root / "results" / "round2" / "round.json"
+    meta = _read(meta_path)
+    meta["inputs_sha256"]["eval/round2.py"] = "0" * 64
+    _write_json(meta_path, meta)
+    (repo.runs / "r2-002-search-2" / IDS[1] / f"{IDS[1]}.traj.json").unlink()
+    shutil.rmtree(repo.runs / "r2-002-search-3" / "grades")
+    before = (meta_path.read_bytes(), (meta_path.parent / "runs.csv").read_bytes())
+    failed = (
+        r"2 runs failed, so nothing is written: r2-002-search-2: .*r2-002-search-3 has no grade"
+    )
+    with pytest.raises(ValueError, match=failed):
+        _evaluated(repo)
+    assert (meta_path.read_bytes(), (meta_path.parent / "runs.csv").read_bytes()) == before
+
+
+def test_T37_eval_of_a_partial_round_and_a_ruled_run(
+    checked: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = checked
+    repo.default_patch = _patch(repo.source, "none")
+    bad = litellm.BadRequestError(message="too long", model=MODEL, llm_provider="anthropic")
+    repo.completions["r2-001-examples-2"] = FakeCompletion(bad)
+    assert _run(encoder=object())["stopped_reason"] == "not_covered"
+    meta, rows = _evaluated(repo)
+    assert (meta["covered"], meta["runs"], meta["ended"], meta["stopped"]) == (0, 0, False, None)
+    _write_json(round2.OUTCOMES, {"r2-001-examples-2": "its history outgrew the model"})
+    _commit(repo.root, "rule r2-001-examples-2")
+    # A worst case per call that leaves the first task's grade free and its first calls room,
+    # but no room for the second task's: the runner stops at spend_cap and records it.
+    monkeypatch.setattr(llm, "_worst_case_usd", lambda *args, **kwargs: 4.995)
+    assert _run(encoder=object())["stopped_reason"] == "spend_cap"
+    meta, rows = _evaluated(repo)
+    assert {k: meta[k] for k in ("tasks", "covered", "runs", "ended", "stopped")} == {
+        "tasks": 2,
+        "covered": 1,
+        "runs": 12,
+        "ended": True,
+        "stopped": "spend_cap",
+    }
+    ruled = next(r for r in rows if r["run_id"] == "r2-001-examples-2")
+    # Its one query failed: a step with no completed call.
+    assert (ruled["steps"], ruled["llm_calls"], ruled["cost_usd"], ruled["latency_p50_ms"]) == (
+        "1",
+        "0",
+        "0.0",
+        "",
+    )
+    assert (ruled["outcome"], ruled["resolved"], ruled["reuse_recall"], ruled["scope_recall"]) == (
+        "no_patch",
+        "False",
+        "0.0",
+        "0.0",
+    )
+    assert ruled["error"] == "BadRequestError; ruled the agent's own: its history outgrew the model"
+    r = evals.load(repo.root)
+    assert r is not None and r.covered == [IDS[0]] and r.stopped == "spend_cap"
+
+
+def test_T37_a_ruled_runs_calls_are_checked_as_task_metrics_checks_them(tmp_path: Path) -> None:
+    run, task = tmp_path / "r2-001-examples-2", {"instance_id": "t1"}
+    task |= {"golden": ["helper"], "golden_strict": []}
+    rows = [
+        {"task_id": "t1", "step": n, "latency_ms": ms, "tokens_in": 100 * n}
+        | {"tokens_out": 10, "cost_usd": 0.002, "cached": False}
+        for n, ms in ((1, 300.0), (2, 500.0))
+    ]
+    (run / "t1").mkdir(parents=True)
+    (run / "grades").mkdir()
+
+    def files(cached: bool = False, cost: float = 0.004, resolved: list[str] | None = None) -> None:
+        calls = [rows[0], rows[1] | {"cached": cached}]
+        (run / "calls.jsonl").write_text("".join(json.dumps(r) + "\n" for r in calls), "utf-8")
+        unpriced = json.dumps({"task_id": "t1", "estimate_usd": 0.02}) + "\n"
+        (run / "unpriced.jsonl").write_text(unpriced, encoding="utf-8")
+        stats = {"instance_cost": cost, "api_calls": 3}
+        info = {"model_stats": stats, "exit_status": "APIError", "submission": ""}
+        _write_json(run / "t1" / "t1.traj.json", {"info": info})
+        report = {"empty_patch_ids": ["t1"], "resolved_ids": resolved or []}
+        _write_json(run / "grades" / "m.r2-001-examples-2.json", report)
+
+    files()
+    got = evals._ruled_metrics(run, task, "", "a 400 its own prompt caused")
+    assert {k: got[k] for k in ("outcome", "resolved", "steps", "llm_calls", "tokens_in")} == {
+        "outcome": "no_patch",
+        "resolved": False,
+        "steps": 3,
+        "llm_calls": 2,
+        "tokens_in": 300,
+    }
+    assert (got["cost_usd"], got["reuse_recall"], got["reuse_recall_strict"]) == (0.004, 0.0, None)
+    assert (
+        got["error"]
+        == "APIError; ruled the agent's own: a 400 its own prompt caused; 1 unpriced attempts"
+    )
+    for change, message in (
+        ({"cached": True}, "came from the cache"),
+        ({"cost": 0.005}, "instance_cost differs"),
+        ({"resolved": ["t1"]}, "resolves a run with no patch"),
+    ):
+        files(**change)
+        with pytest.raises(ValueError, match=message):
+            evals._ruled_metrics(run, task, "", "why")
+    with pytest.raises(ValueError, match="a ruling covers a run that ended with no patch"):
+        evals._ruled_metrics(run, task, "diff --git a/x b/x\n", "why")

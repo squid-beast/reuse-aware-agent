@@ -9,7 +9,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
-from eval import analysis
+from eval import analysis, round2
 from eval.metrics import OUTCOMES
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -402,6 +402,31 @@ TEST_CASES: list[tuple[str, str, str, str, str]] = [
         "ones in candidate order; another record raises; a rate limit waits and tries again",
     ),
     (
+        "T37",
+        "Round 2 rows",
+        "Round 2's run folders on a fixture repo: patches that call a golden function, call "
+        "none, are empty or do not apply; a rerun, the owner's ruling, a spend-cap stop, a "
+        "missing trajectory and grade, a second eval; a ruled run's calls",
+        "`make round2-eval` writes one row per run that counts for every covered task, with "
+        "`task_metrics`'s columns and scope recall",
+        "The covered tasks' 12 runs each, the last attempt; exact recalls and outcomes; a ruled "
+        "run reads as no patch with its ruling; a second eval keeps the rows unless the code "
+        "changed; a failing run writes nothing; round.json counts the tasks and ends the round "
+        "when all are covered or the runner recorded a budget stop",
+    ),
+    (
+        "T38",
+        "Round 2 analysis",
+        "Rows of eight covered tasks with known recalls and outcomes, an empty recall cell and "
+        "a task with no strict golden set; rounds that test each part of the pass rule; an "
+        "interim and an ended round; a missing run and an end that does not fit",
+        "`make report` renders E15 to E18 from `results/round2/`: per-task means over 3 runs, "
+        "sign tests with Holm's correction, the 3-point margin",
+        "Exact up, down and same, p and Holm p; E15 to E17 pass only below 0.05 with more tasks "
+        "up and the higher mean; Holm's running maximum; E18 by the margin; no status before "
+        "the round ends; a missing run, a wrong count or an end that does not fit raises",
+    ),
+    (
         "E01",
         "CS1 reuse",
         "30 tasks, baseline and reuse-aware, same model",
@@ -696,10 +721,11 @@ def build(root: Path) -> None:
     sentences of eval.analysis.discussion go inline into the Discussion of paper/PAPER.md, R01's
     spread line joins both results blocks once R01 is in, docs/worked-examples.md (when it
     exists) gets eval.analysis.examples, and E01 to E05, E14, R01 and R02 take their status from
-    eval.analysis.checks. The paper's copy of the results block links docs/ from paper/, and
-    paper/claims.md (when it exists) gets one row per number of the paper's blocks, in the
-    order the paper shows them. Raises ValueError for a status id with
-    no row in TEST_CASES. Writes no times, durations or dates, so a second run gives identical
+    eval.analysis.checks. Round 2's section, eval.round2.render, follows in the analysis block,
+    and E15 to E18 take their status from eval.round2.checks. The paper's copy of the results
+    block links docs/ from paper/, and paper/claims.md (when it exists) gets one row per number
+    of the paper's blocks, in the order the paper shows them. Raises ValueError for a status id
+    with no row in TEST_CASES. Writes no times, durations or dates, so a second run gives identical
     bytes.
     """
     status = _read_status(root)
@@ -715,13 +741,15 @@ def build(root: Path) -> None:
     paper_inline: dict[str, str] = {}
     if (root / analysis.ANALYSIS).exists():
         inputs = analysis.load(root)
-        verdicts = analysis.checks(inputs)
+        rounds = round2.load(root)
+        verdicts = analysis.checks(inputs) | round2.checks(rounds)
         headline = analysis.headline(inputs, claims["abstract"])
         readme_blocks["headline"] = headline
         paper_inline = {"headline": headline, **analysis.discussion(inputs, claims["disc"])}
         if spread := analysis.spread_line(inputs, claims["r01"]):
             results = readme_blocks["results"] = f"{results}\n\n{spread}"
-        _rewrite(root / analysis.ANALYSIS, {"analysis": analysis.render(inputs)})
+        block = f"{analysis.render(inputs)}\n\n{round2.render(rounds)}"
+        _rewrite(root / analysis.ANALYSIS, {"analysis": block})
         if (root / analysis.EXAMPLES).exists():
             _rewrite(root / analysis.EXAMPLES, {"examples": analysis.examples(root, inputs)})
     rows = [

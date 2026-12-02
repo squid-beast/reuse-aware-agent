@@ -216,4 +216,8 @@ Each task is a real GitHub issue in an open-source Python project, fixed by the 
 | [pytest-dev__pytest-10356](https://github.com/pytest-dev/pytest/pull/10356) | pytest-dev/pytest | pytest: a class that inherits from two marked base classes keeps only one base class's markers. | 2 | embeddings | ✗ / ✗ / ✗ | 0.50 / 1.00 / 0.50 | 1.00 / 1.00 / 1.00 | 0.0036 / 0.0046 / 0.0035 |
 | [django__django-16333](https://github.com/django/django/pull/16333) | django/django | Django auth: UserCreationForm does not save the data of many-to-many form fields. | 1 | embeddings | ✓ / ✓ / ✓ | 1.00 / 0.00 / 0.00 | 1.00 / 1.00 / 1.00 | 0.0019 / 0.0011 / 0.0018 |
 
+## Round 2: E15 to E18
+
+No round-2 run is evaluated yet: `make round2-eval` writes `results/round2/` once the round has covered tasks ([test cases](test-cases.md#round-2-pre-registered-before-any-run)).
+
 <!-- analysis:end -->

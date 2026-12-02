@@ -1,4 +1,4 @@
-.PHONY: setup lint fmt test test-integration test-host smoke run status grade check-images eval lists scope report tasks blocks derived-blocks datasets round2-pool round2-blocks round2-datasets round2-gold round2-run round2-status
+.PHONY: setup lint fmt test test-integration test-host smoke run status grade check-images eval lists scope report tasks blocks derived-blocks datasets round2-pool round2-blocks round2-datasets round2-gold round2-run round2-status round2-eval
 
 VARIANT ?= baseline
 # First recipe line of a target that needs RUN: stops make, before any command, when RUN is empty.
@@ -127,6 +127,13 @@ round2-run:
 # Read-only and lock-free: any machine, also while the round runs.
 round2-status:
 	uv run --no-sync python -m integrations.round2 status
+
+# Where the trajectories and the task clones are (the host, or a machine the run folders were
+# copied to): one row per run of each covered task into results/round2/runs.csv, and
+# results/round2/round.json. The round has ended when every task is covered or the last
+# make round2-run stopped at spend_cap or ec2_hours; E15 to E18 settle in make report then.
+round2-eval:
+	uv run --no-sync python -m eval.round2
 
 # The datasets from the committed blocks and the pinned rows, and the harness rows of ADR 0003
 # (Hugging Face): no clone, no model. The run host uses this, so its hardware cannot change a top 5.

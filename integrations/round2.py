@@ -175,7 +175,8 @@ def run(
     outcome), 2 at a time; unless a stop is requested by then, a grade of each run with an
     outcome; the image removed unless it was local before round 2 (images.json's kept). A failure
     of the image, the index or a grade requests that stop (image, index, grade); a task left not
-    covered without a stop requests not_covered. The ledger records after every run and grade.
+    covered without a stop requests not_covered. The ledger records after every run and grade,
+    and at the end the command's stop.
     `process` and `encoder` stand in for mini-swe-agent's process_instance and the embedding
     model in tests.
     """
@@ -268,6 +269,9 @@ def run(
                         agent_model.request_stop("not_covered")
                     break
                 covered += 1
+            # The ledger keeps how this command ended: make round2-eval reads from it whether
+            # the round stopped at its budget.
+            hours.entry["stopped"] = agent_model.stop_reason()
             hours.beat()
     finally:
         os.close(lock)
