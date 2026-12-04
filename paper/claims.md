@@ -94,6 +94,8 @@ Every result number (this repo's own measurements) in the paper is listed here w
 | Results: tasks whose reuse recall stayed, embedding list | 26 | embeddings-v1, baseline-v1 | eval.analysis.tests_line |
 | Results: tasks with a reuse recall in both runs | 30 | embeddings-v1, baseline-v1 | eval.analysis.tests_line |
 | Results: sign test p, embedding list | 0.625 | embeddings-v1, baseline-v1 | eval.analysis.tests_line |
+| Results: tasks whose reuse recall changed, embedding list | 4 | embeddings-v1, baseline-v1 | eval.analysis.tests_line |
+| Results: smallest sign test p possible | 0.125 | embeddings-v1, baseline-v1 | eval.analysis.tests_line |
 | Results: tasks in the paired comparison | 30 | embeddings-v1, baseline-v1 | eval.analysis.tests_line |
 | Results: tasks both runs resolved | 17 | embeddings-v1, baseline-v1 | eval.analysis.tests_line |
 | Results: tasks only the baseline resolved | 1 | embeddings-v1, baseline-v1 | eval.analysis.tests_line |
