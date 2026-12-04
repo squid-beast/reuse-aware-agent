@@ -328,6 +328,7 @@ def _analysis_root(root: Path, runs: dict[str, list[tuple[str, str, str, str, st
         root,
         "Abstract. <!-- headline:start -->OLD<!-- headline:end --> End.\n\n"
         "<!-- results:start -->\n<!-- results:end -->\n\n"
+        "T. <!-- tests:start -->OLD<!-- tests:end -->\n\n"
         "A. <!-- uptake:start -->OLD<!-- uptake:end --> "
         "B. <!-- noise:start -->OLD<!-- noise:end -->\n",
     )
@@ -416,6 +417,8 @@ def test_T17_analysis_checks_headline_and_tasks(
     assert _block(tmp_path / "README.md", "headline") == sentence
     paper = (tmp_path / "paper" / "PAPER.md").read_text(encoding="utf-8")
     assert f"Abstract. <!-- headline:start -->{sentence}<!-- headline:end --> End." in paper
+    # Both runs are graded, so the paired tests are written into the Results.
+    assert "T. <!-- tests:start -->Against baseline-v1, task by task," in paper
     # No oracle list rows and no second baseline here, so the Discussion's sentences wait.
     assert "A. <!-- uptake:start -->n/a<!-- uptake:end --> B. <!-- noise:start -->n/a" in paper
     # The README links docs/ from the repo root, the paper from paper/.
@@ -615,6 +618,30 @@ def test_T17_discussion_sentences() -> None:
         "tasks and the reuse recall of 1; against the same first run, the embedding list changed "
         "0 and 0 tasks, the TF-IDF list 1 and 2, and the oracle list 2 and 0.",
     }
+
+
+def test_T17_tests_line() -> None:
+    t0, t1 = ANALYSIS_TASKS
+    base = [_row(t0), _row(t1, "unresolved", "1.0")]
+    assert analysis.tests_line(_inputs(base, None)) == "n/a"
+    # The list run raises t0's recall and resolves t1; t1's patch has no recall in that run.
+    judged = [_row(t0, recall="1.0"), _row(t1, recall="")]
+    claims: list[analysis.Claim] = []
+    got = analysis.tests_line(_inputs(base, judged), claims)
+    assert got == (
+        "Against baseline-v1, task by task, the embedding list raised reuse recall on 1, lowered "
+        "it on 0 and left it unchanged on 0 of the 1 tasks with a recall in both runs (exact "
+        "two-sided sign test, p = 1.000). Of the 2 tasks, both runs resolved 1, only the baseline "
+        "0, only the run with the list 1 and neither 0 (exact McNemar test, p = 1.000). Reuse "
+        "recall covers the tasks whose patch our check accepts: 2 of 2 in baseline-v1 and 1 of 2 "
+        "in embeddings-v1."
+    )
+    # One claims row per number, each with its runs.
+    numbers = ["1", "0", "0", "1", "1.000", "2", "1", "0", "1", "0", "1.000", "2", "1"]
+    assert [c[1] for c in claims] == numbers
+    assert claims[0][2:] == ("embeddings-v1, baseline-v1", "eval.analysis.tests_line")
+    last = ("Results: tasks with a reuse recall, embeddings-v1", "1", "embeddings-v1")
+    assert claims[-1][:3] == last
 
 
 def test_T17_analysis_notes_must_match_tasks(tmp_path: Path) -> None:

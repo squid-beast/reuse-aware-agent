@@ -89,6 +89,23 @@ Every result number (this repo's own measurements) in the paper is listed here w
 | Results, R01: resolved tasks, embeddings | 4 | r01-embeddings-3 | eval.analysis.spread_line |
 | Results, R01: lowest mean reuse recall, embeddings | 0.72 | r01-embeddings-1, r01-embeddings-2, r01-embeddings-3 | eval.analysis.spread_line |
 | Results, R01: highest mean reuse recall, embeddings | 0.72 | r01-embeddings-1, r01-embeddings-2, r01-embeddings-3 | eval.analysis.spread_line |
+| Results: tasks whose reuse recall rose, embedding list | 1 | embeddings-v1, baseline-v1 | eval.analysis.tests_line |
+| Results: tasks whose reuse recall fell, embedding list | 3 | embeddings-v1, baseline-v1 | eval.analysis.tests_line |
+| Results: tasks whose reuse recall stayed, embedding list | 26 | embeddings-v1, baseline-v1 | eval.analysis.tests_line |
+| Results: tasks with a reuse recall in both runs | 30 | embeddings-v1, baseline-v1 | eval.analysis.tests_line |
+| Results: sign test p, embedding list | 0.625 | embeddings-v1, baseline-v1 | eval.analysis.tests_line |
+| Results: tasks in the paired comparison | 30 | embeddings-v1, baseline-v1 | eval.analysis.tests_line |
+| Results: tasks both runs resolved | 17 | embeddings-v1, baseline-v1 | eval.analysis.tests_line |
+| Results: tasks only the baseline resolved | 1 | embeddings-v1, baseline-v1 | eval.analysis.tests_line |
+| Results: tasks only the embedding run resolved | 0 | embeddings-v1, baseline-v1 | eval.analysis.tests_line |
+| Results: tasks neither run resolved | 12 | embeddings-v1, baseline-v1 | eval.analysis.tests_line |
+| Results: McNemar exact p, embedding list | 1.000 | embeddings-v1, baseline-v1 | eval.analysis.tests_line |
+| Results: tasks with a reuse recall, baseline-v1 | 30 | baseline-v1 | eval.analysis.tests_line |
+| Results: tasks with a reuse recall, tfidf-v1 | 30 | tfidf-v1 | eval.analysis.tests_line |
+| Results: tasks with a reuse recall, embeddings-v1 | 30 | embeddings-v1 | eval.analysis.tests_line |
+| Results: tasks with a reuse recall, planted-v1 | 10 | planted-v1 | eval.analysis.tests_line |
+| Results: tasks with a reuse recall, oracle-v1 | 30 | oracle-v1 | eval.analysis.tests_line |
+| Results: tasks with a reuse recall, baseline-v2 | 30 | baseline-v2 | eval.analysis.tests_line |
 | Discussion: golden functions the oracle list held | 53 | oracle-v1, baseline-v1 | eval.analysis.discussion |
 | Discussion: of those, called by the oracle run | 33 | oracle-v1 | eval.analysis.discussion |
 | Discussion: of those, called by the baseline | 35 | baseline-v1 | eval.analysis.discussion |
