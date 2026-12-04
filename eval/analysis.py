@@ -765,6 +765,52 @@ def discussion(inputs: Inputs, claims: list[Claim] | None = None) -> dict[str, s
     return {"uptake": uptake, "noise": noise}
 
 
+def tests_line(inputs: Inputs, claims: list[Claim] | None = None) -> str:
+    """Return the Results sentences make report writes into paper/PAPER.md, or n/a until ready.
+
+    The paired tests of the embedding list against the first baseline run (the tasks whose reuse
+    recall rose, fell or stayed, its sign test, the four resolved counts and the exact McNemar
+    test), then how many tasks each run's reuse recall covers. `claims`, when given, gets one row
+    per number for paper/claims.md.
+    """
+    p = paired(inputs, JUDGED)
+    if p is None:
+        return NA
+    script, base, run = "eval.analysis.tests_line", RUNS["baseline"], RUNS[JUDGED]
+    pairs = p["up"] + p["down"] + p["same"]
+    rows = [
+        ("Results: tasks whose reuse recall rose, embedding list", f"{p['up']:.0f}", ""),
+        ("Results: tasks whose reuse recall fell, embedding list", f"{p['down']:.0f}", ""),
+        ("Results: tasks whose reuse recall stayed, embedding list", f"{p['same']:.0f}", ""),
+        ("Results: tasks with a reuse recall in both runs", f"{pairs:.0f}", ""),
+        ("Results: sign test p, embedding list", f"{p['recall_p']:.3f}", ""),
+        ("Results: tasks in the paired comparison", f"{p['tasks']:.0f}", ""),
+        ("Results: tasks both runs resolved", f"{p['both']:.0f}", ""),
+        ("Results: tasks only the baseline resolved", f"{p['only_base']:.0f}", ""),
+        ("Results: tasks only the embedding run resolved", f"{p['only_run']:.0f}", ""),
+        ("Results: tasks neither run resolved", f"{p['neither']:.0f}", ""),
+        ("Results: McNemar exact p, embedding list", f"{p['resolved_p']:.3f}", ""),
+    ]
+    covered = []
+    for key, run_id in RUNS.items():
+        if not (got := inputs.runs.get(key)):
+            continue
+        k = sum(r.get("reuse_recall", "") != "" for r in got.values())
+        rows.append((f"Results: tasks with a reuse recall, {run_id}", f"{k}", run_id))
+        covered.append((run_id, len(got)))
+    v = _claims(claims, script, rows, f"{run}, {base}")
+    cover = [f"{v[11 + i]} of {n} in {run_id}" for i, (run_id, n) in enumerate(covered)]
+    listed = cover[0] if len(cover) == 1 else ", ".join(cover[:-1]) + " and " + cover[-1]
+    return (
+        f"Against {base}, task by task, the embedding list raised reuse recall on {v[0]}, lowered "
+        f"it on {v[1]} and left it unchanged on {v[2]} of the {v[3]} tasks with a recall in both "
+        f"runs (exact two-sided sign test, p = {v[4]}). Of the {v[5]} tasks, both runs resolved "
+        f"{v[6]}, only the baseline {v[7]}, only the run with the list {v[8]} and neither {v[9]} "
+        f"(exact McNemar test, p = {v[10]}). Reuse recall covers the tasks whose patch our check "
+        f"accepts: {listed}."
+    )
+
+
 def _e05(inputs: Inputs) -> str:
     note = (
         "Pre-registered: on the first 10 tasks the embedding list keeps its top 3, and places 4 "

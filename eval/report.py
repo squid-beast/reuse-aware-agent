@@ -738,7 +738,8 @@ def build(root: Path) -> None:
     README.md and paper/PAPER.md get results_table in their results block. When
     docs/analysis.md exists, it gets eval.analysis.render in its analysis block, the headline
     sentence goes into the headline block of README.md and, inline, of paper/PAPER.md, the
-    sentences of eval.analysis.discussion go inline into the Discussion of paper/PAPER.md, R01's
+    sentences of eval.analysis.tests_line go inline into the Results of paper/PAPER.md and those
+    of eval.analysis.discussion into its Discussion, R01's
     spread line joins both results blocks once R01 is in, docs/worked-examples.md (when it
     exists) gets eval.analysis.examples, and E01 to E05, E14, R01 and R02 take their status from
     eval.analysis.checks. Round 2's section, eval.round2.render, follows in the analysis block,
@@ -754,8 +755,15 @@ def build(root: Path) -> None:
     unknown = sorted(set(status) - {case[0] for case in TEST_CASES})
     if unknown:
         raise ValueError(f"test ids with no row in TEST_CASES: {', '.join(unknown)}")
-    # By the paper's order: the abstract, the results table, R01's line, the Discussion.
-    claims: dict[str, list[analysis.Claim]] = {"abstract": [], "results": [], "r01": [], "disc": []}
+    # By the paper's order: the abstract, the results table, R01's line, the paired tests, the
+    # Discussion.
+    claims: dict[str, list[analysis.Claim]] = {
+        "abstract": [],
+        "results": [],
+        "r01": [],
+        "tests": [],
+        "disc": [],
+    }
     results = results_table(root, claims["results"])
     readme_blocks = {"results": results}
     verdicts: dict[str, str] = {}
@@ -767,7 +775,12 @@ def build(root: Path) -> None:
         verdicts = analysis.checks(inputs) | round2.checks(rounds) | models.checks(others)
         headline = analysis.headline(inputs, claims["abstract"])
         readme_blocks["headline"] = headline
-        paper_inline = {"headline": headline, **analysis.discussion(inputs, claims["disc"])}
+        paired_line = analysis.tests_line(inputs, claims["tests"])
+        paper_inline = {
+            "headline": headline,
+            "tests": paired_line,
+            **analysis.discussion(inputs, claims["disc"]),
+        }
         if spread := analysis.spread_line(inputs, claims["r01"]):
             results = readme_blocks["results"] = f"{results}\n\n{spread}"
         block = f"{analysis.render(inputs)}\n\n{round2.render(rounds)}\n\n{models.render(others)}"

@@ -184,7 +184,7 @@ The golden reuse set of a task holds the functions that the human patch calls on
 - **Randomness.** Model outputs vary between runs. R01 and a second baseline run measure how much ([docs/analysis.md](docs/analysis.md)).
 - **One run per variant.** Each list variant runs once per task; the baseline runs twice, and R01 runs the baseline and both lists three more times on the first 5 tasks.
 - **Cost.** Every model call is paid. The results report the API cost of every task row, agent failures included. Spend on a run the metrics refuse (an infrastructure failure, to be rerun) and on calls that may have been billed without a price (`unpriced.jsonl`) counts toward the spend cap, not toward the results; a task's `error` cell in `results/runs.csv` notes its unpriced attempts.
-- **AI tools.** The code was written with Claude Code; [AI use](#ai-use) says who checked what.
+- **AI tools.** The pipeline was developed with Claude Code as an AI-assisted tool; [AI use](#ai-use) states the author's contributions.
 - **Contamination.** SWE-bench Verified issues and fixes are public, so the model may have seen them in training.
 - **Static, name-only call matching.** Calls are read statically from the changed lines and matched by name, so two functions with the same name are not told apart, and a call through a variable counts whenever the repo defines a function of that name: a local variable called by bare name (`middleware(handler)`), a method of a standard-library or third-party object held in a variable (a compiled regex's `match`, a numpy array's `sum`), or a method a class inherits from the standard library (`self.visit` on an `ast.NodeVisitor`). Calls whose target is built at run time (`getattr(obj, name)()`) are missed. A repo method that shares a builtin-type method name (such as `QuerySet.update`) is dropped unless it is called on `self`, `cls`, `super()` or a name imported from the repo (such as a repo module). Functions in a renamed file count as new, because a function is identified by (path, qualname). A call under another name of the same method is a miss: in `django__django-16333` the human patch calls `self.save_m2m()`, which a model form binds to its method `_save_m2m`, so an agent's call to `self._save_m2m()` does not count. A call counts only on a line the patch adds, so a patch that rewrites the line holding an existing call gains that call, and one that changes the call's arguments on other lines does not ([docs/worked-examples.md](docs/worked-examples.md)).
 - **Task sample.** The tasks are a seeded draw from the 500, kept only when the audited golden set is not empty.
@@ -194,7 +194,7 @@ The golden reuse set of a task holds the functions that the human patch calls on
 
 ## AI use
 
-Claude Code wrote the code from a written plan; a separate review agent checked every task; Lohith Kumar Neerukonda reviews it, runs the experiments and checks the results.
+Lohith Kumar Neerukonda, the author, designed the research methodology, experimental framework, and evaluation criteria, and developed the experimental pipeline using Claude Code as an AI-assisted development tool. The implementation was guided by the author's technical decisions and reviewed and validated through testing and experimentation. AI-assisted tools were also used for code review and manuscript drafting. The author conducted the experiments, examined the results, and takes responsibility for the research findings, interpretation, and conclusions.
 
 ## References
 
