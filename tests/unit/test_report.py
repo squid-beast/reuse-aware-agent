@@ -614,9 +614,9 @@ def test_T17_discussion_sentences() -> None:
         "uptake": "The oracle list held 2 golden functions: the oracle run called 2 of them and "
         "the baseline, which never saw the list, 1; of the 1 the baseline missed, the oracle run "
         "called 1.",
-        "noise": "Run again with no list, the baseline changed the resolved outcome of 1 of 2 "
-        "tasks and the reuse recall of 1; against the same first run, the embedding list changed "
-        "0 and 0 tasks, the TF-IDF list 1 and 2, and the oracle list 2 and 0.",
+        "noise": "When we repeated the baseline without a list, it changed the resolved outcome "
+        "of 1 of 2 tasks and the reuse recall of 1; against the same first run, the embedding list "
+        "changed 0 and 0 tasks, the TF-IDF list 1 and 2, and the oracle list 2 and 0.",
     }
 
 
@@ -631,13 +631,15 @@ def test_T17_tests_line() -> None:
     assert got == (
         "Against baseline-v1, task by task, the embedding list raised reuse recall on 1, lowered "
         "it on 0 and left it unchanged on 0 of the 1 tasks with a recall in both runs (exact "
-        "two-sided sign test, p = 1.000). Of the 2 tasks, both runs resolved 1, only the baseline "
-        "0, only the run with the list 1 and neither 0 (exact McNemar test, p = 1.000). Reuse "
-        "recall covers the tasks whose patch our check accepts: 2 of 2 in baseline-v1 and 1 of 2 "
-        "in embeddings-v1."
+        "two-sided sign test, p = 1.000). The sign test uses only the tasks whose recall changed "
+        "(1 here), so its smallest possible p is 1.000. Of the 2 tasks, both runs resolved 1, only "
+        "the baseline 0, only the run with the list 1 and neither 0 (exact McNemar test, p = "
+        "1.000). Reuse recall covers the tasks whose patch our check accepts: 2 of 2 in "
+        "baseline-v1 and 1 of 2 in embeddings-v1."
     )
     # One claims row per number, each with its runs.
-    numbers = ["1", "0", "0", "1", "1.000", "2", "1", "0", "1", "0", "1.000", "2", "1"]
+    numbers = ["1", "0", "0", "1", "1.000", "1", "1.000", "2", "1", "0", "1", "0", "1.000"]
+    numbers += ["2", "1"]
     assert [c[1] for c in claims] == numbers
     assert claims[0][2:] == ("embeddings-v1, baseline-v1", "eval.analysis.tests_line")
     last = ("Results: tasks with a reuse recall, embeddings-v1", "1", "embeddings-v1")

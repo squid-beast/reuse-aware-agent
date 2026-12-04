@@ -757,10 +757,10 @@ def discussion(inputs: Inputs, claims: list[Claim] | None = None) -> dict[str, s
         ]  # fmt: skip
     v = _claims(claims, script, rows, f"{RUNS['baseline2']}, {base}")
     noise = (
-        f"Run again with no list, the baseline changed the resolved outcome of {v[1]} of {v[0]} "
-        f"tasks and the reuse recall of {v[2]}; against the same first run, the embedding list "
-        f"changed {v[3]} and {v[4]} tasks, the TF-IDF list {v[5]} and {v[6]}, and the oracle "
-        f"list {v[7]} and {v[8]}."
+        f"When we repeated the baseline without a list, it changed the resolved outcome of {v[1]} "
+        f"of {v[0]} tasks and the reuse recall of {v[2]}; against the same first run, the "
+        f"embedding list changed {v[3]} and {v[4]} tasks, the TF-IDF list {v[5]} and {v[6]}, and "
+        f"the oracle list {v[7]} and {v[8]}."
     )
     return {"uptake": uptake, "noise": noise}
 
@@ -769,8 +769,9 @@ def tests_line(inputs: Inputs, claims: list[Claim] | None = None) -> str:
     """Return the Results sentences make report writes into paper/PAPER.md, or n/a until ready.
 
     The paired tests of the embedding list against the first baseline run (the tasks whose reuse
-    recall rose, fell or stayed, its sign test, the four resolved counts and the exact McNemar
-    test), then how many tasks each run's reuse recall covers. `claims`, when given, gets one row
+    recall rose, fell or stayed, its sign test and the smallest p that test could give, the four
+    resolved counts and the exact McNemar test), then how many tasks each run's reuse recall
+    covers. `claims`, when given, gets one row
     per number for paper/claims.md.
     """
     p = paired(inputs, JUDGED)
@@ -778,12 +779,15 @@ def tests_line(inputs: Inputs, claims: list[Claim] | None = None) -> str:
         return NA
     script, base, run = "eval.analysis.tests_line", RUNS["baseline"], RUNS[JUDGED]
     pairs = p["up"] + p["down"] + p["same"]
+    changed = int(p["up"] + p["down"])
     rows = [
         ("Results: tasks whose reuse recall rose, embedding list", f"{p['up']:.0f}", ""),
         ("Results: tasks whose reuse recall fell, embedding list", f"{p['down']:.0f}", ""),
         ("Results: tasks whose reuse recall stayed, embedding list", f"{p['same']:.0f}", ""),
         ("Results: tasks with a reuse recall in both runs", f"{pairs:.0f}", ""),
         ("Results: sign test p, embedding list", f"{p['recall_p']:.3f}", ""),
+        ("Results: tasks whose reuse recall changed, embedding list", f"{changed}", ""),
+        ("Results: smallest sign test p possible", f"{exact_p(changed, 0):.3f}", ""),
         ("Results: tasks in the paired comparison", f"{p['tasks']:.0f}", ""),
         ("Results: tasks both runs resolved", f"{p['both']:.0f}", ""),
         ("Results: tasks only the baseline resolved", f"{p['only_base']:.0f}", ""),
@@ -799,14 +803,16 @@ def tests_line(inputs: Inputs, claims: list[Claim] | None = None) -> str:
         rows.append((f"Results: tasks with a reuse recall, {run_id}", f"{k}", run_id))
         covered.append((run_id, len(got)))
     v = _claims(claims, script, rows, f"{run}, {base}")
-    cover = [f"{v[11 + i]} of {n} in {run_id}" for i, (run_id, n) in enumerate(covered)]
+    cover = [f"{v[13 + i]} of {n} in {run_id}" for i, (run_id, n) in enumerate(covered)]
     listed = cover[0] if len(cover) == 1 else ", ".join(cover[:-1]) + " and " + cover[-1]
     return (
         f"Against {base}, task by task, the embedding list raised reuse recall on {v[0]}, lowered "
         f"it on {v[1]} and left it unchanged on {v[2]} of the {v[3]} tasks with a recall in both "
-        f"runs (exact two-sided sign test, p = {v[4]}). Of the {v[5]} tasks, both runs resolved "
-        f"{v[6]}, only the baseline {v[7]}, only the run with the list {v[8]} and neither {v[9]} "
-        f"(exact McNemar test, p = {v[10]}). Reuse recall covers the tasks whose patch our check "
+        f"runs (exact two-sided sign test, p = {v[4]}). The sign test uses only the tasks whose "
+        f"recall changed ({v[5]} here), so its smallest possible p is {v[6]}. Of the {v[7]} tasks, "
+        f"both runs resolved {v[8]}, only the baseline {v[9]}, only the run with the list {v[10]} "
+        f"and neither {v[11]} (exact McNemar test, p = {v[12]}). Reuse recall covers the tasks "
+        f"whose patch our check "
         f"accepts: {listed}."
     )
 
