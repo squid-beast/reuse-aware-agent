@@ -108,6 +108,11 @@ Every result number (this repo's own measurements) in the paper is listed here w
 | Results: tasks with a reuse recall, planted-v1 | 10 | planted-v1 | eval.analysis.tests_line |
 | Results: tasks with a reuse recall, oracle-v1 | 30 | oracle-v1 | eval.analysis.tests_line |
 | Results: tasks with a reuse recall, baseline-v2 | 30 | baseline-v2 | eval.analysis.tests_line |
+| Results: tasks both runs resolved, TF-IDF list | 18 | tfidf-v1, baseline-v1 | eval.analysis.tests_line |
+| Results: tasks only the baseline resolved, TF-IDF list | 0 | tfidf-v1, baseline-v1 | eval.analysis.tests_line |
+| Results: tasks only the TF-IDF run resolved | 2 | tfidf-v1, baseline-v1 | eval.analysis.tests_line |
+| Results: tasks neither run resolved, TF-IDF list | 10 | tfidf-v1, baseline-v1 | eval.analysis.tests_line |
+| Results: McNemar exact p, TF-IDF list | 0.500 | tfidf-v1, baseline-v1 | eval.analysis.tests_line |
 | Discussion: golden functions the oracle list held | 53 | oracle-v1, baseline-v1 | eval.analysis.discussion |
 | Discussion: of those, called by the oracle run | 33 | oracle-v1 | eval.analysis.discussion |
 | Discussion: of those, called by the baseline | 35 | baseline-v1 | eval.analysis.discussion |

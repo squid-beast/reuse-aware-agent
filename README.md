@@ -6,7 +6,7 @@ Do coding agents reuse existing code? Given a list of five existing functions fr
 
 <!-- headline:start -->
 
-Reuse recall went from 0.72 to 0.65 and near-duplicates from 0 to 0, while the resolved rate went from 60.0% to 56.7%, at 14,070 extra input tokens and 0.0006 extra USD per task.
+Reuse recall went from 0.72 to 0.65, no near-duplicate function was detected in either run under our detection criteria, and the resolved rate went from 60.0% to 56.7%, at 14,070 extra input tokens and 0.0006 extra USD per task.
 
 <!-- headline:end -->
 

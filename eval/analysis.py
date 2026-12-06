@@ -250,6 +250,15 @@ def headline(inputs: Inputs, claims: list[Claim] | None = None) -> str:
         ],
         f"{judged}, {base}",
     )
+    # A detector that finds nothing in either run does not show that no code was duplicated, so
+    # the sentence names the criteria instead of reading "from 0 to 0".
+    if b["near"] == 0 and j["near"] == 0:
+        near = "no near-duplicate function was detected in either run under our detection criteria"
+        return (
+            f"Reuse recall went from {n[0]} to {n[1]}, {near}, and the resolved rate went from "
+            f"{n[4]} to {n[5]}, at {n[6]} {tok_word} input tokens and {n[7]} {usd_word} USD "
+            f"per task."
+        )
     return (
         f"Reuse recall went from {n[0]} to {n[1]} and near-duplicates from {n[2]} to {n[3]}, "
         f"while the resolved rate went from {n[4]} to {n[5]}, at {n[6]} {tok_word} input tokens "
@@ -771,8 +780,8 @@ def tests_line(inputs: Inputs, claims: list[Claim] | None = None) -> str:
     The paired tests of the embedding list against the first baseline run (the tasks whose reuse
     recall rose, fell or stayed, its sign test and the smallest p that test could give, the four
     resolved counts and the exact McNemar test), then how many tasks each run's reuse recall
-    covers. `claims`, when given, gets one row
-    per number for paper/claims.md.
+    covers, then, once the TF-IDF run is graded, its resolved counts and McNemar test as the
+    secondary comparison. `claims`, when given, gets one row per number for paper/claims.md.
     """
     p = paired(inputs, JUDGED)
     if p is None:
@@ -805,7 +814,7 @@ def tests_line(inputs: Inputs, claims: list[Claim] | None = None) -> str:
     v = _claims(claims, script, rows, f"{run}, {base}")
     cover = [f"{v[13 + i]} of {n} in {run_id}" for i, (run_id, n) in enumerate(covered)]
     listed = cover[0] if len(cover) == 1 else ", ".join(cover[:-1]) + " and " + cover[-1]
-    return (
+    line = (
         f"Against {base}, task by task, the embedding list raised reuse recall on {v[0]}, lowered "
         f"it on {v[1]} and left it unchanged on {v[2]} of the {v[3]} tasks with a recall in both "
         f"runs (exact two-sided sign test, p = {v[4]}). The sign test uses only the tasks whose "
@@ -814,6 +823,27 @@ def tests_line(inputs: Inputs, claims: list[Claim] | None = None) -> str:
         f"and neither {v[11]} (exact McNemar test, p = {v[12]}). Reuse recall covers the tasks "
         f"whose patch our check "
         f"accepts: {listed}."
+    )
+    # The TF-IDF list has no pass rule fixed in advance: its resolved counts are reported as the
+    # secondary comparison, after the planned one.
+    if (t := paired(inputs, "tfidf")) is None:
+        return line
+    tf = _claims(
+        claims,
+        script,
+        [
+            ("Results: tasks both runs resolved, TF-IDF list", f"{t['both']:.0f}", ""),
+            ("Results: tasks only the baseline resolved, TF-IDF list", f"{t['only_base']:.0f}", ""),
+            ("Results: tasks only the TF-IDF run resolved", f"{t['only_run']:.0f}", ""),
+            ("Results: tasks neither run resolved, TF-IDF list", f"{t['neither']:.0f}", ""),
+            ("Results: McNemar exact p, TF-IDF list", f"{t['resolved_p']:.3f}", ""),
+        ],
+        f"{RUNS['tfidf']}, {base}",
+    )
+    return (
+        f"{line} For the secondary TF-IDF list, which has no pass rule fixed in advance, both "
+        f"runs resolved {tf[0]}, only the baseline {tf[1]}, only the TF-IDF run {tf[2]} and "
+        f"neither {tf[3]} (exact McNemar test, p = {tf[4]})."
     )
 
 
