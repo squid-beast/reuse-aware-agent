@@ -411,8 +411,9 @@ def test_T17_analysis_checks_headline_and_tasks(
     assert [p.read_bytes() for p in files] == first
 
     sentence = (
-        "Reuse recall went from 0.75 to 1.00 and near-duplicates from 0 to 0, while the resolved "
-        "rate went from 50.0% to 50.0%, at 500 extra input tokens and 0.0100 extra USD per task."
+        "Reuse recall went from 0.75 to 1.00, no near-duplicate function was detected in either "
+        "run under our detection criteria, and the resolved rate went from 50.0% to 50.0%, at 500 "
+        "extra input tokens and 0.0100 extra USD per task."
     )
     assert _block(tmp_path / "README.md", "headline") == sentence
     paper = (tmp_path / "paper" / "PAPER.md").read_text(encoding="utf-8")
@@ -565,6 +566,32 @@ def test_T17_headline_claims_keep_the_sign() -> None:
         ("Abstract: fewer input tokens per task, embedding list", "600"),
         ("Abstract: less USD per task, embedding list", "0.0060"),
     ]
+
+
+def test_T17_headline_names_near_duplicates_when_found() -> None:
+    # Zero in both runs names the detection criteria; a count above zero keeps the numbers.
+    base = [_row(t) for t in ANALYSIS_TASKS]
+    found = [_row(t, near="1") for t in ANALYSIS_TASKS]
+    assert "near-duplicates from 0 to 2," in analysis.headline(_inputs(base, found))
+    assert "no near-duplicate function was detected" in analysis.headline(_inputs(base, base))
+
+
+def test_T17_tests_line_reports_tfidf_as_secondary() -> None:
+    t0, t1 = ANALYSIS_TASKS
+    base = [_row(t0), _row(t1, "unresolved", "1.0")]
+    inputs = _inputs(base, [_row(t0), _row(t1, "unresolved", "1.0")])
+    # TF-IDF resolves t1 as well: both 1, only the baseline 0, only TF-IDF 1, neither 0.
+    tfidf = {r["task_id"]: r for r in (_row(t0), _row(t1, "resolved", "1.0"))}
+    inputs = dataclasses.replace(inputs, runs={**inputs.runs, "tfidf": tfidf})
+    claims: list[analysis.Claim] = []
+    got = analysis.tests_line(inputs, claims)
+    assert got.endswith(
+        "For the secondary TF-IDF list, which has no pass rule fixed in advance, both runs "
+        "resolved 1, only the baseline 0, only the TF-IDF run 1 and neither 0 (exact McNemar "
+        "test, p = 1.000)."
+    )
+    assert [c[1] for c in claims[-5:]] == ["1", "0", "1", "0", "1.000"]
+    assert claims[-1][2:] == ("tfidf-v1, baseline-v1", "eval.analysis.tests_line")
 
 
 def test_T17_discussion_sentences() -> None:
